@@ -1,0 +1,1906 @@
+0	1F600	u1F600	grinning face	cheerful cheery happy laugh nice smile smiling teeth
+0	1F603	u1F603	grinning face with big eyes	awesome happy mouth open smile smiling teeth yay
+0	1F604	u1F604	grinning face with smiling eyes	happy laugh lol mouth open smile
+0	1F601	u1F601	beaming face with smiling eyes	grin grinning happy nice smile teeth
+0	1F606	u1F606	grinning squinting face	closed eyes haha hahaha happy laugh lol mouth open rofl smile smiling
+0	1F605	u1F605	grinning face with sweat	cold dejected excited mouth nervous open smile smiling stress stressed
+0	1F923	u1F923	rolling on the floor laughing	crying face funny haha happy hehe hilarious joy lmao lol rofl roflmao tear
+0	1F602	u1F602	face with tears of joy	crying feels funny haha happy hehe hilarious laugh lmao lol rofl roflmao
+0	1F642	u1F642	slightly smiling face	happy smile
+0	1F643	u1F643	upside-down face	hehe smile
+0	1FAE0	u1FAE0	melting face	disappear dissolve embarrassed haha heat hot liquid lol sarcasm sarcastic
+0	1F609	u1F609	winking face	flirt heartbreaker sexy slide tease winks
+0	1F60A	u1F60A	smiling face with smiling eyes	blush glad satisfied smile
+0	1F607	u1F607	smiling face with halo	angel angelic angels blessed fairy fairytale fantasy happy innocent peaceful smile spirit tale
+0	1F970	u1F970	smiling face with hearts	3 adore crush ily love romance smile you
+0	1F60D	u1F60D	smiling face with heart-eyes	143 bae feels hearts ily kisses love romance romantic smile xoxo
+0	1F929	u1F929	star-struck	excited eyes face grinning smile starry-eyed wow
+0	1F618	u1F618	face blowing a kiss	adorbs bae flirt heart ily love lover miss muah romantic smooch xoxo you
+0	1F617	u1F617	kissing face	143 date dating flirt ily love smooch smooches xoxo you
+0	263A FE0F	u263A	smiling face	happy outlined relaxed smile
+0	1F61A	u1F61A	kissing face with closed eyes	143 bae blush date dating flirt ily kisses smooches xoxo
+0	1F619	u1F619	kissing face with smiling eyes	143 closed date dating flirt ily kisses love night smile
+0	1F972	u1F972	smiling face with tear	glad grateful happy joy pain proud relieved smile smiley touched
+0	1F60B	u1F60B	face savoring food	delicious eat full hungry smile smiling tasty um yum yummy
+0	1F61B	u1F61B	face with tongue	awesome cool nice party stuck-out sweet
+0	1F61C	u1F61C	winking face with tongue	crazy epic eye funny joke loopy nutty party stuck-out wacky weirdo yolo
+0	1F92A	u1F92A	zany face	crazy eye eyes goofy large small
+0	1F61D	u1F61D	squinting face with tongue	closed eye eyes gross horrible omg stuck-out taste whatever yolo
+0	1F911	u1F911	money-mouth face	paid
+0	1F917	u1F917	smiling face with open hands	hug hugging
+0	1F92D	u1F92D	face with hand over mouth	giggle giggling oops realization secret shock sudden surprise whoops
+0	1FAE2	u1FAE2	face with open eyes and hand over mouth	amazement awe disbelief embarrass gasp omg quiet scared shock surprise
+0	1FAE3	u1FAE3	face with peeking eye	captivated embarrass hide hiding peep scared shy stare
+0	1F92B	u1F92B	shushing face	quiet shh
+0	1F914	u1F914	thinking face	chin consider hmm ponder pondering wondering
+0	1FAE1	u1FAE1	saluting face	good luck ma’am OK respect salute sir troops yes
+0	1F910	u1F910	zipper-mouth face	keep quiet secret shut
+0	1F928	u1F928	face with raised eyebrow	disapproval disbelief distrust emoji hmm mild skeptic skeptical skepticism surprise what
+0	1F610	u1F610	neutral face	awkward blank deadpan expressionless fine jealous meh oh shade straight unamused unhappy unimpressed whatever
+0	1F611	u1F611	expressionless face	awkward dead fine inexpressive jealous meh not oh omg straight uh unhappy unimpressed whatever
+0	1F636	u1F636	face without mouth	awkward blank expressionless mouthless mute quiet secret silence silent speechless
+0	1FAE5	u1FAE5	dotted line face	depressed disappear hidden hide introvert invisible meh whatever wtv
+0	1F636 200D 1F32B FE0F	u1F636_u1F32B	face in clouds	absentminded fog head
+0	1F60F	u1F60F	smirking face	boss dapper flirt homie kidding leer shade slick sly smug snicker suave suspicious swag
+0	1F612	u1F612	unamused face	... bored fine jealous jel jelly pissed smh ugh uhh unhappy weird whatever
+0	1F644	u1F644	face with rolling eyes	eyeroll shade ugh whatever
+0	1F62C	u1F62C	grimacing face	awk awkward dentist grimace grinning smile smiling
+0	1F62E 200D 1F4A8	u1F62E_u1F4A8	face exhaling	blow blowing exhale exhausted gasp groan relief sigh smiley smoke whisper whistle
+0	1F925	u1F925	lying face	liar lie pinocchio
+0	1FAE8	u1FAE8	shaking face	crazy daze earthquake omg panic shock surprise vibrate whoa wow
+0	1F642 200D 2194 FE0F	u1F642_u2194	head shaking horizontally	no shake
+0	1F642 200D 2195 FE0F	u1F642_u2195	head shaking vertically	nod yes
+0	1F60C	u1F60C	relieved face	calm peace relief zen
+0	1F614	u1F614	pensive face	awful bored dejected died disappointed losing lost sad sucks
+0	1F62A	u1F62A	sleepy face	crying good night sad sleeping tired
+0	1F924	u1F924	drooling face	
+0	1F634	u1F634	sleeping face	bed bedtime good goodnight nap night tired whatever yawn zzz
+0	1FAE9	u1FAE9	face with bags under eyes	bored exhausted fatigued late sleepy tired weary
+0	1F637	u1F637	face with medical mask	cold dentist dermatologist doctor dr germs medicine sick
+0	1F912	u1F912	face with thermometer	ill sick
+0	1F915	u1F915	face with head-bandage	hurt injury ouch
+0	1F922	u1F922	nauseated face	gross nasty sick vomit
+0	1F92E	u1F92E	face vomiting	barf ew gross puke sick spew throw up
+0	1F927	u1F927	sneezing face	fever flu gesundheit sick sneeze
+0	1F975	u1F975	hot face	dying feverish heat panting red-faced stroke sweating tongue
+0	1F976	u1F976	cold face	blue blue-faced freezing frostbite icicles subzero teeth
+0	1F974	u1F974	woozy face	dizzy drunk eyes intoxicated mouth tipsy uneven wavy
+0	1F635	u1F635	face with crossed-out eyes	dead dizzy feels knocked sick tired
+0	1F635 200D 1F4AB	u1F635_u1F4AB	face with spiral eyes	confused dizzy hypnotized omg smiley trouble whoa woah woozy
+0	1F92F	u1F92F	exploding head	blown explode mind mindblown no shocked way
+0	1F920	u1F920	cowboy hat face	cowgirl
+0	1F973	u1F973	partying face	bday birthday celebrate celebration excited happy hat hooray horn
+0	1F978	u1F978	disguised face	eyebrow glasses incognito moustache mustache nose person spy tache tash
+0	1F60E	u1F60E	smiling face with sunglasses	awesome beach bright bro chilling cool rad relaxed shades slay smile style swag win
+0	1F913	u1F913	nerd face	brainy clever expert geek gifted glasses intelligent smart
+0	1F9D0	u1F9D0	face with monocle	classy fancy rich stuffy wealthy
+0	1F615	u1F615	confused face	befuddled confusing dunno frown hm meh not sad sorry sure
+0	1FAE4	u1FAE4	face with diagonal mouth	confused confusion disappointed doubt doubtful frustrated frustration meh skeptical unsure whatever wtv
+0	1F61F	u1F61F	worried face	anxious butterflies nerves nervous sad stress stressed surprised worry
+0	1F641	u1F641	slightly frowning face	sad
+0	2639 FE0F	u2639	frowning face	sad
+0	1F62E	u1F62E	face with open mouth	believe forgot omg shocked surprised sympathy unbelievable unreal whoa wow you
+0	1F62F	u1F62F	hushed face	epic omg stunned surprised whoa woah
+0	1F632	u1F632	astonished face	cost no omg shocked totally way
+0	1F633	u1F633	flushed face	amazed awkward crazy dazed dead disbelief embarrassed geez heat hot impressed jeez what wow
+0	1F97A	u1F97A	pleading face	begging big eyes mercy not please pretty puppy sad why
+0	1F979	u1F979	face holding back tears	admiration aww cry embarrassed feelings grateful gratitude joy please proud resist sad
+0	1F626	u1F626	frowning face with open mouth	caught guard scared scary surprise what wow
+0	1F627	u1F627	anguished face	forgot scared scary stressed surprise unhappy what wow
+0	1F628	u1F628	fearful face	afraid anxious blame scared worried
+0	1F630	u1F630	anxious face with sweat	blue cold eek mouth nervous open rushed scared yikes
+0	1F625	u1F625	sad but relieved face	anxious call close complicated disappointed not sweat time whew
+0	1F622	u1F622	crying face	awful feels miss sad tear triste unhappy
+0	1F62D	u1F62D	loudly crying face	bawling sad sob tear tears unhappy
+0	1F631	u1F631	face screaming in fear	epic fearful munch scared screamer shocked surprised woah
+0	1F616	u1F616	confounded face	annoyed confused cringe distraught feels frustrated mad sad
+0	1F623	u1F623	persevering face	concentrate concentration focus headache persevere
+0	1F61E	u1F61E	disappointed face	awful blame dejected fail losing sad unhappy
+0	1F613	u1F613	downcast face with sweat	close cold feels headache nervous sad scared yikes
+0	1F629	u1F629	weary face	crying fail feels hungry mad nooo sad sleepy tired unhappy
+0	1F62B	u1F62B	tired face	cost feels nap sad sneeze
+0	1F971	u1F971	yawning face	bedtime bored goodnight nap night sleep sleepy tired whatever zzz
+0	1F624	u1F624	face with steam from nose	anger angry feels fume fuming furious fury mad triumph unhappy won
+0	1F621	u1F621	enraged face	anger angry feels mad maddening pouting red shade unhappy upset
+0	1F620	u1F620	angry face	anger blame feels frustrated mad maddening rage shade unhappy upset
+0	1F92C	u1F92C	face with symbols on mouth	censor cursing cussing mad pissed swearing
+0	1F608	u1F608	smiling face with horns	demon devil evil fairy fairytale fantasy purple shade smile tale
+0	1F47F	u1F47F	angry face with horns	demon devil evil fairy fairytale fantasy imp mischievous purple shade tale
+0	1F480	u1F480	skull	body dead death face fairy fairytale i’m lmao monster tale yolo
+0	2620 FE0F	u2620	skull and crossbones	dead death face monster
+0	1F4A9	u1F4A9	pile of poo	bs comic doo dung face fml monster poop smelly smh stink stinks stinky turd
+0	1F921	u1F921	clown face	
+0	1F479	u1F479	ogre	creature devil face fairy fairytale fantasy mask monster scary tale
+0	1F47A	u1F47A	goblin	angry creature face fairy fairytale fantasy mask mean monster tale
+0	1F47B	u1F47B	ghost	boo creature excited face fairy fairytale fantasy halloween haunting monster scary silly tale
+0	1F47D	u1F47D	alien	creature extraterrestrial face fairy fairytale fantasy monster space tale ufo
+0	1F47E	u1F47E	alien monster	creature extraterrestrial face fairy fairytale fantasy game gamer games pixelated space tale ufo
+0	1F916	u1F916	robot	face monster
+0	1F63A	u1F63A	grinning cat	animal face mouth open smile smiling
+0	1F638	u1F638	grinning cat with smiling eyes	animal face smile
+0	1F639	u1F639	cat with tears of joy	animal face laugh laughing lol
+0	1F63B	u1F63B	smiling cat with heart-eyes	animal face love smile
+0	1F63C	u1F63C	cat with wry smile	animal face ironic
+0	1F63D	u1F63D	kissing cat	animal closed eye eyes face
+0	1F640	u1F640	weary cat	animal face oh surprised
+0	1F63F	u1F63F	crying cat	animal face sad tear
+0	1F63E	u1F63E	pouting cat	animal face
+0	1F648	u1F648	see-no-evil monkey	embarrassed face forbidden forgot gesture hide omg prohibited scared secret smh watch
+0	1F649	u1F649	hear-no-evil monkey	animal ears face forbidden gesture listen not prohibited secret shh tmi
+0	1F64A	u1F64A	speak-no-evil monkey	animal face forbidden gesture not oops prohibited quiet secret stealth
+0	1F48C	u1F48C	love letter	heart mail romance valentine
+0	1F498	u1F498	heart with arrow	143 adorbs cupid date emotion ily love romance valentine
+0	1F49D	u1F49D	heart with ribbon	143 anniversary emotion ily kisses valentine xoxo
+0	1F496	u1F496	sparkling heart	143 emotion excited good ily kisses morning night sparkle xoxo
+0	1F497	u1F497	growing heart	143 emotion excited heartpulse ily kisses muah nervous pulse xoxo
+0	1F493	u1F493	beating heart	143 cardio emotion heartbeat ily love pulsating pulse
+0	1F49E	u1F49E	revolving hearts	143 adorbs anniversary emotion
+0	1F495	u1F495	two hearts	143 anniversary date dating emotion ily kisses love loving xoxo
+0	1F49F	u1F49F	heart decoration	143 emotion hearth purple white
+0	2763 FE0F	u2763	heart exclamation	bang heavy mark punctuation
+0	1F494	u1F494	broken heart	break crushed emotion heartbroken lonely sad
+0	2764 FE0F 200D 1F525	u2764_u1F525	heart on fire	burn love lust sacred
+0	2764 FE0F 200D 1FA79	u2764_u1FA79	mending heart	healthier improving recovering recuperating well
+0	2764 FE0F	u2764	red heart	emotion love
+0	1FA77	u1FA77	pink heart	143 adorable cute emotion ily like love special sweet
+0	1F9E1	u1F9E1	orange heart	143
+0	1F49B	u1F49B	yellow heart	143 cardiac emotion ily love
+0	1F49A	u1F49A	green heart	143 emotion ily love romantic
+0	1F499	u1F499	blue heart	143 emotion ily love romance
+0	1FA75	u1FA75	light blue heart	143 cute cyan emotion ily like love sky special teal
+0	1F49C	u1F49C	purple heart	143 bestest emotion ily love
+0	1F90E	u1F90E	brown heart	143
+0	1F5A4	u1F5A4	black heart	evil wicked
+0	1FA76	u1FA76	grey heart	143 emotion gray ily love silver slate special
+0	1F90D	u1F90D	white heart	143
+0	1F48B	u1F48B	kiss mark	dating emotion heart kissing lips romance sexy
+0	1F4AF	u1F4AF	hundred points	100 a+ agree clearly definitely faithful fleek full keep perfect score TRUE truth yup
+0	1F4A2	u1F4A2	anger symbol	angry comic mad upset
+0	1F4A5	u1F4A5	collision	bomb boom collide comic explode
+0	1F4AB	u1F4AB	dizzy	comic shining shooting star stars
+0	1F4A6	u1F4A6	sweat droplets	comic drip drops splashing squirt water wet work workout
+0	1F4A8	u1F4A8	dashing away	cloud comic fart fast go gone gotta running smoke
+0	1F573 FE0F	u1F573	hole	
+0	1F4AC	u1F4AC	speech balloon	bubble comic dialog message sms talk text typing
+0	1F441 FE0F 200D 1F5E8 FE0F	u1F441_u1F5E8	eye in speech bubble	balloon witness
+0	1F5E8 FE0F	u1F5E8	left speech bubble	balloon dialog
+0	1F5EF FE0F	u1F5EF	right anger bubble	angry balloon mad
+0	1F4AD	u1F4AD	thought balloon	bubble cartoon cloud comic daydream decisions dream idea invent invention realize think thoughts wonder
+0	1F4A4	u1F4A4	ZZZ	comic good goodnight night sleep sleeping sleepy tired
+1	1F44B	u1F44B.0	waving hand	bye cya g2g greetings gtg hello hey hi later outtie ttfn ttyl wave yo you
+1	1F91A	u1F91A.0	raised back of hand	backhand
+1	1F590 FE0F	u1F590.0	hand with fingers splayed	raised stop
+1	270B	u270B.0	raised hand	5 five high stop
+1	1F596	u1F596.0	vulcan salute	finger hand hands
+1	1FAF1	u1FAF1.0	rightwards hand	handshake hold reach shake
+1	1FAF2	u1FAF2.0	leftwards hand	handshake hold reach shake
+1	1FAF3	u1FAF3.0	palm down hand	dismiss drop dropped pick shoo up
+1	1FAF4	u1FAF4.0	palm up hand	beckon catch come hold know lift me offer tell
+1	1FAF7	u1FAF7.0	leftwards pushing hand	block five halt high hold pause refuse slap stop wait
+1	1FAF8	u1FAF8.0	rightwards pushing hand	block five halt high hold pause refuse slap stop wait
+1	1F44C	u1F44C.0	OK hand	awesome bet dope fleek fosho got gotcha legit okay pinch rad sure sweet three
+1	1F90C	u1F90C.0	pinched fingers	gesture hand hold huh interrogation patience relax sarcastic ugh what zip
+1	1F90F	u1F90F.0	pinching hand	amount bit fingers little small sort
+1	270C FE0F	u270C.0	victory hand	peace
+1	1F91E	u1F91E.0	crossed fingers	hand luck
+1	1FAF0	u1FAF0.0	hand with index finger and thumb crossed	<3 expensive heart love money snap
+1	1F91F	u1F91F.0	love-you gesture	fingers hand ILY three
+1	1F918	u1F918.0	sign of the horns	finger hand rock-on
+1	1F919	u1F919.0	call me hand	hang loose Shaka
+1	1F448	u1F448.0	backhand index pointing left	finger
+1	1F449	u1F449.0	backhand index pointing right	finger
+1	1F446	u1F446.0	backhand index pointing up	finger
+1	1F595	u1F595.0	middle finger	hand
+1	1F447	u1F447.0	backhand index pointing down	finger
+1	261D FE0F	u261D.0	index pointing up	finger hand this
+1	1FAF5	u1FAF5.0	index pointing at the viewer	finger hand poke you
+1	1F44D	u1F44D.0	thumbs up	+1 good hand like yes
+1	1F44E	u1F44E.0	thumbs down	-1 bad dislike good hand no nope
+1	270A	u270A.0	raised fist	clenched hand punch solidarity
+1	1F44A	u1F44A.0	oncoming fist	absolutely agree boom bro bruh bump clenched correct hand knuckle pound punch rock ttyl
+1	1F91B	u1F91B.0	left-facing fist	leftwards
+1	1F91C	u1F91C.0	right-facing fist	rightwards
+1	1F44F	u1F44F.0	clapping hands	applause approval awesome congrats congratulations excited good great homie job nice prayed well yay
+1	1F64C	u1F64C.0	raising hands	celebration gesture hooray praise raised
+1	1FAF6	u1FAF6.0	heart hands	<3 love you
+1	1F450	u1F450.0	open hands	hug jazz swerve
+1	1F932	u1F932.0	palms up together	cupped dua hands pray prayer wish
+1	1F91D	u1F91D.0	handshake	agreement deal meeting
+1	1F64F	u1F64F.0	folded hands	appreciate ask beg blessed bow cmon five gesture high please pray thanks thx
+1	270D FE0F	u270D.0	writing hand	write
+1	1F485	u1F485.0	nail polish	bored care cosmetics done makeup manicure whatever
+1	1F933	u1F933.0	selfie	camera phone
+1	1F4AA	u1F4AA.0	flexed biceps	arm beast bench bodybuilder bro curls gains gym jacked muscle press ripped strong weightlift
+1	1F9BE	u1F9BE	mechanical arm	accessibility prosthetic
+1	1F9BF	u1F9BF	mechanical leg	accessibility prosthetic
+1	1F9B5	u1F9B5.0	leg	bent foot kick knee limb
+1	1F9B6	u1F9B6.0	foot	ankle feet kick stomp
+1	1F442	u1F442.0	ear	body ears hear hearing listen listening sound
+1	1F9BB	u1F9BB.0	ear with hearing aid	accessibility hard
+1	1F443	u1F443.0	nose	body noses nosey odor smell smells
+1	1F9E0	u1F9E0	brain	intelligent smart
+1	1FAC0	u1FAC0	anatomical heart	beat cardiology heartbeat organ pulse real red
+1	1FAC1	u1FAC1	lungs	breath breathe exhalation inhalation organ respiration
+1	1F9B7	u1F9B7	tooth	dentist pearly teeth white
+1	1F9B4	u1F9B4	bone	bones dog skeleton wishbone
+1	1F440	u1F440	eyes	body face googly look looking omg peep see seeing
+1	1F441 FE0F	u1F441	eye	1 body one
+1	1F445	u1F445	tongue	body lick slurp
+1	1F444	u1F444	mouth	beauty body kiss kissing lips lipstick
+1	1FAE6	u1FAE6	biting lip	anxious bite fear flirt flirting kiss lipstick nervous sexy uncomfortable worried worry
+1	1F476	u1F476.0	baby	babies children goo infant newborn pregnant young
+1	1F9D2	u1F9D2.0	child	bright-eyed grandchild kid young younger
+1	1F466	u1F466.0	boy	bright-eyed child grandson kid son young younger
+1	1F467	u1F467.0	girl	bright-eyed child daughter granddaughter kid Virgo young younger zodiac
+1	1F9D1	u1F9D1.0	person	adult
+1	1F471	u1F471.0	person: blond hair	blond-haired human
+1	1F468	u1F468.0	man	adult bro
+1	1F9D4	u1F9D4.0	person: beard	bearded whiskers
+1	1F9D4 200D 2642 FE0F	u1F9D4.0.M	man: beard	bearded whiskers
+1	1F9D4 200D 2640 FE0F	u1F9D4.0.W	woman: beard	bearded whiskers
+1	1F468 200D 1F9B0	u1F468_u1F9B0.0	man: red hair	
+1	1F468 200D 1F9B1	u1F468_u1F9B1.0	man: curly hair	
+1	1F468 200D 1F9B3	u1F468_u1F9B3.0	man: white hair	
+1	1F468 200D 1F9B2	u1F468_u1F9B2.0	man: bald	
+1	1F469	u1F469.0	woman	adult lady
+1	1F469 200D 1F9B0	u1F469_u1F9B0.0	woman: red hair	
+1	1F9D1 200D 1F9B0	u1F9D1_u1F9B0.0	person: red hair	
+1	1F469 200D 1F9B1	u1F469_u1F9B1.0	woman: curly hair	
+1	1F9D1 200D 1F9B1	u1F9D1_u1F9B1.0	person: curly hair	
+1	1F469 200D 1F9B3	u1F469_u1F9B3.0	woman: white hair	
+1	1F9D1 200D 1F9B3	u1F9D1_u1F9B3.0	person: white hair	
+1	1F469 200D 1F9B2	u1F469_u1F9B2.0	woman: bald	
+1	1F9D1 200D 1F9B2	u1F9D1_u1F9B2.0	person: bald	
+1	1F471 200D 2640 FE0F	u1F471.0.W	woman: blond hair	blond-haired blonde
+1	1F471 200D 2642 FE0F	u1F471.0.M	man: blond hair	blond-haired
+1	1F9D3	u1F9D3.0	older person	adult elderly grandparent wise
+1	1F474	u1F474.0	old man	adult bald elderly gramps grandfather grandpa wise
+1	1F475	u1F475.0	old woman	adult elderly grandma grandmother granny lady wise
+1	1F64D	u1F64D.0	person frowning	annoyed disappointed disgruntled disturbed frustrated gesture irritated upset
+1	1F64D 200D 2642 FE0F	u1F64D.0.M	man frowning	annoyed disappointed disgruntled disturbed frustrated gesture irritated upset
+1	1F64D 200D 2640 FE0F	u1F64D.0.W	woman frowning	annoyed disappointed disgruntled disturbed frustrated gesture irritated upset
+1	1F64E	u1F64E.0	person pouting	disappointed downtrodden frown grimace scowl sulk upset whine
+1	1F64E 200D 2642 FE0F	u1F64E.0.M	man pouting	disappointed downtrodden frown grimace scowl sulk upset whine
+1	1F64E 200D 2640 FE0F	u1F64E.0.W	woman pouting	disappointed downtrodden frown grimace scowl sulk upset whine
+1	1F645	u1F645.0	person gesturing NO	forbidden gesture hand not prohibit
+1	1F645 200D 2642 FE0F	u1F645.0.M	man gesturing NO	forbidden gesture hand not prohibit
+1	1F645 200D 2640 FE0F	u1F645.0.W	woman gesturing NO	forbidden gesture hand not prohibit
+1	1F646	u1F646.0	person gesturing OK	exercise gesture hand omg
+1	1F646 200D 2642 FE0F	u1F646.0.M	man gesturing OK	exercise gesture hand omg
+1	1F646 200D 2640 FE0F	u1F646.0.W	woman gesturing OK	exercise gesture hand omg
+1	1F481	u1F481.0	person tipping hand	fetch flick flip gossip sarcasm sarcastic sassy seriously whatever
+1	1F481 200D 2642 FE0F	u1F481.0.M	man tipping hand	fetch flick flip gossip sarcasm sarcastic sassy seriously whatever
+1	1F481 200D 2640 FE0F	u1F481.0.W	woman tipping hand	fetch flick flip gossip sarcasm sarcastic sassy seriously whatever
+1	1F64B	u1F64B.0	person raising hand	gesture here know me pick question raise
+1	1F64B 200D 2642 FE0F	u1F64B.0.M	man raising hand	gesture here know me pick question raise
+1	1F64B 200D 2640 FE0F	u1F64B.0.W	woman raising hand	gesture here know me pick question raise
+1	1F9CF	u1F9CF.0	deaf person	accessibility ear gesture hear
+1	1F9CF 200D 2642 FE0F	u1F9CF.0.M	deaf man	accessibility ear gesture hear
+1	1F9CF 200D 2640 FE0F	u1F9CF.0.W	deaf woman	accessibility ear gesture hear
+1	1F647	u1F647.0	person bowing	apology ask beg favor forgive gesture meditate meditation pity regret sorry
+1	1F647 200D 2642 FE0F	u1F647.0.M	man bowing	apology ask beg favor forgive gesture meditate meditation pity regret sorry
+1	1F647 200D 2640 FE0F	u1F647.0.W	woman bowing	apology ask beg favor forgive gesture meditate meditation pity regret sorry
+1	1F926	u1F926.0	person facepalming	again bewilder disbelief exasperation no not oh omg shock smh
+1	1F926 200D 2642 FE0F	u1F926.0.M	man facepalming	again bewilder disbelief exasperation no not oh omg shock smh
+1	1F926 200D 2640 FE0F	u1F926.0.W	woman facepalming	again bewilder disbelief exasperation no not oh omg shock smh
+1	1F937	u1F937.0	person shrugging	doubt dunno guess idk ignorance indifference knows maybe whatever who
+1	1F937 200D 2642 FE0F	u1F937.0.M	man shrugging	doubt dunno guess idk ignorance indifference knows maybe whatever who
+1	1F937 200D 2640 FE0F	u1F937.0.W	woman shrugging	doubt dunno guess idk ignorance indifference knows maybe whatever who
+1	1F9D1 200D 2695 FE0F	u1F9D1_u2695.0	health worker	doctor healthcare nurse therapist
+1	1F468 200D 2695 FE0F	u1F468_u2695.0	man health worker	doctor healthcare nurse therapist
+1	1F469 200D 2695 FE0F	u1F469_u2695.0	woman health worker	doctor healthcare nurse therapist
+1	1F9D1 200D 1F393	u1F9D1_u1F393.0	student	graduate
+1	1F468 200D 1F393	u1F468_u1F393.0	man student	graduate
+1	1F469 200D 1F393	u1F469_u1F393.0	woman student	graduate
+1	1F9D1 200D 1F3EB	u1F9D1_u1F3EB.0	teacher	instructor lecturer professor
+1	1F468 200D 1F3EB	u1F468_u1F3EB.0	man teacher	instructor lecturer professor
+1	1F469 200D 1F3EB	u1F469_u1F3EB.0	woman teacher	instructor lecturer professor
+1	1F9D1 200D 2696 FE0F	u1F9D1_u2696.0	judge	justice law scales
+1	1F468 200D 2696 FE0F	u1F468_u2696.0	man judge	justice law scales
+1	1F469 200D 2696 FE0F	u1F469_u2696.0	woman judge	justice law scales
+1	1F9D1 200D 1F33E	u1F9D1_u1F33E.0	farmer	gardener rancher
+1	1F468 200D 1F33E	u1F468_u1F33E.0	man farmer	gardener rancher
+1	1F469 200D 1F33E	u1F469_u1F33E.0	woman farmer	gardener rancher
+1	1F9D1 200D 1F373	u1F9D1_u1F373.0	cook	chef
+1	1F468 200D 1F373	u1F468_u1F373.0	man cook	chef
+1	1F469 200D 1F373	u1F469_u1F373.0	woman cook	chef
+1	1F9D1 200D 1F527	u1F9D1_u1F527.0	mechanic	electrician plumber tradesperson
+1	1F468 200D 1F527	u1F468_u1F527.0	man mechanic	electrician plumber tradesperson
+1	1F469 200D 1F527	u1F469_u1F527.0	woman mechanic	electrician plumber tradesperson
+1	1F9D1 200D 1F3ED	u1F9D1_u1F3ED.0	factory worker	assembly industrial
+1	1F468 200D 1F3ED	u1F468_u1F3ED.0	man factory worker	assembly industrial
+1	1F469 200D 1F3ED	u1F469_u1F3ED.0	woman factory worker	assembly industrial
+1	1F9D1 200D 1F4BC	u1F9D1_u1F4BC.0	office worker	architect business manager white-collar
+1	1F468 200D 1F4BC	u1F468_u1F4BC.0	man office worker	architect business manager white-collar
+1	1F469 200D 1F4BC	u1F469_u1F4BC.0	woman office worker	architect business manager white-collar
+1	1F9D1 200D 1F52C	u1F9D1_u1F52C.0	scientist	biologist chemist engineer mathematician physicist
+1	1F468 200D 1F52C	u1F468_u1F52C.0	man scientist	biologist chemist engineer mathematician physicist
+1	1F469 200D 1F52C	u1F469_u1F52C.0	woman scientist	biologist chemist engineer mathematician physicist
+1	1F9D1 200D 1F4BB	u1F9D1_u1F4BB.0	technologist	coder computer developer inventor software
+1	1F468 200D 1F4BB	u1F468_u1F4BB.0	man technologist	coder computer developer inventor software
+1	1F469 200D 1F4BB	u1F469_u1F4BB.0	woman technologist	coder computer developer inventor software
+1	1F9D1 200D 1F3A4	u1F9D1_u1F3A4.0	singer	actor entertainer rock rockstar star
+1	1F468 200D 1F3A4	u1F468_u1F3A4.0	man singer	actor entertainer rock rockstar star
+1	1F469 200D 1F3A4	u1F469_u1F3A4.0	woman singer	actor entertainer rock rockstar star
+1	1F9D1 200D 1F3A8	u1F9D1_u1F3A8.0	artist	palette
+1	1F468 200D 1F3A8	u1F468_u1F3A8.0	man artist	palette
+1	1F469 200D 1F3A8	u1F469_u1F3A8.0	woman artist	palette
+1	1F9D1 200D 2708 FE0F	u1F9D1_u2708.0	pilot	plane
+1	1F468 200D 2708 FE0F	u1F468_u2708.0	man pilot	plane
+1	1F469 200D 2708 FE0F	u1F469_u2708.0	woman pilot	plane
+1	1F9D1 200D 1F680	u1F9D1_u1F680.0	astronaut	rocket space
+1	1F468 200D 1F680	u1F468_u1F680.0	man astronaut	rocket space
+1	1F469 200D 1F680	u1F469_u1F680.0	woman astronaut	rocket space
+1	1F9D1 200D 1F692	u1F9D1_u1F692.0	firefighter	firetruck
+1	1F468 200D 1F692	u1F468_u1F692.0	man firefighter	firetruck
+1	1F469 200D 1F692	u1F469_u1F692.0	woman firefighter	firetruck
+1	1F46E	u1F46E.0	police officer	apprehend arrest citation cop law over pulled undercover
+1	1F46E 200D 2642 FE0F	u1F46E.0.M	man police officer	apprehend arrest citation cop law over pulled undercover
+1	1F46E 200D 2640 FE0F	u1F46E.0.W	woman police officer	apprehend arrest citation cop law over pulled undercover
+1	1F575 FE0F	u1F575.0	detective	sleuth spy
+1	1F575 FE0F 200D 2642 FE0F	u1F575.0.M	man detective	sleuth spy
+1	1F575 FE0F 200D 2640 FE0F	u1F575.0.W	woman detective	sleuth spy
+1	1F482	u1F482.0	guard	buckingham helmet london palace
+1	1F482 200D 2642 FE0F	u1F482.0.M	man guard	buckingham helmet london palace
+1	1F482 200D 2640 FE0F	u1F482.0.W	woman guard	buckingham helmet london palace
+1	1F977	u1F977.0	ninja	assassin fight fighter hidden person secret skills sly soldier stealth war
+1	1F477	u1F477.0	construction worker	build fix hardhat hat man person rebuild remodel repair
+1	1F477 200D 2642 FE0F	u1F477.0.M	man construction worker	build fix hardhat hat rebuild remodel repair
+1	1F477 200D 2640 FE0F	u1F477.0.W	woman construction worker	build fix hardhat hat rebuild remodel repair
+1	1FAC5	u1FAC5.0	person with crown	monarch noble regal royal royalty
+1	1F934	u1F934.0	prince	crown fairy fairytale fantasy king royal royalty tale
+1	1F478	u1F478.0	princess	crown fairy fairytale fantasy queen royal royalty tale
+1	1F473	u1F473.0	person wearing turban	
+1	1F473 200D 2642 FE0F	u1F473.0.M	man wearing turban	
+1	1F473 200D 2640 FE0F	u1F473.0.W	woman wearing turban	
+1	1F472	u1F472.0	person with skullcap	Chinese gua guapi hat mao pi
+1	1F9D5	u1F9D5.0	woman with headscarf	bandana hijab kerchief mantilla tichel
+1	1F935	u1F935.0	person in tuxedo	formal wedding
+1	1F935 200D 2642 FE0F	u1F935.0.M	man in tuxedo	formal groom wedding
+1	1F935 200D 2640 FE0F	u1F935.0.W	woman in tuxedo	formal wedding
+1	1F470	u1F470.0	person with veil	wedding
+1	1F470 200D 2642 FE0F	u1F470.0.M	man with veil	wedding
+1	1F470 200D 2640 FE0F	u1F470.0.W	woman with veil	bride wedding
+1	1F930	u1F930.0	pregnant woman	
+1	1FAC3	u1FAC3.0	pregnant man	belly bloated full overeat
+1	1FAC4	u1FAC4.0	pregnant person	belly bloated full overeat stuffed
+1	1F931	u1F931.0	breast-feeding	baby mom mother nursing woman
+1	1F469 200D 1F37C	u1F469_u1F37C.0	woman feeding baby	mom mother nanny newborn nursing
+1	1F468 200D 1F37C	u1F468_u1F37C.0	man feeding baby	dad father nanny newborn nursing
+1	1F9D1 200D 1F37C	u1F9D1_u1F37C.0	person feeding baby	nanny newborn nursing parent
+1	1F47C	u1F47C.0	baby angel	church face fairy fairytale fantasy tale
+1	1F385	u1F385.0	Santa Claus	celebration Christmas fairy fantasy father holiday merry tale xmas
+1	1F936	u1F936.0	Mrs. Claus	celebration Christmas fairy fantasy holiday merry mother santa tale xmas
+1	1F9D1 200D 1F384	u1F9D1_u1F384.0	Mx Claus	celebration Christmas fairy fantasy holiday merry santa tale xmas
+1	1F9B8	u1F9B8.0	superhero	good superpower
+1	1F9B8 200D 2642 FE0F	u1F9B8.0.M	man superhero	good superpower
+1	1F9B8 200D 2640 FE0F	u1F9B8.0.W	woman superhero	good heroine superpower
+1	1F9B9	u1F9B9.0	supervillain	bad criminal evil superpower
+1	1F9B9 200D 2642 FE0F	u1F9B9.0.M	man supervillain	bad criminal evil superpower
+1	1F9B9 200D 2640 FE0F	u1F9B9.0.W	woman supervillain	bad criminal evil superpower
+1	1F9D9	u1F9D9.0	mage	fantasy magic play sorcerer sorceress sorcery spell summon witch wizard
+1	1F9D9 200D 2642 FE0F	u1F9D9.0.M	man mage	fantasy magic play sorcerer sorceress sorcery spell summon witch wizard
+1	1F9D9 200D 2640 FE0F	u1F9D9.0.W	woman mage	fantasy magic play sorcerer sorceress sorcery spell summon witch wizard
+1	1F9DA	u1F9DA.0	fairy	fairytale fantasy myth person pixie tale wings
+1	1F9DA 200D 2642 FE0F	u1F9DA.0.M	man fairy	fairytale fantasy myth Oberon person pixie Puck tale wings
+1	1F9DA 200D 2640 FE0F	u1F9DA.0.W	woman fairy	fairytale fantasy myth person pixie tale Titania wings
+1	1F9DB	u1F9DB.0	vampire	blood Dracula fangs halloween scary supernatural teeth undead
+1	1F9DB 200D 2642 FE0F	u1F9DB.0.M	man vampire	blood fangs halloween scary supernatural teeth undead
+1	1F9DB 200D 2640 FE0F	u1F9DB.0.W	woman vampire	blood fangs halloween scary supernatural teeth undead
+1	1F9DC	u1F9DC.0	merperson	creature fairytale folklore ocean sea siren trident
+1	1F9DC 200D 2642 FE0F	u1F9DC.0.M	merman	creature fairytale folklore Neptune ocean Poseidon sea siren trident Triton
+1	1F9DC 200D 2640 FE0F	u1F9DC.0.W	mermaid	creature fairytale folklore merwoman ocean sea siren trident
+1	1F9DD	u1F9DD.0	elf	elves enchantment fantasy folklore magic magical myth
+1	1F9DD 200D 2642 FE0F	u1F9DD.0.M	man elf	elves enchantment fantasy folklore magic magical myth
+1	1F9DD 200D 2640 FE0F	u1F9DD.0.W	woman elf	elves enchantment fantasy folklore magic magical myth
+1	1F9DE	u1F9DE	genie	djinn fantasy jinn lamp myth rub wishes
+1	1F9DE 200D 2642 FE0F	u1F9DE.M	man genie	djinn fantasy jinn lamp myth rub wishes
+1	1F9DE 200D 2640 FE0F	u1F9DE.W	woman genie	djinn fantasy jinn lamp myth rub wishes
+1	1F9DF	u1F9DF	zombie	apocalypse dead halloween horror scary undead walking
+1	1F9DF 200D 2642 FE0F	u1F9DF.M	man zombie	apocalypse dead halloween horror scary undead walking
+1	1F9DF 200D 2640 FE0F	u1F9DF.W	woman zombie	apocalypse dead halloween horror scary undead walking
+1	1F9CC	u1F9CC	troll	fairy fantasy monster tale trolling
+1	1F486	u1F486.0	person getting massage	face headache relax relaxing salon soothe spa tension therapy treatment
+1	1F486 200D 2642 FE0F	u1F486.0.M	man getting massage	face headache relax relaxing salon soothe spa tension therapy treatment
+1	1F486 200D 2640 FE0F	u1F486.0.W	woman getting massage	face headache relax relaxing salon soothe spa tension therapy treatment
+1	1F487	u1F487.0	person getting haircut	barber beauty chop cosmetology groom parlor shears style
+1	1F487 200D 2642 FE0F	u1F487.0.M	man getting haircut	barber beauty chop cosmetology groom parlor person shears style
+1	1F487 200D 2640 FE0F	u1F487.0.W	woman getting haircut	barber beauty chop cosmetology groom parlor person shears style
+1	1F6B6	u1F6B6.0	person walking	amble gait hike man pace pedestrian stride stroll
+1	1F6B6 200D 2642 FE0F	u1F6B6.0.M	man walking	amble gait hike pace pedestrian stride stroll
+1	1F6B6 200D 2640 FE0F	u1F6B6.0.W	woman walking	amble gait hike pace pedestrian stride stroll
+1	1F6B6 200D 27A1 FE0F	u1F6B6.0.u27A1	person walking facing right	
+1	1F6B6 200D 2640 FE0F 200D 27A1 FE0F	u1F6B6.0.W.u27A1	woman walking facing right	
+1	1F6B6 200D 2642 FE0F 200D 27A1 FE0F	u1F6B6.0.M.u27A1	man walking facing right	
+1	1F9CD	u1F9CD.0	person standing	
+1	1F9CD 200D 2642 FE0F	u1F9CD.0.M	man standing	
+1	1F9CD 200D 2640 FE0F	u1F9CD.0.W	woman standing	
+1	1F9CE	u1F9CE.0	person kneeling	knees
+1	1F9CE 200D 2642 FE0F	u1F9CE.0.M	man kneeling	knees
+1	1F9CE 200D 2640 FE0F	u1F9CE.0.W	woman kneeling	knees
+1	1F9CE 200D 27A1 FE0F	u1F9CE.0.u27A1	person kneeling facing right	
+1	1F9CE 200D 2640 FE0F 200D 27A1 FE0F	u1F9CE.0.W.u27A1	woman kneeling facing right	
+1	1F9CE 200D 2642 FE0F 200D 27A1 FE0F	u1F9CE.0.M.u27A1	man kneeling facing right	
+1	1F9D1 200D 1F9AF	u1F9D1_u1F9AF.0	person with white cane	accessibility blind probing
+1	1F9D1 200D 1F9AF 200D 27A1 FE0F	u1F9D1_u1F9AF.0.u27A1	person with white cane facing right	
+1	1F468 200D 1F9AF	u1F468_u1F9AF.0	man with white cane	accessibility blind probing
+1	1F468 200D 1F9AF 200D 27A1 FE0F	u1F468_u1F9AF.0.u27A1	man with white cane facing right	
+1	1F469 200D 1F9AF	u1F469_u1F9AF.0	woman with white cane	accessibility blind probing
+1	1F469 200D 1F9AF 200D 27A1 FE0F	u1F469_u1F9AF.0.u27A1	woman with white cane facing right	
+1	1F9D1 200D 1F9BC	u1F9D1_u1F9BC.0	person in motorized wheelchair	accessibility
+1	1F9D1 200D 1F9BC 200D 27A1 FE0F	u1F9D1_u1F9BC.0.u27A1	person in motorized wheelchair facing right	
+1	1F468 200D 1F9BC	u1F468_u1F9BC.0	man in motorized wheelchair	accessibility
+1	1F468 200D 1F9BC 200D 27A1 FE0F	u1F468_u1F9BC.0.u27A1	man in motorized wheelchair facing right	
+1	1F469 200D 1F9BC	u1F469_u1F9BC.0	woman in motorized wheelchair	accessibility
+1	1F469 200D 1F9BC 200D 27A1 FE0F	u1F469_u1F9BC.0.u27A1	woman in motorized wheelchair facing right	
+1	1F9D1 200D 1F9BD	u1F9D1_u1F9BD.0	person in manual wheelchair	accessibility
+1	1F9D1 200D 1F9BD 200D 27A1 FE0F	u1F9D1_u1F9BD.0.u27A1	person in manual wheelchair facing right	
+1	1F468 200D 1F9BD	u1F468_u1F9BD.0	man in manual wheelchair	accessibility
+1	1F468 200D 1F9BD 200D 27A1 FE0F	u1F468_u1F9BD.0.u27A1	man in manual wheelchair facing right	
+1	1F469 200D 1F9BD	u1F469_u1F9BD.0	woman in manual wheelchair	accessibility
+1	1F469 200D 1F9BD 200D 27A1 FE0F	u1F469_u1F9BD.0.u27A1	woman in manual wheelchair facing right	
+1	1F3C3	u1F3C3.0	person running	fast hurry marathon move quick race racing rush speed
+1	1F3C3 200D 2642 FE0F	u1F3C3.0.M	man running	fast hurry marathon move quick race racing rush speed
+1	1F3C3 200D 2640 FE0F	u1F3C3.0.W	woman running	fast hurry marathon move quick race racing rush speed
+1	1F3C3 200D 27A1 FE0F	u1F3C3.0.u27A1	person running facing right	
+1	1F3C3 200D 2640 FE0F 200D 27A1 FE0F	u1F3C3.0.W.u27A1	woman running facing right	
+1	1F3C3 200D 2642 FE0F 200D 27A1 FE0F	u1F3C3.0.M.u27A1	man running facing right	
+1	1F483	u1F483.0	woman dancing	dance dancer elegant festive flair flamenco groove let’s salsa tango
+1	1F57A	u1F57A.0	man dancing	dance dancer elegant festive flair flamenco groove let’s salsa tango
+1	1F574 FE0F	u1F574.0	person in suit levitating	business
+1	1F46F	u1F46F.0	people with bunny ears	bestie bff counterpart dancer double identical pair party partying soulmate twin twinsies
+1	1F46F 200D 2642 FE0F	u1F46F.0.M	men with bunny ears	bestie bff counterpart dancer double identical pair party partying people soulmate twin twinsies
+1	1F46F 200D 2640 FE0F	u1F46F.0.W	women with bunny ears	bestie bff counterpart dancer double identical pair party partying people soulmate twin twinsies
+1	1F9D6	u1F9D6.0	person in steamy room	day luxurious pamper relax sauna spa steambath unwind
+1	1F9D6 200D 2642 FE0F	u1F9D6.0.M	man in steamy room	day luxurious pamper relax sauna spa steambath unwind
+1	1F9D6 200D 2640 FE0F	u1F9D6.0.W	woman in steamy room	day luxurious pamper relax sauna spa steambath unwind
+1	1F9D7	u1F9D7.0	person climbing	climber mountain rock scale up
+1	1F9D7 200D 2642 FE0F	u1F9D7.0.M	man climbing	climber mountain rock scale up
+1	1F9D7 200D 2640 FE0F	u1F9D7.0.W	woman climbing	climber mountain rock scale up
+1	1F93A	u1F93A	person fencing	fencer sword
+1	1F3C7	u1F3C7.0	horse racing	jockey racehorse riding sport
+1	26F7 FE0F	u26F7	skier	snow
+1	1F3C2	u1F3C2	snowboarder	ski sport
+1	1F3CC FE0F	u1F3CC.0	person golfing	ball birdie caddy driving green pga putt range tee
+1	1F3CC FE0F 200D 2642 FE0F	u1F3CC.0.M	man golfing	ball birdie caddy driving green pga putt range tee
+1	1F3CC FE0F 200D 2640 FE0F	u1F3CC.0.W	woman golfing	ball birdie caddy driving green pga putt range tee
+1	1F3C4	u1F3C4.0	person surfing	beach ocean sport surfer swell waves
+1	1F3C4 200D 2642 FE0F	u1F3C4.0.M	man surfing	beach ocean sport surfer swell waves
+1	1F3C4 200D 2640 FE0F	u1F3C4.0.W	woman surfing	beach ocean person sport surfer swell waves
+1	1F6A3	u1F6A3.0	person rowing boat	canoe cruise fishing lake oar paddle raft river rowboat
+1	1F6A3 200D 2642 FE0F	u1F6A3.0.M	man rowing boat	canoe cruise fishing lake oar paddle raft river rowboat
+1	1F6A3 200D 2640 FE0F	u1F6A3.0.W	woman rowing boat	canoe cruise fishing lake oar paddle raft river rowboat
+1	1F3CA	u1F3CA.0	person swimming	freestyle sport swimmer triathlon
+1	1F3CA 200D 2642 FE0F	u1F3CA.0.M	man swimming	freestyle sport swimmer triathlon
+1	1F3CA 200D 2640 FE0F	u1F3CA.0.W	woman swimming	freestyle sport swimmer triathlon
+1	26F9 FE0F	u26F9.0	person bouncing ball	athletic basketball championship dribble net player throw
+1	26F9 FE0F 200D 2642 FE0F	u26F9.0.M	man bouncing ball	athletic basketball championship dribble net player throw
+1	26F9 FE0F 200D 2640 FE0F	u26F9.0.W	woman bouncing ball	athletic basketball championship dribble net player throw
+1	1F3CB FE0F	u1F3CB.0	person lifting weights	barbell bodybuilder deadlift lifter powerlifting weightlifter workout
+1	1F3CB FE0F 200D 2642 FE0F	u1F3CB.0.M	man lifting weights	barbell bodybuilder deadlift lifter powerlifting weightlifter workout
+1	1F3CB FE0F 200D 2640 FE0F	u1F3CB.0.W	woman lifting weights	barbell bodybuilder deadlift lifter powerlifting weightlifter workout
+1	1F6B4	u1F6B4.0	person biking	bicycle bicyclist bike cycle cyclist riding sport
+1	1F6B4 200D 2642 FE0F	u1F6B4.0.M	man biking	bicycle bicyclist bike cycle cyclist riding sport
+1	1F6B4 200D 2640 FE0F	u1F6B4.0.W	woman biking	bicycle bicyclist bike cycle cyclist riding sport
+1	1F6B5	u1F6B5.0	person mountain biking	bicycle bicyclist bike cycle cyclist riding sport
+1	1F6B5 200D 2642 FE0F	u1F6B5.0.M	man mountain biking	bicycle bicyclist bike cycle cyclist riding sport
+1	1F6B5 200D 2640 FE0F	u1F6B5.0.W	woman mountain biking	bicycle bicyclist bike cycle cyclist riding sport
+1	1F938	u1F938.0	person cartwheeling	active excited flip gymnastics happy somersault
+1	1F938 200D 2642 FE0F	u1F938.0.M	man cartwheeling	active excited flip gymnastics happy somersault
+1	1F938 200D 2640 FE0F	u1F938.0.W	woman cartwheeling	active excited flip gymnastics happy somersault
+1	1F93C	u1F93C.0	people wrestling	combat duel grapple ring tournament wrestle
+1	1F93C 200D 2642 FE0F	u1F93C.0.M	men wrestling	combat duel grapple ring tournament wrestle
+1	1F93C 200D 2640 FE0F	u1F93C.0.W	women wrestling	combat duel grapple ring tournament wrestle
+1	1F93D	u1F93D.0	person playing water polo	sport swimming waterpolo
+1	1F93D 200D 2642 FE0F	u1F93D.0.M	man playing water polo	sport swimming waterpolo
+1	1F93D 200D 2640 FE0F	u1F93D.0.W	woman playing water polo	sport swimming waterpolo
+1	1F93E	u1F93E.0	person playing handball	athletics catch chuck hurl lob pitch sport throw toss
+1	1F93E 200D 2642 FE0F	u1F93E.0.M	man playing handball	athletics catch chuck hurl lob pitch sport throw toss
+1	1F93E 200D 2640 FE0F	u1F93E.0.W	woman playing handball	athletics catch chuck hurl lob pitch sport throw toss
+1	1F939	u1F939.0	person juggling	act balance balancing handle juggle manage multitask skill
+1	1F939 200D 2642 FE0F	u1F939.0.M	man juggling	act balance balancing handle juggle manage multitask skill
+1	1F939 200D 2640 FE0F	u1F939.0.W	woman juggling	act balance balancing handle juggle manage multitask skill
+1	1F9D8	u1F9D8.0	person in lotus position	cross legged legs meditation peace relax serenity yoga yogi zen
+1	1F9D8 200D 2642 FE0F	u1F9D8.0.M	man in lotus position	cross legged legs meditation peace relax serenity yoga yogi zen
+1	1F9D8 200D 2640 FE0F	u1F9D8.0.W	woman in lotus position	cross legged legs meditation peace relax serenity yoga yogi zen
+1	1F6C0	u1F6C0.0	person taking bath	bathtub tub
+1	1F6CC	u1F6CC	person in bed	bedtime good goodnight hotel nap night sleep tired zzz
+1	1F9D1 200D 1F91D 200D 1F9D1	u1F9D1_u1F91D_u1F9D1.66	people holding hands	bae bestie bff couple dating flirt friends twins
+1	1F46D	u1F46D	women holding hands	bae bestie bff couple dating flirt friends girls sisters twins
+1	1F46B	u1F46B	woman and man holding hands	bae bestie bff couple dating flirt friends twins
+1	1F46C	u1F46C	men holding hands	bae bestie bff boys brothers couple dating flirt friends twins
+1	1F48F	u1F48F.0	kiss	anniversary babe bae couple date dating heart love mwah person romance together xoxo
+1	1F469 200D 2764 FE0F 200D 1F48B 200D 1F468		kiss: woman, man	
+1	1F468 200D 2764 FE0F 200D 1F48B 200D 1F468		kiss: man, man	
+1	1F469 200D 2764 FE0F 200D 1F48B 200D 1F469		kiss: woman, woman	
+1	1F491	u1F491.0	couple with heart	anniversary babe bae dating kiss love person relationship romance together you
+1	1F469 200D 2764 FE0F 200D 1F468		couple with heart: woman, man	
+1	1F468 200D 2764 FE0F 200D 1F468		couple with heart: man, man	
+1	1F469 200D 2764 FE0F 200D 1F469		couple with heart: woman, woman	
+1	1F468 200D 1F469 200D 1F466	u1F46A	family: man, woman, boy	
+1	1F468 200D 1F469 200D 1F467	u1F46A	family: man, woman, girl	
+1	1F468 200D 1F469 200D 1F467 200D 1F466	u1F9D1_u1F9D1_u1F9D2_u1F9D2	family: man, woman, girl, boy	
+1	1F468 200D 1F469 200D 1F466 200D 1F466	u1F9D1_u1F9D1_u1F9D2_u1F9D2	family: man, woman, boy, boy	
+1	1F468 200D 1F469 200D 1F467 200D 1F467	u1F9D1_u1F9D1_u1F9D2_u1F9D2	family: man, woman, girl, girl	
+1	1F468 200D 1F468 200D 1F466	u1F46A	family: man, man, boy	
+1	1F468 200D 1F468 200D 1F467	u1F46A	family: man, man, girl	
+1	1F468 200D 1F468 200D 1F467 200D 1F466	u1F9D1_u1F9D1_u1F9D2_u1F9D2	family: man, man, girl, boy	
+1	1F468 200D 1F468 200D 1F466 200D 1F466	u1F9D1_u1F9D1_u1F9D2_u1F9D2	family: man, man, boy, boy	
+1	1F468 200D 1F468 200D 1F467 200D 1F467	u1F9D1_u1F9D1_u1F9D2_u1F9D2	family: man, man, girl, girl	
+1	1F469 200D 1F469 200D 1F466	u1F46A	family: woman, woman, boy	
+1	1F469 200D 1F469 200D 1F467	u1F46A	family: woman, woman, girl	
+1	1F469 200D 1F469 200D 1F467 200D 1F466	u1F9D1_u1F9D1_u1F9D2_u1F9D2	family: woman, woman, girl, boy	
+1	1F469 200D 1F469 200D 1F466 200D 1F466	u1F9D1_u1F9D1_u1F9D2_u1F9D2	family: woman, woman, boy, boy	
+1	1F469 200D 1F469 200D 1F467 200D 1F467	u1F9D1_u1F9D1_u1F9D2_u1F9D2	family: woman, woman, girl, girl	
+1	1F468 200D 1F466	u1F9D1_u1F9D2	family: man, boy	
+1	1F468 200D 1F466 200D 1F466	u1F9D1_u1F9D2_u1F9D2	family: man, boy, boy	
+1	1F468 200D 1F467	u1F9D1_u1F9D2	family: man, girl	
+1	1F468 200D 1F467 200D 1F466	u1F9D1_u1F9D2_u1F9D2	family: man, girl, boy	
+1	1F468 200D 1F467 200D 1F467	u1F9D1_u1F9D2_u1F9D2	family: man, girl, girl	
+1	1F469 200D 1F466	u1F9D1_u1F9D2	family: woman, boy	
+1	1F469 200D 1F466 200D 1F466	u1F9D1_u1F9D2_u1F9D2	family: woman, boy, boy	
+1	1F469 200D 1F467	u1F9D1_u1F9D2	family: woman, girl	
+1	1F469 200D 1F467 200D 1F466	u1F9D1_u1F9D2_u1F9D2	family: woman, girl, boy	
+1	1F469 200D 1F467 200D 1F467	u1F9D1_u1F9D2_u1F9D2	family: woman, girl, girl	
+1	1F5E3 FE0F	u1F5E3	speaking head	face silhouette
+1	1F464	u1F464	bust in silhouette	mysterious shadow
+1	1F465	u1F465	busts in silhouette	bff everyone friend friends people
+1	1FAC2	u1FAC2	people hugging	comfort embrace farewell friendship goodbye hello love thanks
+1	1F46A	u1F46A	family	child
+1	1F9D1 200D 1F9D1 200D 1F9D2	u1F46A	family: adult, adult, child	
+1	1F9D1 200D 1F9D1 200D 1F9D2 200D 1F9D2	u1F9D1_u1F9D1_u1F9D2_u1F9D2	family: adult, adult, child, child	
+1	1F9D1 200D 1F9D2	u1F9D1_u1F9D2	family: adult, child	
+1	1F9D1 200D 1F9D2 200D 1F9D2	u1F9D1_u1F9D2_u1F9D2	family: adult, child, child	
+1	1F463	u1F463	footprints	barefoot clothing omw walk
+1	1FAC6	u1FAC6	fingerprint	clue crime detective forensics identity mystery safety trace
+2	1F435	u1F435	monkey face	animal banana
+2	1F412	u1F412	monkey	animal banana
+2	1F98D	u1F98D	gorilla	animal
+2	1F9A7	u1F9A7	orangutan	animal ape monkey
+2	1F436	u1F436	dog face	adorbs animal pet puppies puppy
+2	1F415	u1F415	dog	animal animals dogs pet
+2	1F9AE	u1F9AE	guide dog	accessibility animal blind
+2	1F415 200D 1F9BA	u1F415_u1F9BA	service dog	accessibility animal assistance
+2	1F429	u1F429	poodle	animal dog fluffy
+2	1F43A	u1F43A	wolf	animal face
+2	1F98A	u1F98A	fox	animal face
+2	1F99D	u1F99D	raccoon	animal curious sly
+2	1F431	u1F431	cat face	animal kitten kitty pet
+2	1F408	u1F408	cat	animal animals cats kitten pet
+2	1F408 200D 2B1B	u1F408_u2B1B	black cat	animal feline halloween meow unlucky
+2	1F981	u1F981	lion	alpha animal face Leo mane order rawr roar safari strong zodiac
+2	1F42F	u1F42F	tiger face	animal big cat predator
+2	1F405	u1F405	tiger	animal big cat predator zoo
+2	1F406	u1F406	leopard	animal big cat predator zoo
+2	1F434	u1F434	horse face	animal dressage equine farm horses
+2	1FACE	u1FACE	moose	alces animal antlers elk mammal
+2	1FACF	u1FACF	donkey	animal ass burro hinny mammal mule stubborn
+2	1F40E	u1F40E	horse	animal equestrian farm racehorse racing
+2	1F984	u1F984	unicorn	face
+2	1F993	u1F993	zebra	animal stripe
+2	1F98C	u1F98C	deer	animal
+2	1F9AC	u1F9AC	bison	animal buffalo herd wisent
+2	1F42E	u1F42E	cow face	animal farm milk moo
+2	1F402	u1F402	ox	animal animals bull farm Taurus zodiac
+2	1F403	u1F403	water buffalo	animal zoo
+2	1F404	u1F404	cow	animal animals farm milk moo
+2	1F437	u1F437	pig face	animal bacon farm pork
+2	1F416	u1F416	pig	animal bacon farm pork sow
+2	1F417	u1F417	boar	animal pig
+2	1F43D	u1F43D	pig nose	animal face farm smell snout
+2	1F40F	u1F40F	ram	animal Aries horns male sheep zodiac zoo
+2	1F411	u1F411	ewe	animal baa farm female fluffy lamb sheep wool
+2	1F410	u1F410	goat	animal Capricorn farm milk zodiac
+2	1F42A	u1F42A	camel	animal desert dromedary hump one
+2	1F42B	u1F42B	two-hump camel	animal bactrian desert
+2	1F999	u1F999	llama	alpaca animal guanaco vicuña wool
+2	1F992	u1F992	giraffe	animal spots
+2	1F418	u1F418	elephant	animal
+2	1F9A3	u1F9A3	mammoth	animal extinction large tusk wooly
+2	1F98F	u1F98F	rhinoceros	animal
+2	1F99B	u1F99B	hippopotamus	animal
+2	1F42D	u1F42D	mouse face	animal
+2	1F401	u1F401	mouse	animal animals
+2	1F400	u1F400	rat	animal
+2	1F439	u1F439	hamster	animal face pet
+2	1F430	u1F430	rabbit face	animal bunny pet
+2	1F407	u1F407	rabbit	animal bunny pet
+2	1F43F FE0F	u1F43F	chipmunk	animal squirrel
+2	1F9AB	u1F9AB	beaver	animal dam teeth
+2	1F994	u1F994	hedgehog	animal spiny
+2	1F987	u1F987	bat	animal vampire
+2	1F43B	u1F43B	bear	animal face grizzly growl honey
+2	1F43B 200D 2744 FE0F	u1F43B_u2744	polar bear	animal arctic white
+2	1F428	u1F428	koala	animal australia bear down face marsupial under
+2	1F43C	u1F43C	panda	animal bamboo face
+2	1F9A5	u1F9A5	sloth	lazy slow
+2	1F9A6	u1F9A6	otter	animal fishing playful
+2	1F9A8	u1F9A8	skunk	animal stink
+2	1F998	u1F998	kangaroo	animal joey jump marsupial
+2	1F9A1	u1F9A1	badger	animal honey pester
+2	1F43E	u1F43E	paw prints	feet paws
+2	1F983	u1F983	turkey	bird gobble thanksgiving
+2	1F414	u1F414	chicken	animal bird ornithology
+2	1F413	u1F413	rooster	animal bird ornithology
+2	1F423	u1F423	hatching chick	animal baby bird egg
+2	1F424	u1F424	baby chick	animal bird ornithology
+2	1F425	u1F425	front-facing baby chick	animal bird newborn ornithology
+2	1F426	u1F426	bird	animal ornithology
+2	1F427	u1F427	penguin	animal antarctica bird ornithology
+2	1F54A FE0F	u1F54A	dove	bird fly ornithology peace
+2	1F985	u1F985	eagle	animal bird ornithology
+2	1F986	u1F986	duck	animal bird ornithology
+2	1F9A2	u1F9A2	swan	animal bird cygnet duckling ornithology ugly
+2	1F989	u1F989	owl	animal bird ornithology wise
+2	1F9A4	u1F9A4	dodo	animal bird extinction large ornithology
+2	1FAB6	u1FAB6	feather	bird flight light plumage
+2	1F9A9	u1F9A9	flamingo	animal bird flamboyant ornithology tropical
+2	1F99A	u1F99A	peacock	animal bird colorful ornithology ostentatious peahen pretty proud
+2	1F99C	u1F99C	parrot	animal bird ornithology pirate talk
+2	1FABD	u1FABD	wing	angelic ascend aviation bird fly flying heavenly mythology soar
+2	1F426 200D 2B1B	u1F426_u2B1B	black bird	animal beak caw corvid crow ornithology raven rook
+2	1FABF	u1FABF	goose	animal bird duck flock fowl gaggle gander geese honk ornithology silly
+2	1F426 200D 1F525	u1F426_u1F525	phoenix	ascend ascension emerge fantasy firebird glory immortal rebirth reincarnation reinvent renewal revival revive rise transform
+2	1F438	u1F438	frog	animal face
+2	1F40A	u1F40A	crocodile	animal zoo
+2	1F422	u1F422	turtle	animal terrapin tortoise
+2	1F98E	u1F98E	lizard	animal reptile
+2	1F40D	u1F40D	snake	animal bearer Ophiuchus serpent zodiac
+2	1F432	u1F432	dragon face	animal fairy fairytale tale
+2	1F409	u1F409	dragon	animal fairy fairytale knights tale
+2	1F995	u1F995	sauropod	brachiosaurus brontosaurus dinosaur diplodocus
+2	1F996	u1F996	T-Rex	dinosaur Tyrannosaurus
+2	1F433	u1F433	spouting whale	animal beach face ocean
+2	1F40B	u1F40B	whale	animal beach ocean
+2	1F42C	u1F42C	dolphin	animal beach flipper ocean
+2	1F9AD	u1F9AD	seal	animal lion ocean
+2	1F41F	u1F41F	fish	animal dinner fishes fishing Pisces zodiac
+2	1F420	u1F420	tropical fish	animal fishes
+2	1F421	u1F421	blowfish	animal
+2	1F988	u1F988	shark	animal fish
+2	1F419	u1F419	octopus	animal creature ocean
+2	1F41A	u1F41A	spiral shell	animal beach conch sea
+2	1FAB8	u1FAB8	coral	change climate ocean reef sea
+2	1FABC	u1FABC	jellyfish	animal aquarium burn invertebrate life marine ocean ouch plankton sea sting stinger tentacles
+2	1F980	u1F980	crab	Cancer zodiac
+2	1F99E	u1F99E	lobster	animal bisque claws seafood
+2	1F990	u1F990	shrimp	food shellfish small
+2	1F991	u1F991	squid	animal food mollusk
+2	1F9AA	u1F9AA	oyster	diving pearl
+2	1F40C	u1F40C	snail	animal escargot garden nature slug
+2	1F98B	u1F98B	butterfly	insect pretty
+2	1F41B	u1F41B	bug	animal garden insect
+2	1F41C	u1F41C	ant	animal garden insect
+2	1F41D	u1F41D	honeybee	animal bumblebee insect nature spring
+2	1FAB2	u1FAB2	beetle	animal bug insect
+2	1F41E	u1F41E	lady beetle	animal garden insect ladybird ladybug nature
+2	1F997	u1F997	cricket	animal bug grasshopper insect Orthoptera
+2	1FAB3	u1FAB3	cockroach	animal insect pest
+2	1F577 FE0F	u1F577	spider	animal insect
+2	1F578 FE0F	u1F578	spider web	
+2	1F982	u1F982	scorpion	Scorpius zodiac
+2	1F99F	u1F99F	mosquito	bite disease fever insect malaria pest virus
+2	1FAB0	u1FAB0	fly	animal disease insect maggot pest rotting
+2	1FAB1	u1FAB1	worm	animal annelid earthworm parasite
+2	1F9A0	u1F9A0	microbe	amoeba bacteria science virus
+2	1F490	u1F490	bouquet	anniversary birthday date flower love plant romance
+2	1F338	u1F338	cherry blossom	flower plant spring springtime
+2	1F4AE	u1F4AE	white flower	
+2	1FAB7	u1FAB7	lotus	beauty Buddhism calm flower Hinduism peace purity serenity
+2	1F3F5 FE0F	u1F3F5	rosette	plant
+2	1F339	u1F339	rose	beauty elegant flower love plant red valentine
+2	1F940	u1F940	wilted flower	dying
+2	1F33A	u1F33A	hibiscus	flower plant
+2	1F33B	u1F33B	sunflower	outdoors plant
+2	1F33C	u1F33C	blossom	buttercup dandelion flower plant
+2	1F337	u1F337	tulip	blossom flower growth plant
+2	1FABB	u1FABB	hyacinth	bloom bluebonnet flower indigo lavender lilac lupine plant purple shrub snapdragon spring violet
+2	1F331	u1F331	seedling	plant sapling sprout young
+2	1FAB4	u1FAB4	potted plant	decor grow house nurturing
+2	1F332	u1F332	evergreen tree	christmas forest pine
+2	1F333	u1F333	deciduous tree	forest green habitat shedding
+2	1F334	u1F334	palm tree	beach plant tropical
+2	1F335	u1F335	cactus	desert drought nature plant
+2	1F33E	u1F33E	sheaf of rice	ear grain grains plant
+2	1F33F	u1F33F	herb	leaf plant
+2	2618 FE0F	u2618	shamrock	irish plant
+2	1F340	u1F340	four leaf clover	4 four-leaf irish lucky plant
+2	1F341	u1F341	maple leaf	falling
+2	1F342	u1F342	fallen leaf	autumn falling
+2	1F343	u1F343	leaf fluttering in wind	blow
+2	1FAB9	u1FAB9	empty nest	branch home nesting
+2	1FABA	u1FABA	nest with eggs	bird branch nesting
+2	1F344	u1F344	mushroom	fungus toadstool
+2	1FABE	u1FABE	leafless tree	bare barren branches dead drought trunk winter wood
+3	1F347	u1F347	grapes	Dionysus fruit
+3	1F348	u1F348	melon	cantaloupe fruit
+3	1F349	u1F349	watermelon	fruit
+3	1F34A	u1F34A	tangerine	c citrus fruit nectarine orange vitamin
+3	1F34B	u1F34B	lemon	citrus fruit sour
+3	1F34B 200D 1F7E9	u1F34B_u1F7E9	lime	acidity citrus cocktail fruit garnish key margarita mojito refreshing salsa sour tangy tequila tropical zest
+3	1F34C	u1F34C	banana	fruit potassium
+3	1F34D	u1F34D	pineapple	colada fruit pina tropical
+3	1F96D	u1F96D	mango	food fruit tropical
+3	1F34E	u1F34E	red apple	diet food fruit health ripe
+3	1F34F	u1F34F	green apple	fruit
+3	1F350	u1F350	pear	fruit
+3	1F351	u1F351	peach	fruit
+3	1F352	u1F352	cherries	berries cherry fruit red
+3	1F353	u1F353	strawberry	fruit
+3	1FAD0	u1FAD0	blueberries	berry bilberry blueberry food fruit
+3	1F95D	u1F95D	kiwi fruit	food
+3	1F345	u1F345	tomato	food fruit vegetable
+3	1FAD2	u1FAD2	olive	food
+3	1F965	u1F965	coconut	colada palm piña
+3	1F951	u1F951	avocado	food fruit
+3	1F346	u1F346	eggplant	aubergine vegetable
+3	1F954	u1F954	potato	food vegetable
+3	1F955	u1F955	carrot	food vegetable
+3	1F33D	u1F33D	ear of corn	crops farm maize maze
+3	1F336 FE0F	u1F336	hot pepper	
+3	1FAD1	u1FAD1	bell pepper	capsicum food vegetable
+3	1F952	u1F952	cucumber	food pickle vegetable
+3	1F96C	u1F96C	leafy green	bok burgers cabbage choy kale lettuce salad
+3	1F966	u1F966	broccoli	cabbage wild
+3	1F9C4	u1F9C4	garlic	flavoring
+3	1F9C5	u1F9C5	onion	flavoring
+3	1F95C	u1F95C	peanuts	food vegetable
+3	1FAD8	u1FAD8	beans	food kidney legume small
+3	1F330	u1F330	chestnut	almond plant
+3	1FADA	u1FADA	ginger root	beer health herb natural spice
+3	1FADB	u1FADB	pea pod	beans beanstalk edamame legume soybean vegetable veggie
+3	1F344 200D 1F7EB	u1F344_u1F7EB	brown mushroom	food fungi fungus nature pizza portobello shiitake spore sprout toppings truffle vegetable vegetarian veggie
+3	1FADC	u1FADC	root vegetable	beet food garden radish salad turnip vegetarian
+3	1F35E	u1F35E	bread	carbs food grain loaf restaurant toast wheat
+3	1F950	u1F950	croissant	bread breakfast crescent food french roll
+3	1F956	u1F956	baguette bread	food french
+3	1FAD3	u1FAD3	flatbread	arepa food gordita lavash naan pita
+3	1F968	u1F968	pretzel	convoluted twisted
+3	1F96F	u1F96F	bagel	bakery bread breakfast schmear
+3	1F95E	u1F95E	pancakes	breakfast crêpe food hotcake
+3	1F9C7	u1F9C7	waffle	breakfast indecisive iron
+3	1F9C0	u1F9C0	cheese wedge	
+3	1F356	u1F356	meat on bone	
+3	1F357	u1F357	poultry leg	bone chicken drumstick hungry turkey
+3	1F969	u1F969	cut of meat	chop lambchop porkchop red steak
+3	1F953	u1F953	bacon	breakfast food meat
+3	1F354	u1F354	hamburger	eat fast food hungry
+3	1F35F	u1F35F	french fries	fast food
+3	1F355	u1F355	pizza	cheese food hungry pepperoni slice
+3	1F32D	u1F32D	hot dog	frankfurter hotdog sausage
+3	1F96A	u1F96A	sandwich	bread
+3	1F32E	u1F32E	taco	mexican
+3	1F32F	u1F32F	burrito	mexican wrap
+3	1FAD4	u1FAD4	tamale	food mexican pamonha wrapped
+3	1F959	u1F959	stuffed flatbread	falafel food gyro kebab
+3	1F9C6	u1F9C6	falafel	chickpea meatball
+3	1F95A	u1F95A	egg	breakfast food
+3	1F373	u1F373	cooking	breakfast easy egg fry frying over pan restaurant side sunny up
+3	1F958	u1F958	shallow pan of food	casserole paella
+3	1F372	u1F372	pot of food	soup stew
+3	1FAD5	u1FAD5	fondue	cheese chocolate food melted pot ski
+3	1F963	u1F963	bowl with spoon	breakfast cereal congee oatmeal porridge
+3	1F957	u1F957	green salad	food
+3	1F37F	u1F37F	popcorn	movie
+3	1F9C8	u1F9C8	butter	dairy
+3	1F9C2	u1F9C2	salt	condiment flavor mad salty shaker taste upset
+3	1F96B	u1F96B	canned food	
+3	1F371	u1F371	bento box	food
+3	1F358	u1F358	rice cracker	food
+3	1F359	u1F359	rice ball	food Japanese
+3	1F35A	u1F35A	cooked rice	food
+3	1F35B	u1F35B	curry rice	food
+3	1F35C	u1F35C	steaming bowl	chopsticks food noodle pho ramen soup
+3	1F35D	u1F35D	spaghetti	food meatballs pasta restaurant
+3	1F360	u1F360	roasted sweet potato	food
+3	1F362	u1F362	oden	food kebab restaurant seafood skewer stick
+3	1F363	u1F363	sushi	food
+3	1F364	u1F364	fried shrimp	prawn tempura
+3	1F365	u1F365	fish cake with swirl	food pastry restaurant
+3	1F96E	u1F96E	moon cake	autumn festival yuèbǐng
+3	1F361	u1F361	dango	dessert Japanese skewer stick sweet
+3	1F95F	u1F95F	dumpling	empanada gyōza jiaozi pierogi potsticker
+3	1F960	u1F960	fortune cookie	prophecy
+3	1F961	u1F961	takeout box	chopsticks delivery food oyster pail
+3	1F366	u1F366	soft ice cream	dessert food icecream restaurant serve sweet
+3	1F367	u1F367	shaved ice	dessert restaurant sweet
+3	1F368	u1F368	ice cream	dessert food restaurant sweet
+3	1F369	u1F369	doughnut	breakfast dessert donut food sweet
+3	1F36A	u1F36A	cookie	chip chocolate dessert sweet
+3	1F382	u1F382	birthday cake	bday celebration dessert happy pastry sweet
+3	1F370	u1F370	shortcake	dessert pastry slice sweet
+3	1F9C1	u1F9C1	cupcake	bakery dessert sprinkles sugar sweet treat
+3	1F967	u1F967	pie	apple filling fruit meat pastry pumpkin slice
+3	1F36B	u1F36B	chocolate bar	candy dessert halloween sweet tooth
+3	1F36C	u1F36C	candy	cavities dessert halloween restaurant sweet tooth wrapper
+3	1F36D	u1F36D	lollipop	candy dessert food restaurant sweet
+3	1F36E	u1F36E	custard	dessert pudding sweet
+3	1F36F	u1F36F	honey pot	barrel bear food honeypot jar sweet
+3	1F37C	u1F37C	baby bottle	babies birth born drink infant milk newborn
+3	1F95B	u1F95B	glass of milk	drink
+3	2615	u2615	hot beverage	cafe caffeine chai coffee drink morning steaming tea
+3	1FAD6	u1FAD6	teapot	brew drink food
+3	1F375	u1F375	teacup without handle	beverage drink oolong
+3	1F376	u1F376	sake	bar beverage bottle cup drink restaurant
+3	1F37E	u1F37E	bottle with popping cork	bar drink
+3	1F377	u1F377	wine glass	alcohol bar beverage booze club drink drinking drinks restaurant
+3	1F378	u1F378	cocktail glass	alcohol bar booze club drink drinking drinks mad martini men
+3	1F379	u1F379	tropical drink	alcohol bar booze club cocktail drinking drinks drunk mai party tai tropics
+3	1F37A	u1F37A	beer mug	alcohol ale bar booze drink drinking drinks octoberfest oktoberfest pint stein summer
+3	1F37B	u1F37B	clinking beer mugs	alcohol bar booze bottoms cheers drinking drinks
+3	1F942	u1F942	clinking glasses	celebrate drink
+3	1F943	u1F943	tumbler glass	liquor scotch shot whiskey whisky
+3	1FAD7	u1FAD7	pouring liquid	accident drink empty glass oops spill water
+3	1F964	u1F964	cup with straw	drink juice malt soda soft water
+3	1F9CB	u1F9CB	bubble tea	boba food milk pearl
+3	1F9C3	u1F9C3	beverage box	juice straw sweet
+3	1F9C9	u1F9C9	mate	drink
+3	1F9CA	u1F9CA	ice	cold cube iceberg
+3	1F962	u1F962	chopsticks	hashi jeotgarak kuaizi
+3	1F37D FE0F	u1F37D	fork and knife with plate	cooking dinner eat
+3	1F374	u1F374	fork and knife	breakfast breaky cooking cutlery delicious dinner eat feed food hungry lunch restaurant yum yummy
+3	1F944	u1F944	spoon	eat tableware
+3	1F52A	u1F52A	kitchen knife	chef cooking hocho tool weapon
+3	1FAD9	u1FAD9	jar	condiment container empty nothing sauce store
+3	1F3FA	u1F3FA	amphora	Aquarius cooking drink jug tool weapon zodiac
+5	1F30D	u1F30D	globe showing Europe-Africa	earth world
+5	1F30E	u1F30E	globe showing Americas	earth world
+5	1F30F	u1F30F	globe showing Asia-Australia	earth world
+5	1F310	u1F310	globe with meridians	earth internet web world worldwide
+5	1F5FA FE0F	u1F5FA	world map	
+5	1F5FE	u1F5FE	map of Japan	
+5	1F9ED	u1F9ED	compass	direction magnetic navigation orienteering
+5	1F3D4 FE0F	u1F3D4	snow-capped mountain	cold
+5	26F0 FE0F	u26F0	mountain	
+5	1F30B	u1F30B	volcano	eruption mountain nature
+5	1F5FB	u1F5FB	mount fuji	mountain nature
+5	1F3D5 FE0F	u1F3D5	camping	
+5	1F3D6 FE0F	u1F3D6	beach with umbrella	
+5	1F3DC FE0F	u1F3DC	desert	
+5	1F3DD FE0F	u1F3DD	desert island	
+5	1F3DE FE0F	u1F3DE	national park	
+5	1F3DF FE0F	u1F3DF	stadium	
+5	1F3DB FE0F	u1F3DB	classical building	
+5	1F3D7 FE0F	u1F3D7	building construction	crane
+5	1F9F1	u1F9F1	brick	bricks clay mortar wall
+5	1FAA8	u1FAA8	rock	boulder heavy solid stone tough
+5	1FAB5	u1FAB5	wood	log lumber timber
+5	1F6D6	u1F6D6	hut	home house roundhouse shelter yurt
+5	1F3D8 FE0F	u1F3D8	houses	
+5	1F3DA FE0F	u1F3DA	derelict house	home
+5	1F3E0	u1F3E0	house	building country heart home ranch settle simple suburban suburbia where
+5	1F3E1	u1F3E1	house with garden	building country heart home ranch settle simple suburban suburbia where
+5	1F3E2	u1F3E2	office building	city cubical job
+5	1F3E3	u1F3E3	Japanese post office	building
+5	1F3E4	u1F3E4	post office	building European
+5	1F3E5	u1F3E5	hospital	building doctor medicine
+5	1F3E6	u1F3E6	bank	building
+5	1F3E8	u1F3E8	hotel	building
+5	1F3E9	u1F3E9	love hotel	building
+5	1F3EA	u1F3EA	convenience store	24 building hours
+5	1F3EB	u1F3EB	school	building
+5	1F3EC	u1F3EC	department store	building
+5	1F3ED	u1F3ED	factory	building
+5	1F3EF	u1F3EF	Japanese castle	building
+5	1F3F0	u1F3F0	castle	building European
+5	1F492	u1F492	wedding	chapel hitched nuptials romance
+5	1F5FC	u1F5FC	Tokyo tower	
+5	1F5FD	u1F5FD	Statue of Liberty	new ny nyc york
+5	26EA	u26EA	church	bless chapel Christian cross religion
+5	1F54C	u1F54C	mosque	islam masjid Muslim religion
+5	1F6D5	u1F6D5	hindu temple	
+5	1F54D	u1F54D	synagogue	Jew Jewish judaism religion temple
+5	26E9 FE0F	u26E9	shinto shrine	religion
+5	1F54B	u1F54B	kaaba	hajj islam Muslim religion umrah
+5	26F2	u26F2	fountain	
+5	26FA	u26FA	tent	camping
+5	1F301	u1F301	foggy	
+5	1F303	u1F303	night with stars	
+5	1F3D9 FE0F	u1F3D9	cityscape	
+5	1F304	u1F304	sunrise over mountains	morning
+5	1F305	u1F305	sunrise	morning nature
+5	1F306	u1F306	cityscape at dusk	building evening landscape sun sunset
+5	1F307	u1F307	sunset	building dusk
+5	1F309	u1F309	bridge at night	
+5	2668 FE0F	u2668	hot springs	hotsprings steaming
+5	1F3A0	u1F3A0	carousel horse	entertainment
+5	1F6DD	u1F6DD	playground slide	amusement park playing sliding theme
+5	1F3A1	u1F3A1	ferris wheel	amusement park theme
+5	1F3A2	u1F3A2	roller coaster	amusement park theme
+5	1F488	u1F488	barber pole	cut fresh haircut shave
+5	1F3AA	u1F3AA	circus tent	
+5	1F682	u1F682	locomotive	caboose engine railway steam train trains travel
+5	1F683	u1F683	railway car	electric train tram travel trolleybus
+5	1F684	u1F684	high-speed train	railway shinkansen
+5	1F685	u1F685	bullet train	high-speed nose railway shinkansen speed travel
+5	1F686	u1F686	train	arrived choo railway
+5	1F687	u1F687	metro	subway travel
+5	1F688	u1F688	light rail	arrived monorail railway
+5	1F689	u1F689	station	railway train
+5	1F68A	u1F68A	tram	trolleybus
+5	1F69D	u1F69D	monorail	vehicle
+5	1F69E	u1F69E	mountain railway	car trip
+5	1F68B	u1F68B	tram car	bus trolley trolleybus
+5	1F68C	u1F68C	bus	school vehicle
+5	1F68D	u1F68D	oncoming bus	cars
+5	1F68E	u1F68E	trolleybus	tram
+5	1F690	u1F690	minibus	drive van vehicle
+5	1F691	u1F691	ambulance	emergency vehicle
+5	1F692	u1F692	fire engine	truck
+5	1F693	u1F693	police car	5–0 cops patrol
+5	1F694	u1F694	oncoming police car	
+5	1F695	u1F695	taxi	cab cabbie car drive vehicle yellow
+5	1F696	u1F696	oncoming taxi	cab cabbie cars drove hail yellow
+5	1F697	u1F697	automobile	car driving vehicle
+5	1F698	u1F698	oncoming automobile	car cars drove vehicle
+5	1F699	u1F699	sport utility vehicle	car drive recreational sportutility
+5	1F6FB	u1F6FB	pickup truck	automobile car flatbed pick-up transportation
+5	1F69A	u1F69A	delivery truck	car drive vehicle
+5	1F69B	u1F69B	articulated lorry	car drive move semi truck vehicle
+5	1F69C	u1F69C	tractor	vehicle
+5	1F3CE FE0F	u1F3CE	racing car	zoom
+5	1F3CD FE0F	u1F3CD	motorcycle	racing
+5	1F6F5	u1F6F5	motor scooter	
+5	1F9BD	u1F9BD	manual wheelchair	accessibility
+5	1F9BC	u1F9BC	motorized wheelchair	accessibility
+5	1F6FA	u1F6FA	auto rickshaw	tuk
+5	1F6B2	u1F6B2	bicycle	bike class cycling cyclist gang ride spin spinning
+5	1F6F4	u1F6F4	kick scooter	
+5	1F6F9	u1F6F9	skateboard	skater wheels
+5	1F6FC	u1F6FC	roller skate	blades skates sport
+5	1F68F	u1F68F	bus stop	busstop
+5	1F6E3 FE0F	u1F6E3	motorway	highway road
+5	1F6E4 FE0F	u1F6E4	railway track	train
+5	1F6E2 FE0F	u1F6E2	oil drum	
+5	26FD	u26FD	fuel pump	diesel fuelpump gas gasoline station
+5	1F6DE	u1F6DE	wheel	car circle tire turn vehicle
+5	1F6A8	u1F6A8	police car light	alarm alert beacon emergency revolving siren
+5	1F6A5	u1F6A5	horizontal traffic light	intersection signal stop stoplight
+5	1F6A6	u1F6A6	vertical traffic light	drove intersection signal stop stoplight
+5	1F6D1	u1F6D1	stop sign	octagonal
+5	1F6A7	u1F6A7	construction	barrier
+5	2693	u2693	anchor	ship tool
+5	1F6DF	u1F6DF	ring buoy	float life lifesaver preserver rescue safety save saver swim
+5	26F5	u26F5	sailboat	resort sailing sea yacht
+5	1F6F6	u1F6F6	canoe	boat
+5	1F6A4	u1F6A4	speedboat	billionaire lake luxury millionaire summer travel
+5	1F6F3 FE0F	u1F6F3	passenger ship	
+5	26F4 FE0F	u26F4	ferry	boat passenger
+5	1F6E5 FE0F	u1F6E5	motor boat	motorboat
+5	1F6A2	u1F6A2	ship	boat passenger travel
+5	2708 FE0F	u2708	airplane	aeroplane fly flying jet travel
+5	1F6E9 FE0F	u1F6E9	small airplane	aeroplane
+5	1F6EB	u1F6EB	airplane departure	aeroplane check-in departures
+5	1F6EC	u1F6EC	airplane arrival	aeroplane arrivals arriving landing
+5	1FA82	u1FA82	parachute	hang-glide parasail skydive
+5	1F4BA	u1F4BA	seat	chair
+5	1F681	u1F681	helicopter	roflcopter travel vehicle
+5	1F69F	u1F69F	suspension railway	
+5	1F6A0	u1F6A0	mountain cableway	gondola lift ski
+5	1F6A1	u1F6A1	aerial tramway	cable car gondola ropeway
+5	1F6F0 FE0F	u1F6F0	satellite	space
+5	1F680	u1F680	rocket	launch rockets space travel
+5	1F6F8	u1F6F8	flying saucer	aliens extra terrestrial UFO
+5	1F6CE FE0F	u1F6CE	bellhop bell	hotel
+5	1F9F3	u1F9F3	luggage	bag packing roller suitcase travel
+5	231B	u231B	hourglass done	sand time timer
+5	23F3	u23F3	hourglass not done	flowing hours sand timer waiting yolo
+5	231A	u231A	watch	clock time
+5	23F0	u23F0	alarm clock	hours hrs late time waiting
+5	23F1 FE0F	u23F1	stopwatch	clock time
+5	23F2 FE0F	u23F2	timer clock	
+5	1F570 FE0F	u1F570	mantelpiece clock	time
+5	1F55B	u1F55B	twelve o’clock	12 12:00 time
+5	1F567	u1F567	twelve-thirty	12 12:30 30 clock time
+5	1F550	u1F550	one o’clock	1 1:00 time
+5	1F55C	u1F55C	one-thirty	1 1:30 30 clock time
+5	1F551	u1F551	two o’clock	2 2:00 time
+5	1F55D	u1F55D	two-thirty	2 2:30 30 clock time
+5	1F552	u1F552	three o’clock	3 3:00 time
+5	1F55E	u1F55E	three-thirty	3 3:30 30 clock time
+5	1F553	u1F553	four o’clock	4 4:00 time
+5	1F55F	u1F55F	four-thirty	30 4 4:30 clock time
+5	1F554	u1F554	five o’clock	5 5:00 time
+5	1F560	u1F560	five-thirty	30 5 5:30 clock time
+5	1F555	u1F555	six o’clock	6 6:00 time
+5	1F561	u1F561	six-thirty	30 6 6:30 clock
+5	1F556	u1F556	seven o’clock	0 7 7:00
+5	1F562	u1F562	seven-thirty	30 7 7:30 clock
+5	1F557	u1F557	eight o’clock	8 8:00 time
+5	1F563	u1F563	eight-thirty	30 8 8:30 clock time
+5	1F558	u1F558	nine o’clock	9 9:00 time
+5	1F564	u1F564	nine-thirty	30 9 9:30 clock time
+5	1F559	u1F559	ten o’clock	0 10 10:00
+5	1F565	u1F565	ten-thirty	10 10:30 30 clock time
+5	1F55A	u1F55A	eleven o’clock	11 11:00 time
+5	1F566	u1F566	eleven-thirty	11 11:30 30 clock time
+5	1F311	u1F311	new moon	dark space
+5	1F312	u1F312	waxing crescent moon	dreams space
+5	1F313	u1F313	first quarter moon	space
+5	1F314	u1F314	waxing gibbous moon	space
+5	1F315	u1F315	full moon	space
+5	1F316	u1F316	waning gibbous moon	space
+5	1F317	u1F317	last quarter moon	space
+5	1F318	u1F318	waning crescent moon	space
+5	1F319	u1F319	crescent moon	ramadan space
+5	1F31A	u1F31A	new moon face	space
+5	1F31B	u1F31B	first quarter moon face	space
+5	1F31C	u1F31C	last quarter moon face	dreams
+5	1F321 FE0F	u1F321	thermometer	weather
+5	2600 FE0F	u2600	sun	bright rays space sunny weather
+5	1F31D	u1F31D	full moon face	bright
+5	1F31E	u1F31E	sun with face	beach bright day heat shine sunny sunshine weather
+5	1FA90	u1FA90	ringed planet	saturn saturnine
+5	2B50	u2B50	star	astronomy medium stars white
+5	1F31F	u1F31F	glowing star	glittery night shining sparkle
+5	1F320	u1F320	shooting star	falling night space
+5	1F30C	u1F30C	milky way	space
+5	2601 FE0F	u2601	cloud	weather
+5	26C5	u26C5	sun behind cloud	cloudy weather
+5	26C8 FE0F	u26C8	cloud with lightning and rain	thunder thunderstorm
+5	1F324 FE0F	u1F324	sun behind small cloud	weather
+5	1F325 FE0F	u1F325	sun behind large cloud	weather
+5	1F326 FE0F	u1F326	sun behind rain cloud	weather
+5	1F327 FE0F	u1F327	cloud with rain	weather
+5	1F328 FE0F	u1F328	cloud with snow	cold weather
+5	1F329 FE0F	u1F329	cloud with lightning	weather
+5	1F32A FE0F	u1F32A	tornado	cloud weather whirlwind
+5	1F32B FE0F	u1F32B	fog	cloud weather
+5	1F32C FE0F	u1F32C	wind face	blow cloud
+5	1F300	u1F300	cyclone	dizzy hurricane twister typhoon weather
+5	1F308	u1F308	rainbow	gay genderqueer glbt glbtq lesbian lgbt lgbtq lgbtqia nature pride queer trans transgender weather
+5	1F302	u1F302	closed umbrella	clothing rain
+5	2602 FE0F	u2602	umbrella	clothing rain
+5	2614	u2614	umbrella with rain drops	clothing weather
+5	26F1 FE0F	u26F1	umbrella on ground	rain sun
+5	26A1	u26A1	high voltage	danger electric electricity lightning nature thunder thunderbolt zap
+5	2744 FE0F	u2744	snowflake	cold weather
+5	2603 FE0F	u2603	snowman	cold
+5	26C4	u26C4	snowman without snow	cold
+5	2604 FE0F	u2604	comet	space
+5	1F525	u1F525	fire	af burn flame hot lit litaf tool
+5	1F4A7	u1F4A7	droplet	cold comic nature sad sweat tear water weather
+5	1F30A	u1F30A	water wave	nature ocean surf surfer surfing
+4	1F383	u1F383	jack-o-lantern	celebration halloween pumpkin
+4	1F384	u1F384	Christmas tree	celebration
+4	1F386	u1F386	fireworks	boom celebration entertainment yolo
+4	1F387	u1F387	sparkler	boom celebration fireworks
+4	1F9E8	u1F9E8	firecracker	dynamite explosive fireworks light pop popping spark
+4	2728	u2728	sparkles	* magic star
+4	1F388	u1F388	balloon	birthday celebrate celebration
+4	1F389	u1F389	party popper	awesome birthday celebrate celebration excited hooray tada woohoo
+4	1F38A	u1F38A	confetti ball	celebrate celebration party woohoo
+4	1F38B	u1F38B	tanabata tree	banner celebration Japanese
+4	1F38D	u1F38D	pine decoration	bamboo celebration Japanese plant
+4	1F38E	u1F38E	Japanese dolls	celebration festival
+4	1F38F	u1F38F	carp streamer	celebration
+4	1F390	u1F390	wind chime	bell celebration
+4	1F391	u1F391	moon viewing ceremony	celebration
+4	1F9E7	u1F9E7	red envelope	gift good hóngbāo lai luck money see
+4	1F380	u1F380	ribbon	celebration
+4	1F381	u1F381	wrapped gift	birthday bow box celebration christmas present surprise
+4	1F397 FE0F	u1F397	reminder ribbon	celebration
+4	1F39F FE0F	u1F39F	admission tickets	
+4	1F3AB	u1F3AB	ticket	admission stub
+4	1F396 FE0F	u1F396	military medal	award celebration
+4	1F3C6	u1F3C6	trophy	champion champs prize slay sport victory win winning
+4	1F3C5	u1F3C5	sports medal	award gold winner
+4	1F947	u1F947	1st place medal	first gold
+4	1F948	u1F948	2nd place medal	second silver
+4	1F949	u1F949	3rd place medal	bronze third
+4	26BD	u26BD	soccer ball	football futbol sport
+4	26BE	u26BE	baseball	sport
+4	1F94E	u1F94E	softball	glove sports underarm
+4	1F3C0	u1F3C0	basketball	hoop sport
+4	1F3D0	u1F3D0	volleyball	game
+4	1F3C8	u1F3C8	american football	bowl sport super
+4	1F3C9	u1F3C9	rugby football	sport
+4	1F3BE	u1F3BE	tennis	ball racquet sport
+4	1F94F	u1F94F	flying disc	ultimate
+4	1F3B3	u1F3B3	bowling	ball game sport strike
+4	1F3CF	u1F3CF	cricket game	ball bat
+4	1F3D1	u1F3D1	field hockey	ball game stick
+4	1F3D2	u1F3D2	ice hockey	game puck stick
+4	1F94D	u1F94D	lacrosse	ball goal sports stick
+4	1F3D3	u1F3D3	ping pong	ball bat game paddle pingpong table tennis
+4	1F3F8	u1F3F8	badminton	birdie game racquet shuttlecock
+4	1F94A	u1F94A	boxing glove	
+4	1F94B	u1F94B	martial arts uniform	judo karate taekwondo
+4	1F945	u1F945	goal net	
+4	26F3	u26F3	flag in hole	golf sport
+4	26F8 FE0F	u26F8	ice skate	skating
+4	1F3A3	u1F3A3	fishing pole	entertainment sport
+4	1F93F	u1F93F	diving mask	scuba snorkeling
+4	1F3BD	u1F3BD	running shirt	athletics sash
+4	1F3BF	u1F3BF	skis	snow sport
+4	1F6F7	u1F6F7	sled	luge sledge sleigh snow toboggan
+4	1F94C	u1F94C	curling stone	game rock
+4	1F3AF	u1F3AF	bullseye	dart direct entertainment game hit target
+4	1FA80	u1FA80	yo-yo	fluctuate toy
+4	1FA81	u1FA81	kite	fly soar
+4	1F52B	u1F52B	water pistol	gun handgun revolver tool weapon
+4	1F3B1	u1F3B1	pool 8 ball	8ball billiard eight game
+4	1F52E	u1F52E	crystal ball	fairy fairytale fantasy fortune future magic tale tool
+4	1FA84	u1FA84	magic wand	magician witch wizard
+4	1F3AE	u1F3AE	video game	controller entertainment
+4	1F579 FE0F	u1F579	joystick	game video videogame
+4	1F3B0	u1F3B0	slot machine	casino gamble gambling game slots
+4	1F3B2	u1F3B2	game die	dice entertainment
+4	1F9E9	u1F9E9	puzzle piece	clue interlocking jigsaw
+4	1F9F8	u1F9F8	teddy bear	plaything plush stuffed toy
+4	1FA85	u1FA85	piñata	candy celebrate celebration cinco de festive mayo party pinada pinata
+4	1FAA9	u1FAA9	mirror ball	dance disco glitter party
+4	1FA86	u1FA86	nesting dolls	babooshka baboushka babushka matryoshka russia
+4	2660 FE0F	u2660	spade suit	card game
+4	2665 FE0F	u2665	heart suit	card emotion game hearts
+4	2666 FE0F	u2666	diamond suit	card game
+4	2663 FE0F	u2663	club suit	card clubs game
+4	265F FE0F	u265F	chess pawn	dupe expendable
+4	1F0CF	u1F0CF	joker	card game wildcard
+4	1F004	u1F004	mahjong red dragon	game
+4	1F3B4	u1F3B4	flower playing cards	game Japanese
+4	1F3AD	u1F3AD	performing arts	actor actress entertainment mask theater theatre thespian
+4	1F5BC FE0F	u1F5BC	framed picture	art museum painting
+4	1F3A8	u1F3A8	artist palette	artsy arty colorful creative entertainment museum painter painting
+4	1F9F5	u1F9F5	thread	needle sewing spool string
+4	1FAA1	u1FAA1	sewing needle	embroidery stitches sutures tailoring thread
+4	1F9F6	u1F9F6	yarn	ball crochet knit
+4	1FAA2	u1FAA2	knot	cord rope tangled tie twine twist
+6	1F453	u1F453	glasses	clothing eye eyeglasses eyewear
+6	1F576 FE0F	u1F576	sunglasses	dark eye eyewear
+6	1F97D	u1F97D	goggles	dive eye protection scuba swimming welding
+6	1F97C	u1F97C	lab coat	clothes doctor dr experiment jacket scientist white
+6	1F9BA	u1F9BA	safety vest	emergency
+6	1F454	u1F454	necktie	clothing employed serious shirt
+6	1F455	u1F455	t-shirt	blue casual clothes clothing collar dressed shopping tshirt weekend
+6	1F456	u1F456	jeans	blue casual clothes clothing denim dressed pants shopping trousers weekend
+6	1F9E3	u1F9E3	scarf	bundle cold neck up
+6	1F9E4	u1F9E4	gloves	hand
+6	1F9E5	u1F9E5	coat	brr bundle cold jacket up
+6	1F9E6	u1F9E6	socks	stocking
+6	1F457	u1F457	dress	clothes clothing dressed fancy shopping
+6	1F458	u1F458	kimono	clothing comfortable
+6	1F97B	u1F97B	sari	clothing dress
+6	1FA71	u1FA71	one-piece swimsuit	bathing
+6	1FA72	u1FA72	briefs	bathing one-piece suit swimsuit underwear
+6	1FA73	u1FA73	shorts	bathing pants suit swimsuit underwear
+6	1F459	u1F459	bikini	bathing beach clothing pool suit swim
+6	1F45A	u1F45A	woman’s clothes	blouse clothing collar dress dressed lady shirt shopping
+6	1FAAD	u1FAAD	folding hand fan	clack clap cool cooling dance flirt flutter hot shy
+6	1F45B	u1F45B	purse	clothes clothing coin dress fancy handbag shopping
+6	1F45C	u1F45C	handbag	clothes clothing dress lady purse shopping
+6	1F45D	u1F45D	clutch bag	clothes clothing dress handbag pouch purse
+6	1F6CD FE0F	u1F6CD	shopping bags	hotel
+6	1F392	u1F392	backpack	backpacking bag bookbag education rucksack satchel school
+6	1FA74	u1FA74	thong sandal	beach flip flop sandals shoe thongs zōri
+6	1F45E	u1F45E	man’s shoe	brown clothes clothing feet foot kick shoes shopping
+6	1F45F	u1F45F	running shoe	athletic clothes clothing fast kick shoes shopping sneaker tennis
+6	1F97E	u1F97E	hiking boot	backpacking brown camping outdoors shoe
+6	1F97F	u1F97F	flat shoe	ballet comfy flats slip-on slipper
+6	1F460	u1F460	high-heeled shoe	clothes clothing dress fashion heels shoes shopping stiletto woman
+6	1F461	u1F461	woman’s sandal	clothing shoe
+6	1FA70	u1FA70	ballet shoes	dance
+6	1F462	u1F462	woman’s boot	clothes clothing dress shoe shoes shopping
+6	1FAAE	u1FAAE	hair pick	Afro comb groom
+6	1F451	u1F451	crown	clothing family king medieval queen royal royalty win
+6	1F452	u1F452	woman’s hat	clothes clothing garden hats party
+6	1F3A9	u1F3A9	top hat	clothes clothing fancy formal magic tophat
+6	1F393	u1F393	graduation cap	celebration clothing education hat scholar
+6	1F9E2	u1F9E2	billed cap	baseball bent dad hat
+6	1FA96	u1FA96	military helmet	army soldier war warrior
+6	26D1 FE0F	u26D1	rescue worker’s helmet	aid cross face hat
+6	1F4FF	u1F4FF	prayer beads	clothing necklace religion
+6	1F484	u1F484	lipstick	cosmetics date makeup
+6	1F48D	u1F48D	ring	diamond engaged engagement married romance shiny sparkling wedding
+6	1F48E	u1F48E	gem stone	diamond engagement jewel money romance wedding
+6	1F507	u1F507	muted speaker	quiet silent sound
+6	1F508	u1F508	speaker low volume	soft sound
+6	1F509	u1F509	speaker medium volume	sound
+6	1F50A	u1F50A	speaker high volume	loud music sound
+6	1F4E2	u1F4E2	loudspeaker	address communication public sound
+6	1F4E3	u1F4E3	megaphone	cheering sound
+6	1F4EF	u1F4EF	postal horn	
+6	1F514	u1F514	bell	break church sound
+6	1F515	u1F515	bell with slash	forbidden mute no not prohibited quiet silent sound
+6	1F3BC	u1F3BC	musical score	note
+6	1F3B5	u1F3B5	musical note	sound
+6	1F3B6	u1F3B6	musical notes	sound
+6	1F399 FE0F	u1F399	studio microphone	music
+6	1F39A FE0F	u1F39A	level slider	music
+6	1F39B FE0F	u1F39B	control knobs	music
+6	1F3A4	u1F3A4	microphone	karaoke music sing sound
+6	1F3A7	u1F3A7	headphone	earbud sound
+6	1F4FB	u1F4FB	radio	entertainment tbt video
+6	1F3B7	u1F3B7	saxophone	instrument music
+6	1FA97	u1FA97	accordion	box concertina instrument music squeeze squeezebox
+6	1F3B8	u1F3B8	guitar	instrument music strat
+6	1F3B9	u1F3B9	musical keyboard	instrument piano
+6	1F3BA	u1F3BA	trumpet	instrument music
+6	1F3BB	u1F3BB	violin	instrument music
+6	1FA95	u1FA95	banjo	music stringed
+6	1F941	u1F941	drum	drumsticks music
+6	1FA98	u1FA98	long drum	beat conga instrument rhythm
+6	1FA87	u1FA87	maracas	cha dance instrument music party percussion rattle shake shaker
+6	1FA88	u1FA88	flute	band fife flautist instrument marching music orchestra piccolo pipe recorder woodwind
+6	1FA89	u1FA89	harp	cupid instrument love music orchestra
+6	1F4F1	u1F4F1	mobile phone	cell communication telephone
+6	1F4F2	u1F4F2	mobile phone with arrow	build call cell communication receive telephone
+6	260E FE0F	u260E	telephone	
+6	1F4DE	u1F4DE	telephone receiver	communication voip
+6	1F4DF	u1F4DF	pager	communication
+6	1F4E0	u1F4E0	fax machine	communication
+6	1F50B	u1F50B	battery	
+6	1FAAB	u1FAAB	low battery	drained electronic energy power
+6	1F50C	u1F50C	electric plug	electricity
+6	1F4BB	u1F4BB	laptop	computer office pc personal
+6	1F5A5 FE0F	u1F5A5	desktop computer	monitor
+6	1F5A8 FE0F	u1F5A8	printer	computer
+6	2328 FE0F	u2328	keyboard	computer
+6	1F5B1 FE0F	u1F5B1	computer mouse	
+6	1F5B2 FE0F	u1F5B2	trackball	computer
+6	1F4BD	u1F4BD	computer disk	minidisk optical
+6	1F4BE	u1F4BE	floppy disk	computer
+6	1F4BF	u1F4BF	optical disk	blu-ray CD computer dvd
+6	1F4C0	u1F4C0	dvd	Blu-ray cd computer disk optical
+6	1F9EE	u1F9EE	abacus	calculation calculator
+6	1F3A5	u1F3A5	movie camera	bollywood cinema film hollywood record
+6	1F39E FE0F	u1F39E	film frames	cinema movie
+6	1F4FD FE0F	u1F4FD	film projector	cinema movie video
+6	1F3AC	u1F3AC	clapper board	action movie
+6	1F4FA	u1F4FA	television	tv video
+6	1F4F7	u1F4F7	camera	photo selfie snap tbt trip video
+6	1F4F8	u1F4F8	camera with flash	video
+6	1F4F9	u1F4F9	video camera	camcorder tbt
+6	1F4FC	u1F4FC	videocassette	old school tape vcr vhs
+6	1F50D	u1F50D	magnifying glass tilted left	lab left-pointing science search tool
+6	1F50E	u1F50E	magnifying glass tilted right	contact lab right-pointing science search tool
+6	1F56F FE0F	u1F56F	candle	light
+6	1F4A1	u1F4A1	light bulb	comic electric idea
+6	1F526	u1F526	flashlight	electric tool torch
+6	1F3EE	u1F3EE	red paper lantern	bar light restaurant
+6	1FA94	u1FA94	diya lamp	light oil
+6	1F4D4	u1F4D4	notebook with decorative cover	decorated education school writing
+6	1F4D5	u1F4D5	closed book	education
+6	1F4D6	u1F4D6	open book	education fantasy knowledge library novels reading
+6	1F4D7	u1F4D7	green book	education fantasy library reading
+6	1F4D8	u1F4D8	blue book	education fantasy library reading
+6	1F4D9	u1F4D9	orange book	education fantasy library reading
+6	1F4DA	u1F4DA	books	education fantasy knowledge library novels reading school study
+6	1F4D3	u1F4D3	notebook	
+6	1F4D2	u1F4D2	ledger	notebook
+6	1F4C3	u1F4C3	page with curl	document paper
+6	1F4DC	u1F4DC	scroll	paper
+6	1F4C4	u1F4C4	page facing up	document paper
+6	1F4F0	u1F4F0	newspaper	communication
+6	1F5DE FE0F	u1F5DE	rolled-up newspaper	
+6	1F4D1	u1F4D1	bookmark tabs	marker
+6	1F516	u1F516	bookmark	
+6	1F3F7 FE0F	u1F3F7	label	tag
+6	1F4B0	u1F4B0	money bag	bank bet billion cash cost dollar gold million moneybag paid paying pot rich win
+6	1FA99	u1FA99	coin	dollar euro gold metal money rich silver treasure
+6	1F4B4	u1F4B4	yen banknote	bill currency money
+6	1F4B5	u1F4B5	dollar banknote	bill currency money
+6	1F4B6	u1F4B6	euro banknote	100 bill currency money rich
+6	1F4B7	u1F4B7	pound banknote	bill billion cash currency money pounds
+6	1F4B8	u1F4B8	money with wings	bank banknote bill billion cash dollar fly million note pay
+6	1F4B3	u1F4B3	credit card	bank cash charge money pay
+6	1F9FE	u1F9FE	receipt	accounting bookkeeping evidence invoice proof
+6	1F4B9	u1F4B9	chart increasing with yen	bank currency graph growth market money rise trend upward
+6	2709 FE0F	u2709	envelope	e-mail email letter
+6	1F4E7	u1F4E7	e-mail	email letter
+6	1F4E8	u1F4E8	incoming envelope	delivering e-mail email letter mail receive sent
+6	1F4E9	u1F4E9	envelope with arrow	communication down e-mail email letter mail outgoing send sent
+6	1F4E4	u1F4E4	outbox tray	email letter mail sent
+6	1F4E5	u1F4E5	inbox tray	email letter mail receive zero
+6	1F4E6	u1F4E6	package	box communication delivery parcel shipping
+6	1F4EB	u1F4EB	closed mailbox with raised flag	communication postbox
+6	1F4EA	u1F4EA	closed mailbox with lowered flag	postbox
+6	1F4EC	u1F4EC	open mailbox with raised flag	postbox
+6	1F4ED	u1F4ED	open mailbox with lowered flag	postbox
+6	1F4EE	u1F4EE	postbox	mail mailbox
+6	1F5F3 FE0F	u1F5F3	ballot box with ballot	
+6	270F FE0F	u270F	pencil	
+6	2712 FE0F	u2712	black nib	pen
+6	1F58B FE0F	u1F58B	fountain pen	
+6	1F58A FE0F	u1F58A	pen	ballpoint
+6	1F58C FE0F	u1F58C	paintbrush	painting
+6	1F58D FE0F	u1F58D	crayon	
+6	1F4DD	u1F4DD	memo	communication media notes pencil
+6	1F4BC	u1F4BC	briefcase	office
+6	1F4C1	u1F4C1	file folder	
+6	1F4C2	u1F4C2	open file folder	
+6	1F5C2 FE0F	u1F5C2	card index dividers	
+6	1F4C5	u1F4C5	calendar	date
+6	1F4C6	u1F4C6	tear-off calendar	
+6	1F5D2 FE0F	u1F5D2	spiral notepad	
+6	1F5D3 FE0F	u1F5D3	spiral calendar	pad
+6	1F4C7	u1F4C7	card index	old rolodex school
+6	1F4C8	u1F4C8	chart increasing	data graph growth right trend up upward
+6	1F4C9	u1F4C9	chart decreasing	data down downward graph negative trend
+6	1F4CA	u1F4CA	bar chart	data graph
+6	1F4CB	u1F4CB	clipboard	do list notes
+6	1F4CC	u1F4CC	pushpin	collage
+6	1F4CD	u1F4CD	round pushpin	location map
+6	1F4CE	u1F4CE	paperclip	
+6	1F587 FE0F	u1F587	linked paperclips	
+6	1F4CF	u1F4CF	straight ruler	angle edge math straightedge
+6	1F4D0	u1F4D0	triangular ruler	angle math set slide triangle
+6	2702 FE0F	u2702	scissors	cut cutting paper tool
+6	1F5C3 FE0F	u1F5C3	card file box	
+6	1F5C4 FE0F	u1F5C4	file cabinet	filing paper
+6	1F5D1 FE0F	u1F5D1	wastebasket	can garbage trash
+6	1F512	u1F512	locked	closed private
+6	1F513	u1F513	unlocked	cracked open
+6	1F50F	u1F50F	locked with pen	ink nib privacy
+6	1F510	u1F510	locked with key	bike closed secure
+6	1F511	u1F511	key	keys lock major password unlock
+6	1F5DD FE0F	u1F5DD	old key	clue lock
+6	1F528	u1F528	hammer	home improvement repairs tool
+6	1FA93	u1FA93	axe	chop hatchet split wood
+6	26CF FE0F	u26CF	pick	hammer mining tool
+6	2692 FE0F	u2692	hammer and pick	tool
+6	1F6E0 FE0F	u1F6E0	hammer and wrench	spanner tool
+6	1F5E1 FE0F	u1F5E1	dagger	knife weapon
+6	2694 FE0F	u2694	crossed swords	weapon
+6	1F4A3	u1F4A3	bomb	boom comic dangerous explosion hot
+6	1FA83	u1FA83	boomerang	rebound repercussion weapon
+6	1F3F9	u1F3F9	bow and arrow	archer archery Sagittarius tool weapon zodiac
+6	1F6E1 FE0F	u1F6E1	shield	weapon
+6	1FA9A	u1FA9A	carpentry saw	carpenter cut lumber tool trim
+6	1F527	u1F527	wrench	home improvement spanner tool
+6	1FA9B	u1FA9B	screwdriver	flathead handy tool
+6	1F529	u1F529	nut and bolt	home improvement tool
+6	2699 FE0F	u2699	gear	cog cogwheel tool
+6	1F5DC FE0F	u1F5DC	clamp	compress tool vice
+6	2696 FE0F	u2696	balance scale	justice Libra scales tool weight zodiac
+6	1F9AF	u1F9AF	white cane	accessibility blind probing
+6	1F517	u1F517	link	links
+6	26D3 FE0F 200D 1F4A5	u26D3_u1F4A5	broken chain	break breaking cuffs freedom
+6	26D3 FE0F	u26D3	chains	
+6	1FA9D	u1FA9D	hook	catch crook curve ensnare point selling
+6	1F9F0	u1F9F0	toolbox	chest mechanic red
+6	1F9F2	u1F9F2	magnet	attraction horseshoe magnetic negative positive shape u
+6	1FA9C	u1FA9C	ladder	climb rung step
+6	1FA8F	u1FA8F	shovel	bury dig garden hole plant scoop snow spade
+6	2697 FE0F	u2697	alembic	chemistry tool
+6	1F9EA	u1F9EA	test tube	chemist chemistry experiment lab science
+6	1F9EB	u1F9EB	petri dish	bacteria biologist biology culture lab
+6	1F9EC	u1F9EC	dna	biologist evolution gene genetics life
+6	1F52C	u1F52C	microscope	experiment lab science tool
+6	1F52D	u1F52D	telescope	contact extraterrestrial science tool
+6	1F4E1	u1F4E1	satellite antenna	aliens contact dish science
+6	1F489	u1F489	syringe	doctor flu medicine needle shot sick tool vaccination
+6	1FA78	u1FA78	drop of blood	bleed donation injury medicine menstruation
+6	1F48A	u1F48A	pill	doctor drugs medicated medicine pills sick vitamin
+6	1FA79	u1FA79	adhesive bandage	
+6	1FA7C	u1FA7C	crutch	aid cane disability help hurt injured mobility stick
+6	1FA7A	u1FA7A	stethoscope	doctor heart medicine
+6	1FA7B	u1FA7B	x-ray	bones doctor medical skeleton skull xray
+6	1F6AA	u1F6AA	door	back closet front
+6	1F6D7	u1F6D7	elevator	accessibility hoist lift
+6	1FA9E	u1FA9E	mirror	makeup reflection reflector speculum
+6	1FA9F	u1FA9F	window	air frame fresh opening transparent view
+6	1F6CF FE0F	u1F6CF	bed	hotel sleep
+6	1F6CB FE0F	u1F6CB	couch and lamp	hotel
+6	1FA91	u1FA91	chair	seat sit
+6	1F6BD	u1F6BD	toilet	bathroom
+6	1FAA0	u1FAA0	plunger	cup force plumber poop suction toilet
+6	1F6BF	u1F6BF	shower	water
+6	1F6C1	u1F6C1	bathtub	
+6	1FAA4	u1FAA4	mouse trap	bait cheese lure mousetrap snare
+6	1FA92	u1FA92	razor	sharp shave
+6	1F9F4	u1F9F4	lotion bottle	moisturizer shampoo sunscreen
+6	1F9F7	u1F9F7	safety pin	diaper punk rock
+6	1F9F9	u1F9F9	broom	cleaning sweeping witch
+6	1F9FA	u1F9FA	basket	farming laundry picnic
+6	1F9FB	u1F9FB	roll of paper	toilet towels
+6	1FAA3	u1FAA3	bucket	cask pail vat
+6	1F9FC	u1F9FC	soap	bar bathing clean cleaning lather soapdish
+6	1FAE7	u1FAE7	bubbles	burp clean floating pearl soap underwater
+6	1FAA5	u1FAA5	toothbrush	bathroom clean dental hygiene teeth toiletry
+6	1F9FD	u1F9FD	sponge	absorbing cleaning porous soak
+6	1F9EF	u1F9EF	fire extinguisher	quench
+6	1F6D2	u1F6D2	shopping cart	trolley
+6	1F6AC	u1F6AC	cigarette	smoking
+6	26B0 FE0F	u26B0	coffin	dead death vampire
+6	1FAA6	u1FAA6	headstone	cemetery dead grave graveyard memorial rip tomb tombstone
+6	26B1 FE0F	u26B1	funeral urn	ashes death
+6	1F9FF	u1F9FF	nazar amulet	bead blue charm evil-eye talisman
+6	1FAAC	u1FAAC	hamsa	amulet Fatima fortune guide hand Mary Miriam palm protect protection
+6	1F5FF	u1F5FF	moai	face moyai statue stoneface travel
+6	1FAA7	u1FAA7	placard	demonstration notice picket plaque protest sign
+6	1FAAA	u1FAAA	identification card	credentials document license security
+7	1F3E7	u1F3E7	ATM sign	automated bank cash money teller
+7	1F6AE	u1F6AE	litter in bin sign	litterbin
+7	1F6B0	u1F6B0	potable water	drinking
+7	267F	u267F	wheelchair symbol	access handicap
+7	1F6B9	u1F6B9	men’s room	bathroom lavatory man restroom toilet WC
+7	1F6BA	u1F6BA	women’s room	bathroom lavatory restroom toilet WC woman
+7	1F6BB	u1F6BB	restroom	bathroom lavatory toilet WC
+7	1F6BC	u1F6BC	baby symbol	changing
+7	1F6BE	u1F6BE	water closet	bathroom lavatory restroom toilet WC
+7	1F6C2	u1F6C2	passport control	
+7	1F6C3	u1F6C3	customs	packing
+7	1F6C4	u1F6C4	baggage claim	arrived bags case checked journey packing plane ready travel trip
+7	1F6C5	u1F6C5	left luggage	baggage case locker
+7	26A0 FE0F	u26A0	warning	caution
+7	1F6B8	u1F6B8	children crossing	pedestrian traffic
+7	26D4	u26D4	no entry	do fail forbidden not pass prohibited traffic
+7	1F6AB	u1F6AB	prohibited	entry forbidden no not smoke
+7	1F6B3	u1F6B3	no bicycles	bike forbidden not prohibited
+7	1F6AD	u1F6AD	no smoking	forbidden not prohibited smoke
+7	1F6AF	u1F6AF	no littering	forbidden not prohibited
+7	1F6B1	u1F6B1	non-potable water	dry non-drinking prohibited
+7	1F6B7	u1F6B7	no pedestrians	forbidden not prohibited
+7	1F4F5	u1F4F5	no mobile phones	cell forbidden not prohibited telephone
+7	1F51E	u1F51E	no one under eighteen	18 age forbidden not prohibited restriction underage
+7	2622 FE0F	u2622	radioactive	sign
+7	2623 FE0F	u2623	biohazard	sign
+7	2B06 FE0F	u2B06	up arrow	cardinal direction north
+7	2197 FE0F	u2197	up-right arrow	direction intercardinal northeast
+7	27A1 FE0F	u27A1	right arrow	cardinal direction east
+7	2198 FE0F	u2198	down-right arrow	direction intercardinal southeast
+7	2B07 FE0F	u2B07	down arrow	cardinal direction south
+7	2199 FE0F	u2199	down-left arrow	direction intercardinal southwest
+7	2B05 FE0F	u2B05	left arrow	cardinal direction west
+7	2196 FE0F	u2196	up-left arrow	direction intercardinal northwest
+7	2195 FE0F	u2195	up-down arrow	
+7	2194 FE0F	u2194	left-right arrow	
+7	21A9 FE0F	u21A9	right arrow curving left	
+7	21AA FE0F	u21AA	left arrow curving right	
+7	2934 FE0F	u2934	right arrow curving up	
+7	2935 FE0F	u2935	right arrow curving down	
+7	1F503	u1F503	clockwise vertical arrows	refresh reload
+7	1F504	u1F504	counterclockwise arrows button	again anticlockwise deja refresh rewindershins vu
+7	1F519	u1F519	BACK arrow	
+7	1F51A	u1F51A	END arrow	
+7	1F51B	u1F51B	ON! arrow	mark
+7	1F51C	u1F51C	SOON arrow	brb omw
+7	1F51D	u1F51D	TOP arrow	homie up
+7	1F6D0	u1F6D0	place of worship	pray religion
+7	269B FE0F	u269B	atom symbol	atheist
+7	1F549 FE0F	u1F549	om	Hindu religion
+7	2721 FE0F	u2721	star of David	Jew Jewish judaism religion
+7	2638 FE0F	u2638	wheel of dharma	Buddhist religion
+7	262F FE0F	u262F	yin yang	difficult lives religion tao taoist total yinyang
+7	271D FE0F	u271D	latin cross	christ Christian religion
+7	2626 FE0F	u2626	orthodox cross	Christian religion
+7	262A FE0F	u262A	star and crescent	islam Muslim ramadan religion
+7	262E FE0F	u262E	peace symbol	healing peaceful
+7	1F54E	u1F54E	menorah	candelabrum candlestick hanukkah jewish judaism religion
+7	1F52F	u1F52F	dotted six-pointed star	fortune jewish judaism
+7	1FAAF	u1FAAF	khanda	Deg Fateh Khalsa religion Sikh Sikhism Tegh
+7	2648	u2648	Aries	horoscope ram zodiac
+7	2649	u2649	Taurus	bull horoscope ox zodiac
+7	264A	u264A	Gemini	horoscope twins zodiac
+7	264B	u264B	Cancer	crab horoscope zodiac
+7	264C	u264C	Leo	horoscope lion zodiac
+7	264D	u264D	Virgo	horoscope zodiac
+7	264E	u264E	Libra	balance horoscope justice scales zodiac
+7	264F	u264F	Scorpio	horoscope scorpion Scorpius zodiac
+7	2650	u2650	Sagittarius	archer horoscope zodiac
+7	2651	u2651	Capricorn	goat horoscope zodiac
+7	2652	u2652	Aquarius	bearer horoscope water zodiac
+7	2653	u2653	Pisces	fish horoscope zodiac
+7	26CE	u26CE	Ophiuchus	bearer serpent snake zodiac
+7	1F500	u1F500	shuffle tracks button	arrow crossed
+7	1F501	u1F501	repeat button	arrow clockwise
+7	1F502	u1F502	repeat single button	arrow clockwise once
+7	25B6 FE0F	u25B6	play button	arrow right triangle
+7	23E9	u23E9	fast-forward button	arrow double
+7	23ED FE0F	u23ED	next track button	arrow scene triangle
+7	23EF FE0F	u23EF	play or pause button	arrow right triangle
+7	25C0 FE0F	u25C0	reverse button	arrow left triangle
+7	23EA	u23EA	fast reverse button	arrow double rewind
+7	23EE FE0F	u23EE	last track button	arrow previous scene triangle
+7	1F53C	u1F53C	upwards button	arrow red
+7	23EB	u23EB	fast up button	arrow double
+7	1F53D	u1F53D	downwards button	arrow red
+7	23EC	u23EC	fast down button	arrow double
+7	23F8 FE0F	u23F8	pause button	bar double vertical
+7	23F9 FE0F	u23F9	stop button	square
+7	23FA FE0F	u23FA	record button	circle
+7	23CF FE0F	u23CF	eject button	
+7	1F3A6	u1F3A6	cinema	camera film movie
+7	1F505	u1F505	dim button	brightness low
+7	1F506	u1F506	bright button	brightness light
+7	1F4F6	u1F4F6	antenna bars	cell communication mobile phone signal telephone
+7	1F6DC	u1F6DC	wireless	broadband computer connectivity hotspot internet network router smartphone wi-fi wifi wlan
+7	1F4F3	u1F4F3	vibration mode	cell communication mobile phone telephone
+7	1F4F4	u1F4F4	mobile phone off	cell telephone
+7	2640 FE0F	uni2640	female sign	woman
+7	2642 FE0F	uni2642	male sign	man
+7	26A7 FE0F	u26A7	transgender symbol	
+7	2716 FE0F	u2716	multiply	× cancel multiplication sign x
+7	2795	u2795	plus	+
+7	2796	u2796	minus	- − heavy math sign
+7	2797	u2797	divide	÷ division heavy math sign
+7	1F7F0	u1F7F0	heavy equals sign	answer equality math
+7	267E FE0F	u267E	infinity	forever unbounded universal
+7	203C FE0F	u203C	double exclamation mark	! !! bangbang punctuation
+7	2049 FE0F	u2049	exclamation question mark	! !? ? interrobang punctuation
+7	2753	u2753	red question mark	? punctuation
+7	2754	u2754	white question mark	? outlined punctuation
+7	2755	u2755	white exclamation mark	! bang outlined punctuation
+7	2757	u2757	red exclamation mark	! bang punctuation
+7	3030 FE0F	u3030	wavy dash	punctuation
+7	1F4B1	u1F4B1	currency exchange	bank money
+7	1F4B2	u1F4B2	heavy dollar sign	billion cash charge currency million money pay
+7	2695 FE0F	u2695	medical symbol	aesculapius medicine staff
+7	267B FE0F	u267B	recycling symbol	recycle
+7	269C FE0F	u269C	fleur-de-lis	knights
+7	1F531	u1F531	trident emblem	anchor poseidon ship tool
+7	1F4DB	u1F4DB	name badge	
+7	1F530	u1F530	Japanese symbol for beginner	chevron green leaf tool yellow
+7	2B55	u2B55	hollow red circle	heavy large
+7	2705	u2705	check mark button	✓ checked checkmark complete completed done fixed tick
+7	2611 FE0F	u2611	check box with check	✓ ballot checked done off tick
+7	2714 FE0F	u2714	check mark	✓ checked checkmark done heavy tick
+7	274C	u274C	cross mark	× cancel multiplication multiply x
+7	274E	u274E	cross mark button	× multiplication multiply square x
+7	27B0	u27B0	curly loop	
+7	27BF	u27BF	double curly loop	
+7	303D FE0F	u303D	part alternation mark	
+7	2733 FE0F	u2733	eight-spoked asterisk	*
+7	2734 FE0F	u2734	eight-pointed star	*
+7	2747 FE0F	u2747	sparkle	*
+7	00A9 FE0F	u00A9	copyright	
+7	00AE FE0F	u00AE	registered	
+7	2122 FE0F	u2122	trade mark	TM trademark
+7	1FADF	u1FADF	splatter	drip holi ink liquid mess paint spill stain
+7	0023 FE0F 20E3	u0023_u20E3	keycap: #	
+7	002A FE0F 20E3	u002A_u20E3	keycap: *	
+7	0030 FE0F 20E3	u0030_u20E3	keycap: 0	zero
+7	0031 FE0F 20E3	u0031_u20E3	keycap: 1	one
+7	0032 FE0F 20E3	u0032_u20E3	keycap: 2	two
+7	0033 FE0F 20E3	u0033_u20E3	keycap: 3	three
+7	0034 FE0F 20E3	u0034_u20E3	keycap: 4	four
+7	0035 FE0F 20E3	u0035_u20E3	keycap: 5	five
+7	0036 FE0F 20E3	u0036_u20E3	keycap: 6	six
+7	0037 FE0F 20E3	u0037_u20E3	keycap: 7	seven
+7	0038 FE0F 20E3	u0038_u20E3	keycap: 8	eight
+7	0039 FE0F 20E3	u0039_u20E3	keycap: 9	nine
+7	1F51F	u1F51F	keycap: 10	
+7	1F520	u1F520	input latin uppercase	ABCD letters
+7	1F521	u1F521	input latin lowercase	abcd letters
+7	1F522	u1F522	input numbers	1234
+7	1F523	u1F523	input symbols	& % ♪ 〒
+7	1F524	u1F524	input latin letters	abc alphabet
+7	1F170 FE0F	u1F170	A button (blood type)	
+7	1F18E	u1F18E	AB button (blood type)	
+7	1F171 FE0F	u1F171	B button (blood type)	
+7	1F191	u1F191	CL button	
+7	1F192	u1F192	COOL button	
+7	1F193	u1F193	FREE button	
+7	2139 FE0F	u2139	information	
+7	1F194	u1F194	ID button	identity
+7	24C2 FE0F	u24C2	circled M	
+7	1F195	u1F195	NEW button	
+7	1F196	u1F196	NG button	
+7	1F17E FE0F	u1F17E	O button (blood type)	
+7	1F197	u1F197	OK button	okay
+7	1F17F FE0F	u1F17F	P button	parking
+7	1F198	u1F198	SOS button	help
+7	1F199	u1F199	UP! button	mark
+7	1F19A	u1F19A	VS button	versus
+7	1F201	u1F201	Japanese “here” button	katakana
+7	1F202 FE0F	u1F202	Japanese “service charge” button	katakana
+7	1F237 FE0F	u1F237	Japanese “monthly amount” button	ideograph
+7	1F236	u1F236	Japanese “not free of charge” button	ideograph
+7	1F22F	u1F22F	Japanese “reserved” button	ideograph
+7	1F250	u1F250	Japanese “bargain” button	ideograph
+7	1F239	u1F239	Japanese “discount” button	ideograph
+7	1F21A	u1F21A	Japanese “free of charge” button	ideograph
+7	1F232	u1F232	Japanese “prohibited” button	ideograph
+7	1F251	u1F251	Japanese “acceptable” button	ideograph
+7	1F238	u1F238	Japanese “application” button	ideograph
+7	1F234	u1F234	Japanese “passing grade” button	ideograph
+7	1F233	u1F233	Japanese “vacancy” button	ideograph
+7	3297 FE0F	u3297	Japanese “congratulations” button	ideograph
+7	3299 FE0F	u3299	Japanese “secret” button	ideograph
+7	1F23A	u1F23A	Japanese “open for business” button	ideograph
+7	1F235	u1F235	Japanese “no vacancy” button	ideograph
+7	1F534	u1F534	red circle	geometric
+7	1F7E0	u1F7E0	orange circle	
+7	1F7E1	u1F7E1	yellow circle	
+7	1F7E2	u1F7E2	green circle	
+7	1F535	u1F535	blue circle	geometric
+7	1F7E3	u1F7E3	purple circle	
+7	1F7E4	u1F7E4	brown circle	
+7	26AB	u26AB	black circle	geometric
+7	26AA	u26AA	white circle	geometric
+7	1F7E5	u1F7E5	red square	card penalty
+7	1F7E7	u1F7E7	orange square	
+7	1F7E8	u1F7E8	yellow square	card penalty
+7	1F7E9	u1F7E9	green square	
+7	1F7E6	u1F7E6	blue square	
+7	1F7EA	u1F7EA	purple square	
+7	1F7EB	u1F7EB	brown square	
+7	2B1B	u2B1B	black large square	geometric
+7	2B1C	u2B1C	white large square	geometric
+7	25FC FE0F	u25FC	black medium square	geometric
+7	25FB FE0F	u25FB	white medium square	geometric
+7	25FE	u25FE	black medium-small square	geometric
+7	25FD	u25FD	white medium-small square	geometric
+7	25AA FE0F	u25AA	black small square	geometric
+7	25AB FE0F	u25AB	white small square	geometric
+7	1F536	u1F536	large orange diamond	geometric
+7	1F537	u1F537	large blue diamond	geometric
+7	1F538	u1F538	small orange diamond	geometric
+7	1F539	u1F539	small blue diamond	geometric
+7	1F53A	u1F53A	red triangle pointed up	geometric
+7	1F53B	u1F53B	red triangle pointed down	geometric
+7	1F4A0	u1F4A0	diamond with a dot	comic geometric
+7	1F518	u1F518	radio button	geometric
+7	1F533	u1F533	white square button	geometric outlined
+7	1F532	u1F532	black square button	geometric
+8	1F3C1	u1F3C1	chequered flag	checkered finish flags game race racing sport win
+8	1F6A9	u1F6A9	triangular flag	construction golf post
+8	1F38C	u1F38C	crossed flags	celebration Japanese
+8	1F3F4	u1F3F4	black flag	waving
+8	1F3F3 FE0F	u1F3F3	white flag	waving
+8	1F3F3 FE0F 200D 1F308	u1F3F3_u1F308	rainbow flag	bisexual gay genderqueer glbt glbtq lesbian lgbt lgbtq lgbtqia pride queer trans transgender
+8	1F3F3 FE0F 200D 26A7 FE0F	u1F3F3_u26A7	transgender flag	blue light pink white
+8	1F3F4 200D 2620 FE0F	u1F3F4_u2620	pirate flag	Jolly plunder Roger treasure
+8	1F1E6 1F1E8	u1F1F8_u1F1ED	flag: Ascension Island	
+8	1F1E6 1F1E9	u1F1E6_u1F1E9	flag: Andorra	
+8	1F1E6 1F1EA	u1F1E6_u1F1EA	flag: United Arab Emirates	
+8	1F1E6 1F1EB	u1F1E6_u1F1EB	flag: Afghanistan	
+8	1F1E6 1F1EC	u1F1E6_u1F1EC	flag: Antigua & Barbuda	
+8	1F1E6 1F1EE	u1F1E6_u1F1EE	flag: Anguilla	
+8	1F1E6 1F1F1	u1F1E6_u1F1F1	flag: Albania	
+8	1F1E6 1F1F2	u1F1E6_u1F1F2	flag: Armenia	
+8	1F1E6 1F1F4	u1F1E6_u1F1F4	flag: Angola	
+8	1F1E6 1F1F6	u1F1E6_u1F1F6	flag: Antarctica	
+8	1F1E6 1F1F7	u1F1E6_u1F1F7	flag: Argentina	
+8	1F1E6 1F1F8	u1F1E6_u1F1F8	flag: American Samoa	
+8	1F1E6 1F1F9	u1F1E6_u1F1F9	flag: Austria	
+8	1F1E6 1F1FA	u1F1E6_u1F1FA	flag: Australia	
+8	1F1E6 1F1FC	u1F1E6_u1F1FC	flag: Aruba	
+8	1F1E6 1F1FD	u1F1E6_u1F1FD	flag: Åland Islands	
+8	1F1E6 1F1FF	u1F1E6_u1F1FF	flag: Azerbaijan	
+8	1F1E7 1F1E6	u1F1E7_u1F1E6	flag: Bosnia & Herzegovina	
+8	1F1E7 1F1E7	u1F1E7_u1F1E7	flag: Barbados	
+8	1F1E7 1F1E9	u1F1E7_u1F1E9	flag: Bangladesh	
+8	1F1E7 1F1EA	u1F1E7_u1F1EA	flag: Belgium	
+8	1F1E7 1F1EB	u1F1E7_u1F1EB	flag: Burkina Faso	
+8	1F1E7 1F1EC	u1F1E7_u1F1EC	flag: Bulgaria	
+8	1F1E7 1F1ED	u1F1E7_u1F1ED	flag: Bahrain	
+8	1F1E7 1F1EE	u1F1E7_u1F1EE	flag: Burundi	
+8	1F1E7 1F1EF	u1F1E7_u1F1EF	flag: Benin	
+8	1F1E7 1F1F1	u1F1E7_u1F1F1	flag: St. Barthélemy	
+8	1F1E7 1F1F2	u1F1E7_u1F1F2	flag: Bermuda	
+8	1F1E7 1F1F3	u1F1E7_u1F1F3	flag: Brunei	
+8	1F1E7 1F1F4	u1F1E7_u1F1F4	flag: Bolivia	
+8	1F1E7 1F1F6	u1F1E7_u1F1F6	flag: Caribbean Netherlands	
+8	1F1E7 1F1F7	u1F1E7_u1F1F7	flag: Brazil	
+8	1F1E7 1F1F8	u1F1E7_u1F1F8	flag: Bahamas	
+8	1F1E7 1F1F9	u1F1E7_u1F1F9	flag: Bhutan	
+8	1F1E7 1F1FB	u1F1F3_u1F1F4	flag: Bouvet Island	
+8	1F1E7 1F1FC	u1F1E7_u1F1FC	flag: Botswana	
+8	1F1E7 1F1FE	u1F1E7_u1F1FE	flag: Belarus	
+8	1F1E7 1F1FF	u1F1E7_u1F1FF	flag: Belize	
+8	1F1E8 1F1E6	u1F1E8_u1F1E6	flag: Canada	
+8	1F1E8 1F1E8	u1F1E8_u1F1E8	flag: Cocos (Keeling) Islands	
+8	1F1E8 1F1E9	u1F1E8_u1F1E9	flag: Congo - Kinshasa	
+8	1F1E8 1F1EB	u1F1E8_u1F1EB	flag: Central African Republic	
+8	1F1E8 1F1EC	u1F1E8_u1F1EC	flag: Congo - Brazzaville	
+8	1F1E8 1F1ED	u1F1E8_u1F1ED	flag: Switzerland	
+8	1F1E8 1F1EE	u1F1E8_u1F1EE	flag: Côte d’Ivoire	
+8	1F1E8 1F1F0	u1F1E8_u1F1F0	flag: Cook Islands	
+8	1F1E8 1F1F1	u1F1E8_u1F1F1	flag: Chile	
+8	1F1E8 1F1F2	u1F1E8_u1F1F2	flag: Cameroon	
+8	1F1E8 1F1F3	u1F1E8_u1F1F3	flag: China	
+8	1F1E8 1F1F4	u1F1E8_u1F1F4	flag: Colombia	
+8	1F1E8 1F1F5	u1F1EB_u1F1F7	flag: Clipperton Island	
+8	1F1E8 1F1F6	u1F1E8_u1F1F6	flag: Sark	
+8	1F1E8 1F1F7	u1F1E8_u1F1F7	flag: Costa Rica	
+8	1F1E8 1F1FA	u1F1E8_u1F1FA	flag: Cuba	
+8	1F1E8 1F1FB	u1F1E8_u1F1FB	flag: Cape Verde	
+8	1F1E8 1F1FC	u1F1E8_u1F1FC	flag: Curaçao	
+8	1F1E8 1F1FD	u1F1E8_u1F1FD	flag: Christmas Island	
+8	1F1E8 1F1FE	u1F1E8_u1F1FE	flag: Cyprus	
+8	1F1E8 1F1FF	u1F1E8_u1F1FF	flag: Czechia	
+8	1F1E9 1F1EA	u1F1E9_u1F1EA	flag: Germany	
+8	1F1E9 1F1EC	u1F1EE_u1F1F4	flag: Diego Garcia	
+8	1F1E9 1F1EF	u1F1E9_u1F1EF	flag: Djibouti	
+8	1F1E9 1F1F0	u1F1E9_u1F1F0	flag: Denmark	
+8	1F1E9 1F1F2	u1F1E9_u1F1F2	flag: Dominica	
+8	1F1E9 1F1F4	u1F1E9_u1F1F4	flag: Dominican Republic	
+8	1F1E9 1F1FF	u1F1E9_u1F1FF	flag: Algeria	
+8	1F1EA 1F1E6	u1F1EA_u1F1F8	flag: Ceuta & Melilla	
+8	1F1EA 1F1E8	u1F1EA_u1F1E8	flag: Ecuador	
+8	1F1EA 1F1EA	u1F1EA_u1F1EA	flag: Estonia	
+8	1F1EA 1F1EC	u1F1EA_u1F1EC	flag: Egypt	
+8	1F1EA 1F1ED	u1F1EA_u1F1ED	flag: Western Sahara	
+8	1F1EA 1F1F7	u1F1EA_u1F1F7	flag: Eritrea	
+8	1F1EA 1F1F8	u1F1EA_u1F1F8	flag: Spain	
+8	1F1EA 1F1F9	u1F1EA_u1F1F9	flag: Ethiopia	
+8	1F1EA 1F1FA	u1F1EA_u1F1FA	flag: European Union	
+8	1F1EB 1F1EE	u1F1EB_u1F1EE	flag: Finland	
+8	1F1EB 1F1EF	u1F1EB_u1F1EF	flag: Fiji	
+8	1F1EB 1F1F0	u1F1EB_u1F1F0	flag: Falkland Islands	
+8	1F1EB 1F1F2	u1F1EB_u1F1F2	flag: Micronesia	
+8	1F1EB 1F1F4	u1F1EB_u1F1F4	flag: Faroe Islands	
+8	1F1EB 1F1F7	u1F1EB_u1F1F7	flag: France	
+8	1F1EC 1F1E6	u1F1EC_u1F1E6	flag: Gabon	
+8	1F1EC 1F1E7	u1F1EC_u1F1E7	flag: United Kingdom	
+8	1F1EC 1F1E9	u1F1EC_u1F1E9	flag: Grenada	
+8	1F1EC 1F1EA	u1F1EC_u1F1EA	flag: Georgia	
+8	1F1EC 1F1EB	u1F1EC_u1F1EB	flag: French Guiana	
+8	1F1EC 1F1EC	u1F1EC_u1F1EC	flag: Guernsey	
+8	1F1EC 1F1ED	u1F1EC_u1F1ED	flag: Ghana	
+8	1F1EC 1F1EE	u1F1EC_u1F1EE	flag: Gibraltar	
+8	1F1EC 1F1F1	u1F1EC_u1F1F1	flag: Greenland	
+8	1F1EC 1F1F2	u1F1EC_u1F1F2	flag: Gambia	
+8	1F1EC 1F1F3	u1F1EC_u1F1F3	flag: Guinea	
+8	1F1EC 1F1F5	u1F1EC_u1F1F5	flag: Guadeloupe	
+8	1F1EC 1F1F6	u1F1EC_u1F1F6	flag: Equatorial Guinea	
+8	1F1EC 1F1F7	u1F1EC_u1F1F7	flag: Greece	
+8	1F1EC 1F1F8	u1F1EC_u1F1F8	flag: South Georgia & South Sandwich Islands	
+8	1F1EC 1F1F9	u1F1EC_u1F1F9	flag: Guatemala	
+8	1F1EC 1F1FA	u1F1EC_u1F1FA	flag: Guam	
+8	1F1EC 1F1FC	u1F1EC_u1F1FC	flag: Guinea-Bissau	
+8	1F1EC 1F1FE	u1F1EC_u1F1FE	flag: Guyana	
+8	1F1ED 1F1F0	u1F1ED_u1F1F0	flag: Hong Kong SAR China	
+8	1F1ED 1F1F2	u1F1E6_u1F1FA	flag: Heard & McDonald Islands	
+8	1F1ED 1F1F3	u1F1ED_u1F1F3	flag: Honduras	
+8	1F1ED 1F1F7	u1F1ED_u1F1F7	flag: Croatia	
+8	1F1ED 1F1F9	u1F1ED_u1F1F9	flag: Haiti	
+8	1F1ED 1F1FA	u1F1ED_u1F1FA	flag: Hungary	
+8	1F1EE 1F1E8	u1F1EE_u1F1E8	flag: Canary Islands	
+8	1F1EE 1F1E9	u1F1EE_u1F1E9	flag: Indonesia	
+8	1F1EE 1F1EA	u1F1EE_u1F1EA	flag: Ireland	
+8	1F1EE 1F1F1	u1F1EE_u1F1F1	flag: Israel	
+8	1F1EE 1F1F2	u1F1EE_u1F1F2	flag: Isle of Man	
+8	1F1EE 1F1F3	u1F1EE_u1F1F3	flag: India	
+8	1F1EE 1F1F4	u1F1EE_u1F1F4	flag: British Indian Ocean Territory	
+8	1F1EE 1F1F6	u1F1EE_u1F1F6	flag: Iraq	
+8	1F1EE 1F1F7	u1F1EE_u1F1F7	flag: Iran	
+8	1F1EE 1F1F8	u1F1EE_u1F1F8	flag: Iceland	
+8	1F1EE 1F1F9	u1F1EE_u1F1F9	flag: Italy	
+8	1F1EF 1F1EA	u1F1EF_u1F1EA	flag: Jersey	
+8	1F1EF 1F1F2	u1F1EF_u1F1F2	flag: Jamaica	
+8	1F1EF 1F1F4	u1F1EF_u1F1F4	flag: Jordan	
+8	1F1EF 1F1F5	u1F1EF_u1F1F5	flag: Japan	
+8	1F1F0 1F1EA	u1F1F0_u1F1EA	flag: Kenya	
+8	1F1F0 1F1EC	u1F1F0_u1F1EC	flag: Kyrgyzstan	
+8	1F1F0 1F1ED	u1F1F0_u1F1ED	flag: Cambodia	
+8	1F1F0 1F1EE	u1F1F0_u1F1EE	flag: Kiribati	
+8	1F1F0 1F1F2	u1F1F0_u1F1F2	flag: Comoros	
+8	1F1F0 1F1F3	u1F1F0_u1F1F3	flag: St. Kitts & Nevis	
+8	1F1F0 1F1F5	u1F1F0_u1F1F5	flag: North Korea	
+8	1F1F0 1F1F7	u1F1F0_u1F1F7	flag: South Korea	
+8	1F1F0 1F1FC	u1F1F0_u1F1FC	flag: Kuwait	
+8	1F1F0 1F1FE	u1F1F0_u1F1FE	flag: Cayman Islands	
+8	1F1F0 1F1FF	u1F1F0_u1F1FF	flag: Kazakhstan	
+8	1F1F1 1F1E6	u1F1F1_u1F1E6	flag: Laos	
+8	1F1F1 1F1E7	u1F1F1_u1F1E7	flag: Lebanon	
+8	1F1F1 1F1E8	u1F1F1_u1F1E8	flag: St. Lucia	
+8	1F1F1 1F1EE	u1F1F1_u1F1EE	flag: Liechtenstein	
+8	1F1F1 1F1F0	u1F1F1_u1F1F0	flag: Sri Lanka	
+8	1F1F1 1F1F7	u1F1F1_u1F1F7	flag: Liberia	
+8	1F1F1 1F1F8	u1F1F1_u1F1F8	flag: Lesotho	
+8	1F1F1 1F1F9	u1F1F1_u1F1F9	flag: Lithuania	
+8	1F1F1 1F1FA	u1F1F1_u1F1FA	flag: Luxembourg	
+8	1F1F1 1F1FB	u1F1F1_u1F1FB	flag: Latvia	
+8	1F1F1 1F1FE	u1F1F1_u1F1FE	flag: Libya	
+8	1F1F2 1F1E6	u1F1F2_u1F1E6	flag: Morocco	
+8	1F1F2 1F1E8	u1F1F2_u1F1E8	flag: Monaco	
+8	1F1F2 1F1E9	u1F1F2_u1F1E9	flag: Moldova	
+8	1F1F2 1F1EA	u1F1F2_u1F1EA	flag: Montenegro	
+8	1F1F2 1F1EB	u1F1EB_u1F1F7	flag: St. Martin	
+8	1F1F2 1F1EC	u1F1F2_u1F1EC	flag: Madagascar	
+8	1F1F2 1F1ED	u1F1F2_u1F1ED	flag: Marshall Islands	
+8	1F1F2 1F1F0	u1F1F2_u1F1F0	flag: North Macedonia	
+8	1F1F2 1F1F1	u1F1F2_u1F1F1	flag: Mali	
+8	1F1F2 1F1F2	u1F1F2_u1F1F2	flag: Myanmar (Burma)	
+8	1F1F2 1F1F3	u1F1F2_u1F1F3	flag: Mongolia	
+8	1F1F2 1F1F4	u1F1F2_u1F1F4	flag: Macao SAR China	
+8	1F1F2 1F1F5	u1F1F2_u1F1F5	flag: Northern Mariana Islands	
+8	1F1F2 1F1F6	u1F1F2_u1F1F6	flag: Martinique	
+8	1F1F2 1F1F7	u1F1F2_u1F1F7	flag: Mauritania	
+8	1F1F2 1F1F8	u1F1F2_u1F1F8	flag: Montserrat	
+8	1F1F2 1F1F9	u1F1F2_u1F1F9	flag: Malta	
+8	1F1F2 1F1FA	u1F1F2_u1F1FA	flag: Mauritius	
+8	1F1F2 1F1FB	u1F1F2_u1F1FB	flag: Maldives	
+8	1F1F2 1F1FC	u1F1F2_u1F1FC	flag: Malawi	
+8	1F1F2 1F1FD	u1F1F2_u1F1FD	flag: Mexico	
+8	1F1F2 1F1FE	u1F1F2_u1F1FE	flag: Malaysia	
+8	1F1F2 1F1FF	u1F1F2_u1F1FF	flag: Mozambique	
+8	1F1F3 1F1E6	u1F1F3_u1F1E6	flag: Namibia	
+8	1F1F3 1F1E8	u1F1F3_u1F1E8	flag: New Caledonia	
+8	1F1F3 1F1EA	u1F1F3_u1F1EA	flag: Niger	
+8	1F1F3 1F1EB	u1F1F3_u1F1EB	flag: Norfolk Island	
+8	1F1F3 1F1EC	u1F1F3_u1F1EC	flag: Nigeria	
+8	1F1F3 1F1EE	u1F1F3_u1F1EE	flag: Nicaragua	
+8	1F1F3 1F1F1	u1F1F3_u1F1F1	flag: Netherlands	
+8	1F1F3 1F1F4	u1F1F3_u1F1F4	flag: Norway	
+8	1F1F3 1F1F5	u1F1F3_u1F1F5	flag: Nepal	
+8	1F1F3 1F1F7	u1F1F3_u1F1F7	flag: Nauru	
+8	1F1F3 1F1FA	u1F1F3_u1F1FA	flag: Niue	
+8	1F1F3 1F1FF	u1F1F3_u1F1FF	flag: New Zealand	
+8	1F1F4 1F1F2	u1F1F4_u1F1F2	flag: Oman	
+8	1F1F5 1F1E6	u1F1F5_u1F1E6	flag: Panama	
+8	1F1F5 1F1EA	u1F1F5_u1F1EA	flag: Peru	
+8	1F1F5 1F1EB	u1F1F5_u1F1EB	flag: French Polynesia	
+8	1F1F5 1F1EC	u1F1F5_u1F1EC	flag: Papua New Guinea	
+8	1F1F5 1F1ED	u1F1F5_u1F1ED	flag: Philippines	
+8	1F1F5 1F1F0	u1F1F5_u1F1F0	flag: Pakistan	
+8	1F1F5 1F1F1	u1F1F5_u1F1F1	flag: Poland	
+8	1F1F5 1F1F2	u1F1F5_u1F1F2	flag: St. Pierre & Miquelon	
+8	1F1F5 1F1F3	u1F1F5_u1F1F3	flag: Pitcairn Islands	
+8	1F1F5 1F1F7	u1F1F5_u1F1F7	flag: Puerto Rico	
+8	1F1F5 1F1F8	u1F1F5_u1F1F8	flag: Palestinian Territories	
+8	1F1F5 1F1F9	u1F1F5_u1F1F9	flag: Portugal	
+8	1F1F5 1F1FC	u1F1F5_u1F1FC	flag: Palau	
+8	1F1F5 1F1FE	u1F1F5_u1F1FE	flag: Paraguay	
+8	1F1F6 1F1E6	u1F1F6_u1F1E6	flag: Qatar	
+8	1F1F7 1F1EA	u1F1F7_u1F1EA	flag: Réunion	
+8	1F1F7 1F1F4	u1F1F7_u1F1F4	flag: Romania	
+8	1F1F7 1F1F8	u1F1F7_u1F1F8	flag: Serbia	
+8	1F1F7 1F1FA	u1F1F7_u1F1FA	flag: Russia	
+8	1F1F7 1F1FC	u1F1F7_u1F1FC	flag: Rwanda	
+8	1F1F8 1F1E6	u1F1F8_u1F1E6	flag: Saudi Arabia	
+8	1F1F8 1F1E7	u1F1F8_u1F1E7	flag: Solomon Islands	
+8	1F1F8 1F1E8	u1F1F8_u1F1E8	flag: Seychelles	
+8	1F1F8 1F1E9	u1F1F8_u1F1E9	flag: Sudan	
+8	1F1F8 1F1EA	u1F1F8_u1F1EA	flag: Sweden	
+8	1F1F8 1F1EC	u1F1F8_u1F1EC	flag: Singapore	
+8	1F1F8 1F1ED	u1F1F8_u1F1ED	flag: St. Helena	
+8	1F1F8 1F1EE	u1F1F8_u1F1EE	flag: Slovenia	
+8	1F1F8 1F1EF	u1F1F3_u1F1F4	flag: Svalbard & Jan Mayen	
+8	1F1F8 1F1F0	u1F1F8_u1F1F0	flag: Slovakia	
+8	1F1F8 1F1F1	u1F1F8_u1F1F1	flag: Sierra Leone	
+8	1F1F8 1F1F2	u1F1F8_u1F1F2	flag: San Marino	
+8	1F1F8 1F1F3	u1F1F8_u1F1F3	flag: Senegal	
+8	1F1F8 1F1F4	u1F1F8_u1F1F4	flag: Somalia	
+8	1F1F8 1F1F7	u1F1F8_u1F1F7	flag: Suriname	
+8	1F1F8 1F1F8	u1F1F8_u1F1F8	flag: South Sudan	
+8	1F1F8 1F1F9	u1F1F8_u1F1F9	flag: São Tomé & Príncipe	
+8	1F1F8 1F1FB	u1F1F8_u1F1FB	flag: El Salvador	
+8	1F1F8 1F1FD	u1F1F8_u1F1FD	flag: Sint Maarten	
+8	1F1F8 1F1FE	u1F1F8_u1F1FE	flag: Syria	
+8	1F1F8 1F1FF	u1F1F8_u1F1FF	flag: Eswatini	
+8	1F1F9 1F1E6	u1F1F8_u1F1ED	flag: Tristan da Cunha	
+8	1F1F9 1F1E8	u1F1F9_u1F1E8	flag: Turks & Caicos Islands	
+8	1F1F9 1F1E9	u1F1F9_u1F1E9	flag: Chad	
+8	1F1F9 1F1EB	u1F1F9_u1F1EB	flag: French Southern Territories	
+8	1F1F9 1F1EC	u1F1F9_u1F1EC	flag: Togo	
+8	1F1F9 1F1ED	u1F1F9_u1F1ED	flag: Thailand	
+8	1F1F9 1F1EF	u1F1F9_u1F1EF	flag: Tajikistan	
+8	1F1F9 1F1F0	u1F1F9_u1F1F0	flag: Tokelau	
+8	1F1F9 1F1F1	u1F1F9_u1F1F1	flag: Timor-Leste	
+8	1F1F9 1F1F2	u1F1F9_u1F1F2	flag: Turkmenistan	
+8	1F1F9 1F1F3	u1F1F9_u1F1F3	flag: Tunisia	
+8	1F1F9 1F1F4	u1F1F9_u1F1F4	flag: Tonga	
+8	1F1F9 1F1F7	u1F1F9_u1F1F7	flag: Türkiye	
+8	1F1F9 1F1F9	u1F1F9_u1F1F9	flag: Trinidad & Tobago	
+8	1F1F9 1F1FB	u1F1F9_u1F1FB	flag: Tuvalu	
+8	1F1F9 1F1FC	u1F1F9_u1F1FC	flag: Taiwan	
+8	1F1F9 1F1FF	u1F1F9_u1F1FF	flag: Tanzania	
+8	1F1FA 1F1E6	u1F1FA_u1F1E6	flag: Ukraine	
+8	1F1FA 1F1EC	u1F1FA_u1F1EC	flag: Uganda	
+8	1F1FA 1F1F2	u1F1FA_u1F1F8	flag: U.S. Outlying Islands	
+8	1F1FA 1F1F3	u1F1FA_u1F1F3	flag: United Nations	
+8	1F1FA 1F1F8	u1F1FA_u1F1F8	flag: United States	
+8	1F1FA 1F1FE	u1F1FA_u1F1FE	flag: Uruguay	
+8	1F1FA 1F1FF	u1F1FA_u1F1FF	flag: Uzbekistan	
+8	1F1FB 1F1E6	u1F1FB_u1F1E6	flag: Vatican City	
+8	1F1FB 1F1E8	u1F1FB_u1F1E8	flag: St. Vincent & Grenadines	
+8	1F1FB 1F1EA	u1F1FB_u1F1EA	flag: Venezuela	
+8	1F1FB 1F1EC	u1F1FB_u1F1EC	flag: British Virgin Islands	
+8	1F1FB 1F1EE	u1F1FB_u1F1EE	flag: U.S. Virgin Islands	
+8	1F1FB 1F1F3	u1F1FB_u1F1F3	flag: Vietnam	
+8	1F1FB 1F1FA	u1F1FB_u1F1FA	flag: Vanuatu	
+8	1F1FC 1F1EB	u1F1FC_u1F1EB	flag: Wallis & Futuna	
+8	1F1FC 1F1F8	u1F1FC_u1F1F8	flag: Samoa	
+8	1F1FD 1F1F0	u1F1FD_u1F1F0	flag: Kosovo	
+8	1F1FE 1F1EA	u1F1FE_u1F1EA	flag: Yemen	
+8	1F1FE 1F1F9	u1F1FE_u1F1F9	flag: Mayotte	
+8	1F1FF 1F1E6	u1F1FF_u1F1E6	flag: South Africa	
+8	1F1FF 1F1F2	u1F1FF_u1F1F2	flag: Zambia	
+8	1F1FF 1F1FC	u1F1FF_u1F1FC	flag: Zimbabwe	
+8	1F3F4 E0067 E0062 E0065 E006E E0067 E007F	u1F3F4_uE0067_uE0062_uE0065_uE006E_uE0067_uE007F	flag: England	
+8	1F3F4 E0067 E0062 E0073 E0063 E0074 E007F	u1F3F4_uE0067_uE0062_uE0073_uE0063_uE0074_uE007F	flag: Scotland	
+8	1F3F4 E0067 E0062 E0077 E006C E0073 E007F	u1F3F4_uE0067_uE0062_uE0077_uE006C_uE0073_uE007F	flag: Wales	

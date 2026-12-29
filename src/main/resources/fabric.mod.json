@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "ophone",
+  "version": "${version}",
+  "name": "oPhone",
+  "description": "",
+  "authors": ["OddSense"],
+  "license": "ARR",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.studiobing.ophone.Relay"],
+    "client": ["com.studiobing.ophone.OPhone"]
+  },
+  "mixins": ["ophone.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.19.2",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

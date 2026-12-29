@@ -1,0 +1,478 @@
+[
+ {
+  "id": "alpha",
+  "title": "Volume Alpha",
+  "artist": "C418",
+  "year": 2011,
+  "colors": [
+   "9ed4e6",
+   "6faa5b"
+  ],
+  "songs": [
+   {
+    "path": "music/game/key",
+    "seconds": 61.1
+   },
+   {
+    "path": "music/game/subwoofer_lullaby",
+    "seconds": 209.2
+   },
+   {
+    "path": "music/game/living_mice",
+    "seconds": 188.0
+   },
+   {
+    "path": "music/game/haggstrom",
+    "seconds": 191.1
+   },
+   {
+    "path": "music/game/minecraft",
+    "seconds": 260.5
+   },
+   {
+    "path": "music/game/oxygene",
+    "seconds": 69.8
+   },
+   {
+    "path": "music/game/mice_on_venus",
+    "seconds": 280.9
+   },
+   {
+    "path": "music/game/dry_hands",
+    "seconds": 68.1
+   },
+   {
+    "path": "music/game/wet_hands",
+    "seconds": 89.7
+   },
+   {
+    "path": "music/game/clark",
+    "seconds": 201.6
+   },
+   {
+    "path": "records/13",
+    "seconds": 178.1
+   },
+   {
+    "path": "music/game/sweden",
+    "seconds": 229.8
+   },
+   {
+    "path": "records/cat",
+    "seconds": 185.3
+   },
+   {
+    "path": "music/game/danny",
+    "seconds": 255.3
+   }
+  ]
+ },
+ {
+  "id": "beta",
+  "title": "Volume Beta",
+  "artist": "C418",
+  "year": 2013,
+  "colors": [
+   "3b2b53",
+   "50366a"
+  ],
+  "songs": [
+   {
+    "path": "music/game/end/alpha",
+    "seconds": 603.0
+   },
+   {
+    "path": "music/game/nether/dead_voxel",
+    "seconds": 303.8
+   },
+   {
+    "path": "music/game/creative/blind_spots",
+    "seconds": 332.1
+   },
+   {
+    "path": "music/menu/moog_city_2",
+    "seconds": 183.6
+   },
+   {
+    "path": "music/game/nether/concrete_halls",
+    "seconds": 259.5
+   },
+   {
+    "path": "music/game/creative/biome_fest",
+    "seconds": 382.9
+   },
+   {
+    "path": "music/menu/mutation",
+    "seconds": 194.6
+   },
+   {
+    "path": "music/game/creative/haunt_muskie",
+    "seconds": 361.7
+   },
+   {
+    "path": "music/game/nether/warmth",
+    "seconds": 239.5
+   },
+   {
+    "path": "music/menu/floating_trees",
+    "seconds": 244.8
+   },
+   {
+    "path": "music/game/creative/aria_math",
+    "seconds": 309.5
+   },
+   {
+    "path": "music/game/nether/ballad_of_the_cats",
+    "seconds": 280.0
+   },
+   {
+    "path": "music/game/creative/taswell",
+    "seconds": 515.0
+   },
+   {
+    "path": "music/menu/beginning_2",
+    "seconds": 182.6
+   },
+   {
+    "path": "music/game/creative/dreiton",
+    "seconds": 497.0
+   },
+   {
+    "path": "music/game/end/the_end",
+    "seconds": 904.5
+   },
+   {
+    "path": "records/chirp",
+    "seconds": 185.6
+   },
+   {
+    "path": "records/wait",
+    "seconds": 237.9
+   },
+   {
+    "path": "records/mellohi",
+    "seconds": 96.2
+   },
+   {
+    "path": "records/stal",
+    "seconds": 150.9
+   },
+   {
+    "path": "records/strad",
+    "seconds": 188.2
+   },
+   {
+    "path": "records/11",
+    "seconds": 71.1
+   },
+   {
+    "path": "records/ward",
+    "seconds": 251.4
+   },
+   {
+    "path": "records/mall",
+    "seconds": 197.2
+   },
+   {
+    "path": "records/blocks",
+    "seconds": 345.9
+   },
+   {
+    "path": "records/far",
+    "seconds": 174.5
+   }
+  ]
+ },
+ {
+  "id": "boss",
+  "title": "Boss",
+  "artist": "C418",
+  "year": 2016,
+  "colors": [
+   "210e26",
+   "2c0d3c"
+  ],
+  "songs": [
+   {
+    "path": "music/game/end/boss",
+    "seconds": 344.2
+   }
+  ]
+ },
+ {
+  "id": "aquatic",
+  "title": "Update Aquatic",
+  "artist": "C418",
+  "year": 2018,
+  "colors": [
+   "70cee5",
+   "1c5c90"
+  ],
+  "songs": [
+   {
+    "path": "music/game/water/dragon_fish",
+    "seconds": 372.2
+   },
+   {
+    "path": "music/game/water/shuniji",
+    "seconds": 244.2
+   },
+   {
+    "path": "music/game/water/axolotl",
+    "seconds": 303.1
+   }
+  ]
+ },
+ {
+  "id": "nether",
+  "title": "Nether Update",
+  "artist": "Lena Raine",
+  "year": 2020,
+  "colors": [
+   "5f1a0c",
+   "b7521e"
+  ],
+  "songs": [
+   {
+    "path": "music/game/nether/nether_wastes/rubedo",
+    "seconds": 312.0
+   },
+   {
+    "path": "music/game/nether/crimson_forest/chrysopoeia",
+    "seconds": 303.4
+   },
+   {
+    "path": "music/game/nether/soulsand_valley/so_below",
+    "seconds": 318.8
+   },
+   {
+    "path": "records/pigstep",
+    "seconds": 148.2
+   }
+  ]
+ },
+ {
+  "id": "caves",
+  "title": "Caves & Cliffs",
+  "artist": "Lena Raine, Kumi Tanioka",
+  "year": 2021,
+  "colors": [
+   "2d4157",
+   "415a7f"
+  ],
+  "songs": [
+   {
+    "path": "music/game/stand_tall",
+    "seconds": 308.4
+   },
+   {
+    "path": "music/game/left_to_bloom",
+    "seconds": 343.0
+   },
+   {
+    "path": "music/game/one_more_day",
+    "seconds": 278.5
+   },
+   {
+    "path": "music/game/infinite_amethyst",
+    "seconds": 271.8
+   },
+   {
+    "path": "music/game/wending",
+    "seconds": 314.7
+   },
+   {
+    "path": "music/game/an_ordinary_day",
+    "seconds": 331.4
+   },
+   {
+    "path": "music/game/comforting_memories",
+    "seconds": 275.2
+   },
+   {
+    "path": "music/game/floating_dream",
+    "seconds": 205.2
+   },
+   {
+    "path": "records/otherside",
+    "seconds": 195.7
+   }
+  ]
+ },
+ {
+  "id": "wild",
+  "title": "The Wild Update",
+  "artist": "Lena Raine, Samuel Åberg",
+  "year": 2022,
+  "colors": [
+   "062429",
+   "0a363d"
+  ],
+  "songs": [
+   {
+    "path": "music/game/ancestry",
+    "seconds": 343.5
+   },
+   {
+    "path": "music/game/swamp/aerie",
+    "seconds": 296.8
+   },
+   {
+    "path": "music/game/swamp/firebugs",
+    "seconds": 312.7
+   },
+   {
+    "path": "music/game/swamp/labyrinthine",
+    "seconds": 324.6
+   },
+   {
+    "path": "records/5",
+    "seconds": 178.2
+   }
+  ]
+ },
+ {
+  "id": "trails",
+  "title": "Trails & Tales",
+  "artist": "Aaron Cherof",
+  "year": 2023,
+  "colors": [
+   "ffd6e3",
+   "eb91af"
+  ],
+  "songs": [
+   {
+    "path": "music/game/echo_in_the_wind",
+    "seconds": 296.2
+   },
+   {
+    "path": "music/game/a_familiar_room",
+    "seconds": 241.2
+   },
+   {
+    "path": "music/game/bromeliad",
+    "seconds": 312.3
+   },
+   {
+    "path": "music/game/crescent_dunes",
+    "seconds": 248.3
+   },
+   {
+    "path": "records/relic",
+    "seconds": 219.0
+   }
+  ]
+ },
+ {
+  "id": "trials",
+  "title": "Tricky Trials",
+  "artist": "Various Artists",
+  "year": 2024,
+  "colors": [
+   "e0a46c",
+   "9a6043"
+  ],
+  "songs": [
+   {
+    "path": "music/game/featherfall",
+    "seconds": 344.1
+   },
+   {
+    "path": "music/game/watcher",
+    "seconds": 332.1
+   },
+   {
+    "path": "music/game/puzzlebox",
+    "seconds": 299.6
+   },
+   {
+    "path": "records/precipice",
+    "seconds": 299.3
+   },
+   {
+    "path": "music/game/eld_unknown",
+    "seconds": 296.5
+   },
+   {
+    "path": "music/game/deeper",
+    "seconds": 303.4
+   },
+   {
+    "path": "music/game/endless",
+    "seconds": 402.1
+   },
+   {
+    "path": "records/creator",
+    "seconds": 176.4
+   },
+   {
+    "path": "records/creator_music_box",
+    "seconds": 73.1
+   },
+   {
+    "path": "music/game/komorebi",
+    "seconds": 287.6
+   },
+   {
+    "path": "music/game/pokopoko",
+    "seconds": 304.6
+   },
+   {
+    "path": "music/game/yakusoku",
+    "seconds": 271.0
+   }
+  ]
+ },
+ {
+  "id": "chicken",
+  "title": "Lava Chicken",
+  "artist": "Hyper Potions",
+  "year": 2025,
+  "colors": [
+   "ffd160",
+   "eb9245"
+  ],
+  "songs": [
+   {
+    "path": "records/lava_chicken",
+    "seconds": 134.5
+   }
+  ]
+ },
+ {
+  "id": "skies",
+  "title": "Chase the Skies",
+  "artist": "Amos Roddy",
+  "year": 2025,
+  "colors": [
+   "add6ff",
+   "e1e6ec"
+  ],
+  "songs": [
+   {
+    "path": "music/game/fireflies",
+    "seconds": 155.5
+   },
+   {
+    "path": "music/game/below_and_above",
+    "seconds": 212.4
+   },
+   {
+    "path": "music/game/broken_clocks",
+    "seconds": 213.8
+   },
+   {
+    "path": "music/game/lilypad",
+    "seconds": 235.9
+   },
+   {
+    "path": "music/game/os_piano",
+    "seconds": 275.1
+   },
+   {
+    "path": "records/tears",
+    "seconds": 175.1
+   }
+  ]
+ }
+]

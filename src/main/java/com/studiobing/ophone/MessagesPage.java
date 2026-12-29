@@ -1,0 +1,382 @@
+package com.studiobing.ophone;
+
+import net.minecraft.client.input.KeyInput;
+import org.joml.Vector2f;
+import org.jspecify.annotations.Nullable;
+
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Everything in Messages: the list of conversations, one of them, somebody to start one with, and a photo from one. Each is a view of its own, and this shows one of them. */
+final class MessagesPage extends Page {
+    /** One of the places in Messages. What it doesn't care about does nothing. */
+    abstract static class View {
+        final MessagesPage page;
+        final Phone phone;
+
+        View(MessagesPage page) {
+            this.page = page;
+            phone = page.phone;
+        }
+
+        abstract void draw(Canvas c);
+
+        void tick() {
+        }
+
+        /** Whether it went back a step on its own. */
+        boolean back() {
+            return false;
+        }
+
+        boolean night() {
+            return false;
+        }
+
+        boolean touches(Vector2f at) {
+            return false;
+        }
+
+        void down(Vector2f at) {
+        }
+
+        void drag(Vector2f at) {
+        }
+
+        void up(Vector2f at) {
+        }
+
+        @Nullable Sheet sheet(Vector2f from, float down) {
+            return null;
+        }
+
+        void slide(float by) {
+        }
+
+        void wheel(Vector2f at, double down) {
+            slide((float) down * 14);
+        }
+
+        void across(Vector2f at, double right) {
+        }
+
+        @Nullable Field field() {
+            return null;
+        }
+
+        boolean key(KeyInput input) {
+            Field field = field();
+            return field != null && field.key(input);
+        }
+    }
+
+    private final TalkList list = new TalkList(this);
+    private @Nullable NewMessage fresh;
+    private @Nullable TalkView talk;
+    /** Who's in a group, and somebody to add to it. */
+    private @Nullable GroupView group;
+    private @Nullable NewMessage adds;
+    private @Nullable PhotoView photo;
+    final Consent consent;
+    /** What was begun and not sent yet, for each conversation. */
+    private final Map<String, Draft> drafts = new HashMap<>();
+    private final Slide slide = new Slide();
+    private @Nullable View before;
+    private long frame;
+
+    MessagesPage(Phone phone) {
+        super(phone, App.MESSAGES);
+        consent = new Consent(phone);
+    }
+
+    private View view() {
+        return photo != null ? photo : adds != null ? adds : group != null ? group : talk != null ? talk : fresh != null ? fresh : list;
+    }
+
+    // ---------------------------------------------------------------- getting around
+
+    @Override
+    void closed() {
+        rest();
+        list.rest();
+        fresh = adds = null;
+        group = null;
+        photo = null;
+        before = null;
+        slide.stop();
+    }
+
+    /** Nobody's writing anymore. */
+    private void rest() {
+        Field field = view().field();
+        if (field != null) field.focused = false;
+        if (talk != null) talk.rest();
+    }
+
+    void show(String name) {
+        show(phone.chats.talk(name));
+    }
+
+    void show(Chats.Talk to) {
+        if (talk != null && talk.talk == to && photo == null && fresh == null && group == null) {
+            talk.latest();
+            return;
+        }
+        go(true);
+        fresh = adds = null;
+        group = null;
+        photo = null;
+        talk = new TalkView(this, to, drafts.computeIfAbsent(to.name, name -> new Draft(to.everyone() ? Everyone.LONGEST : Chats.LONGEST * Chats.PARTS, !to.everyone())));
+        phone.chats.read(to);
+    }
+
+    /** Where in a conversation something was found. */
+    void show(Chats.Talk to, Chats.Line line) {
+        show(to);
+        if (talk != null) talk.seek(line);
+    }
+
+    /** Somebody has another name now. */
+    void renamed(Chats.Talk to) {
+        Draft draft = drafts.remove(to.name);
+        talk = null;
+        if (draft != null) drafts.put(to.name, draft);
+        show(to);
+        slide.stop();
+    }
+
+    void write() {
+        go(true);
+        fresh = new NewMessage(this, null, false);
+        fresh.field().focused = true;
+    }
+
+    /** Everything about a group. */
+    void group(Chats.Talk of) {
+        go(true);
+        group = new GroupView(this, of);
+    }
+
+    /** Somebody else for a group. */
+    void add(Chats.Talk to) {
+        go(true);
+        adds = new NewMessage(this, to);
+        adds.field().focused = true;
+    }
+
+    /** Who everyone is. */
+    void people() {
+        go(true);
+        fresh = new NewMessage(this, null, true);
+        talk = null;
+    }
+
+    /** To somebody else. */
+    void forward(Path file) {
+        go(true);
+        photo = null;
+        talk = null;
+        fresh = new NewMessage(this, file, false);
+        fresh.field().focused = true;
+    }
+
+    /** With somebody, and maybe with a photo that's been waiting for that. */
+    void choose(Chats.Talk to, @Nullable Path file) {
+        show(to);
+        if (talk == null) return;
+        if (file != null) talk.draft.add(file);
+        talk.draft.field.focused = true;
+    }
+
+    void large(Chats.Talk in, Chats.Line line) {
+        rest();
+        photo = new PhotoView(this, in, line);
+    }
+
+    void close(View view) {
+        if (view == photo) photo = null;
+        else back();
+    }
+
+    private void go(boolean deeper) {
+        rest();
+        before = view();
+        if (phone.page() == this) slide.go(deeper);
+    }
+
+    boolean reading(String name) {
+        return talk != null && fresh == null && talk.talk.name.equals(name);
+    }
+
+    @Override
+    void start(String how) {
+        if (!how.startsWith("send:")) return;
+        Path file = phone.photos.named(how.substring(5));
+        if (file == null) return;
+        photo = null;
+        talk = null;
+        group = null;
+        adds = null;
+        fresh = new NewMessage(this, file, false);
+        fresh.field().focused = true;
+        slide.stop();
+    }
+
+    /** Takes a photo for this conversation, and comes back with it. */
+    void camera(Chats.Talk to) {
+        List<Path> had = List.copyOf(phone.photos.all());
+        String name = to.name;
+        long[] taken = {0};
+        phone.open(App.CAMERA);
+        phone.chats.waits = () -> {
+            if (!(phone.page() instanceof CameraPage)) {
+                phone.chats.waits = null;
+                return;
+            }
+            Path now = phone.photos.all().stream().findFirst().orElse(null);
+            if (now == null || had.contains(now)) return;
+            // Long enough to see what has been taken.
+            if (taken[0]++ < 14) return;
+            phone.chats.waits = null;
+            phone.open(App.MESSAGES);
+            choose(phone.chats.talk(name), now);
+        };
+    }
+
+    @Override
+    boolean back() {
+        if (consent.close()) return true;
+        View now = view();
+        if (now.back()) return true;
+        if (now == list) return false;
+        if (now == photo) {
+            photo = null;
+            return true;
+        }
+        go(false);
+        if (now == adds) adds = null;
+        else if (now == group) group = null;
+        else if (now == fresh) {
+            // The ones who everyone is belong to that conversation.
+            if (fresh.phones()) {
+                fresh = null;
+                show(Chats.EVERYONE);
+                slide.go(false);
+                before = now;
+            } else fresh = null;
+        } else talk = null;
+        return true;
+    }
+
+    @Override
+    void tick() {
+        view().tick();
+    }
+
+    // ---------------------------------------------------------------- what the finger and the keys do
+
+    @Override
+    boolean night() {
+        return view().night();
+    }
+
+    @Override
+    boolean touches(Vector2f at) {
+        return !consent.isOpen() && view().touches(at);
+    }
+
+    @Override
+    void down(Vector2f at) {
+        view().down(at);
+    }
+
+    @Override
+    void drag(Vector2f at) {
+        view().drag(at);
+    }
+
+    @Override
+    void up(Vector2f at) {
+        view().up(at);
+    }
+
+    @Override
+    @Nullable Sheet sheet(Vector2f from, float down) {
+        return consent.isOpen() ? consent.sheet() : view().sheet(from, down);
+    }
+
+    @Override
+    void slide(float by) {
+        if (!consent.isOpen()) view().slide(by);
+    }
+
+    @Override
+    void wheel(Vector2f at, double down) {
+        if (!consent.isOpen()) view().wheel(at, down);
+    }
+
+    @Override
+    void across(Vector2f at, double right) {
+        if (!consent.isOpen()) view().across(at, right);
+    }
+
+    @Override
+    boolean typing() {
+        Field field = view().field();
+        return field != null && field.focused && !consent.isOpen();
+    }
+
+    @Override
+    void type(String text) {
+        Field field = view().field();
+        if (field != null) field.type(text);
+        if (talk != null && view() == talk) talk.typed();
+    }
+
+    @Override
+    boolean key(KeyInput input) {
+        return !consent.isOpen() && view().key(input);
+    }
+
+    // ---------------------------------------------------------------- how it looks
+
+    static String title(String name) {
+        return name.equals(Chats.EVERYONE) ? Canvas.say("everyone") : ContactsLink.title(name.startsWith("?") ? name.substring(1) : name);
+    }
+
+    /** Whoever it is, or two people for everybody. */
+    static void avatar(Canvas c, String name, float x, float y, float size) {
+        if (!name.equals(Chats.EVERYONE)) {
+            ContactsLink.face(c, name.startsWith("?") ? name.substring(1) : name, x, y, size);
+            return;
+        }
+        c.fade(x, y, size, size, size / 2, 0xFFA5ABB9, 0xFF858994);
+        c.mark(Canvas.Mark.PEOPLE, x + size * 0.14F, y + size * 0.14F, size * 0.72F, Canvas.WHITE);
+    }
+
+    @Override
+    void draw(Canvas c) {
+        long now = net.minecraft.util.Util.getMeasuringTimeMs();
+        float seconds = Math.clamp((now - frame) / 1000F, 0, 0.1F);
+        frame = now;
+        View view = view(), was = before;
+        if (slide.moves() && was != null && was != view) slide.draw(c, () -> was.draw(c), () -> view.draw(c));
+        else {
+            before = null;
+            view.draw(c);
+        }
+        // Not over a conversation that was opened from somewhere else.
+        if (view == list && !slide.moves() && !consent.isOpen() && !phone.look().invited && phone.chats.far.able()) consent.ask(null);
+        consent.draw(c, seconds);
+    }
+
+    /** How long the last frame took, for whatever moves. */
+    static float seconds(long[] frame) {
+        long now = net.minecraft.util.Util.getMeasuringTimeMs();
+        float seconds = Math.clamp((now - frame[0]) / 1000F, 0, 0.1F);
+        frame[0] = now;
+        return seconds;
+    }
+}

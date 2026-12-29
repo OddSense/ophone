@@ -1,0 +1,74 @@
+plugins {
+    id 'fabric-loom' version "${loom_version}"
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    exclusiveContent {
+        forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    // Only to know what's in it. Calls work with it when it's installed.
+    modCompileOnly "maven.modrinth:simple-voice-chat:fabric-${project.minecraft_version}-${project.voicechat_version}"
+    // Siri's ears: speech to text on the player's own computer, for Mac, Windows and Linux (whisper.cpp from Java, Apache 2.0).
+    implementation("io.github.givimad:whisper-jni:${project.whisper_version}") { transitive = false }
+    include("io.github.givimad:whisper-jni:${project.whisper_version}") { transitive = false }
+    testImplementation "net.fabricmc:fabric-loader-junit:${project.loader_version}"
+}
+
+processResources {
+    inputs.property "version", project.version
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version
+    }
+}
+
+// ./gradlew test draws with the game's code and checks the rest, without a window. With -Plive=<folder with Chrome> it also uses the real sites, muted,
+// and -Ppictures=<folder for them> saves what the phone looks like.
+test {
+    useJUnitPlatform()
+    // iCloud's copies, as below.
+    exclude { it.name ==~ /.* \d+\.class/ }
+    // Fewer next to a running game: ORG_GRADLE_PROJECT_forks=2 tools/check.sh
+    maxParallelForks = (project.findProperty('forks') ?: 4) as int
+    // All the pictures of a long run don't fit into one.
+    maxHeapSize = '2g'
+    forkEvery = 6
+    def where = layout.buildDirectory.dir('test-run').get().asFile
+    doFirst { where.mkdirs() }
+    workingDir = where
+    ['live', 'relays', 'download', 'pictures', 'behind', 'skin', 'only'].each { if (project.hasProperty(it)) systemProperty it, project.property(it) }
+    outputs.upToDateWhen { false }
+    testLogging {
+        events "failed"
+        showStandardStreams = true
+        exceptionFormat "full"
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 21
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+// iCloud leaves copies like "ophone.mixins 2.json" next to the built files, and they'd end up in the mod.
+tasks.withType(Jar).configureEach {
+    exclude { it.name ==~ /.* \d+\.\w+/ }
+}

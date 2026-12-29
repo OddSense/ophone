@@ -1,0 +1,23 @@
+{
+  "providers": [
+    {
+      "type": "reference",
+      "id": "ophone:emoji"
+    },
+    {
+      "type": "ttf",
+      "file": "ophone:slab.ttf",
+      "size": 13.44,
+      "oversample": 32,
+      "shift": [
+        0.0,
+        0.0
+      ],
+      "skip": ""
+    },
+    {
+      "type": "reference",
+      "id": "minecraft:default"
+    }
+  ]
+}

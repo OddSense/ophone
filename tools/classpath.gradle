@@ -1,0 +1,5 @@
+// Prints everything the mod is built against, the game with readable names included.
+allprojects { afterEvaluate { tasks.register("libraries") {
+    def files = sourceSets.main.runtimeClasspath
+    doLast { println "LIBRARIES " + files.files.collect { it.path }.unique().join(":") }
+} } }
