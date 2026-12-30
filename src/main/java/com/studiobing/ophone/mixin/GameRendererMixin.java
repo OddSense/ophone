@@ -1,7 +1,7 @@
 package com.studiobing.ophone.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.studiobing.ophone.OPhone;
-import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.RenderTickCounter;
 import org.joml.Matrix4f;
@@ -10,7 +10,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * The phone's camera zooms like a spyglass does, so what it sees stays sharp. Its flashlight shines on the world that was
@@ -39,9 +38,9 @@ abstract class GameRendererMixin {
         if (OPhone.phone() != null) OPhone.phone().beam.after();
     }
 
-    @Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
-    private void ophone$zoom(Camera camera, float tickProgress, boolean changing, CallbackInfoReturnable<Float> info) {
-        if (OPhone.phone() == null) return;
-        info.setReturnValue(OPhone.phone().lens(info.getReturnValueF()));
+    /** Never by leaving early with it, or the mods that zoom after this one would never get their turn. */
+    @ModifyReturnValue(method = "getFov", at = @At("RETURN"))
+    private float ophone$zoom(float fov) {
+        return OPhone.phone() == null ? fov : OPhone.phone().lens(fov);
     }
 }

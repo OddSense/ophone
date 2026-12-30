@@ -194,6 +194,10 @@ final class Link {
         send(text);
     }
 
+    boolean asks(String question) {
+        return questions.containsKey(question);
+    }
+
     void forget(String question) {
         if (questions.remove(question) != null) send("[\"CLOSE\",\"" + question + "\"]");
     }

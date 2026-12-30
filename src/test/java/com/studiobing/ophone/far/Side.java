@@ -70,6 +70,10 @@ public final class Side implements Far.Ear, Far.Shelf, AutoCloseable {
         return account.id();
     }
 
+    Set<String> names() {
+        return far.everybody().stream().map(Far.Listed::name).collect(java.util.stream.Collectors.toSet());
+    }
+
     public List<String> texts() {
         return letters.stream().map(Letter::text).toList();
     }

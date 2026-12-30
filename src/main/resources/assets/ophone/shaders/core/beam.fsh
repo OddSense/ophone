@@ -25,17 +25,17 @@ void main() {
     vec4 color = texture(Sampler0, texCoord0);
     if (color.a < 0.3) discard;
 
-    // Nothing else needs this matrix here: where the light goes and how strong it is, then where it comes from and how far it gets.
+    // Nothing else needs this matrix here: where the light goes and how strong it is, where it comes from and how far it gets, and how wide its middle and all of it are.
     vec3 aim = TextureMat[0].xyz, from = TextureMat[1].xyz;
-    float strong = TextureMat[0].w, far = TextureMat[1].w;
+    float strong = TextureMat[0].w, far = TextureMat[1].w, middle = TextureMat[2].x, wide = TextureMat[2].y;
     vec3 way = place - from;
     float away = max(length(way), 0.01);
     way /= away;
     float off = acos(clamp(dot(way, aim), -1.0, 1.0));
     // A bright spot, a thin ring around it from the mirror behind the lamp, and soft light next to that.
-    float spot = 1.0 - smoothstep(0.17, 0.33, off);
-    float ring = exp(-pow((off - 0.345) / 0.03, 2.0)) * 0.07;
-    float spill = (1.0 - smoothstep(0.25, 0.8, off)) * 0.26;
+    float spot = 1.0 - smoothstep(middle * 0.57, middle * 1.1, off);
+    float ring = exp(-pow((off - middle * 1.15) / (middle * 0.1), 2.0)) * 0.07;
+    float spill = (1.0 - smoothstep(middle * 0.83, wide, off)) * 0.26;
     float fade = (1.0 - smoothstep(far * 0.45, far, away)) / (1.0 + away * away * 0.011);
     float face = 0.3 + 0.7 * max(dot(normalize(facing), -way), 0.0);
     float light = (spot + ring + spill) * fade * face * strong;

@@ -103,6 +103,11 @@ abstract class Page {
     void up(Vector2f at) {
     }
 
+    /** The finger is gone without having pressed anything. */
+    void lost() {
+        up(new Vector2f(-999, -999));
+    }
+
     /** Something that comes from below and stays with the finger. */
     interface Sheet {
         /** @param down how far the finger has gone since it came down */

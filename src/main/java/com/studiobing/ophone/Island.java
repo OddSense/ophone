@@ -47,6 +47,31 @@ final class Island {
         default void tap(Phone phone) {
             phone.open(app());
         }
+
+        /** How wide it is when it's open, and how round. */
+        default float wide() {
+            return LARGE;
+        }
+
+        default float round() {
+            return 9;
+        }
+
+        /** Whether it's still open. Most are until somebody closes them. */
+        default boolean stays() {
+            return on();
+        }
+
+        /** Whether it can be moved around in and pressed without closing, and a finger next to it does what it always does. */
+        default boolean free() {
+            return false;
+        }
+
+        default void drag(float byX, float byY) {
+        }
+
+        default void let() {
+        }
     }
 
     private record News(Canvas.Mark mark, int color, String text, long since) {
@@ -61,7 +86,7 @@ final class Island {
     private final Phone phone;
     private final List<Live> lives = new ArrayList<>();
     private @Nullable News news;
-    private boolean open;
+    private @Nullable Live open;
     /** How large it is, on its way to how large it should be, and how fast that goes. */
     private final float[] size = {SMALL, HIGH}, speed = new float[2];
     private long unlocked = -OPENED, pressed;
@@ -92,20 +117,47 @@ final class Island {
 
     void release() {
         pressed = 0;
+        if (open != null) open.let();
     }
 
     boolean isOpen() {
-        return open;
+        return open != null;
+    }
+
+    boolean open(Live live) {
+        return open == live;
+    }
+
+    /** Whether the finger moves what's open. */
+    boolean grabs(float x, float y) {
+        return open != null && open.free() && has(x, y);
+    }
+
+    /** Whether what's next to it can be used while it's open. */
+    boolean free() {
+        return open != null && open.free();
+    }
+
+    void drag(float byX, float byY) {
+        if (open != null) open.drag(byX, byY);
     }
 
     /** Opens by itself for something that can't wait. */
     void show() {
+        for (Live live : lives) if (live.on() && live.high() > 0) {
+            show(live);
+            return;
+        }
+    }
+
+    void show(Live live) {
         news = null;
-        open = true;
+        open = live;
     }
 
     void shut() {
-        open = false;
+        if (open != null) open.let();
+        open = null;
     }
 
     /** Below this, nothing of it is in the way. */
@@ -134,28 +186,33 @@ final class Island {
     void draw(Canvas c, float seconds, boolean locked, @Nullable Page page) {
         List<Live> on = new ArrayList<>();
         for (Live live : lives) if (live.on() && !live.seen(page)) on.add(live);
+        // What's open is in front of everything else that's on.
+        if (open != null && !open.stays()) shut();
+        if (open != null) {
+            on.remove(open);
+            on.addFirst(open);
+        }
         Live first = on.isEmpty() ? null : on.getFirst(), second = on.size() > 1 ? on.get(1) : null;
         if (news != null && !since(news.since, SHOWN)) news = null;
         boolean lock = locked || since(unlocked, OPENED);
-        if (first == null || first.high() == 0) open = false;
         if (pressed != 0 && !since(pressed, HOLD) && first != null && first.high() > 0 && news == null) {
-            open = true;
+            show(first);
             pressed = 0;
         }
         boolean both = news != null || lock || first != null;
         // The camera stays between both sides, so what's on the right starts after it, and after the light of somebody who listens or looks.
         float needs = (dots() ? 0.8F : 0) + (news != null ? c.boldWidth(news.text) * 0.36F : first != null ? first.room(c) : 0);
-        float wide = open ? LARGE : both ? Math.max(WIDE, 2 * (LENS + 2.4F + needs + 1.9F)) : SMALL, high = open ? first.high() : HIGH;
+        float wide = open != null ? open.wide() : both ? Math.max(WIDE, 2 * (LENS + 2.4F + needs + 1.9F)) : SMALL, high = open != null ? open.high() : HIGH;
         // A finger on it makes it a little larger, so it can be felt.
-        if (!open && both && c.mouse != null && has(c.mouse.x, c.mouse.y)) {
+        if (open == null && both && c.mouse != null && has(c.mouse.x, c.mouse.y)) {
             wide += 1.6F;
             high += 0.5F;
         }
         spring(0, wide, seconds);
         spring(1, high, seconds);
-        beside = Phone.toward(beside, !open && second != null && news == null && !lock ? 1 : 0, seconds * 12);
+        beside = Phone.toward(beside, open == null && second != null && news == null && !lock ? 1 : 0, seconds * 12);
 
-        float w = size[0], h = size[1], x = Canvas.MIDDLE - w / 2, y = Canvas.Y + UP, round = Math.min(h / 2, 9);
+        float w = size[0], h = size[1], x = Canvas.MIDDLE - w / 2, y = Canvas.Y + UP, round = Math.min(h / 2, open == null ? 9 : open.round());
         if (beside > 0 && second != null) {
             // It comes out of the pill.
             float middle = x + w - HIGH / 2 + beside * (HIGH + 1.2F);
@@ -165,22 +222,22 @@ final class Island {
             c.spot(middle - 4, y - 2, 8, HIGH + 4, () -> other.tap(phone));
         }
         c.box(x, y, w, h, round, Canvas.BLACK);
-        lens(c, y + HIGH / 2, open ? 0.35F : 1);
+        lens(c, y + HIGH / 2, open != null ? 0.35F : 1);
         dot(c, y);
-        if (open && h > first.high() * 0.72F && w > LARGE * 0.9F) {
+        if (open != null && h > open.high() * 0.72F && w > open.wide() * 0.9F) {
+            Live live = open;
             // Next to it closes it again.
-            Live live = first;
-            c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, () -> open = false);
+            if (!live.free()) c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, this::shut);
             c.spot(x, y, w, h, () -> {
-                open = false;
+                if (!live.free()) shut();
                 live.tap(phone);
             });
-            first.large(c, x, y, w, h);
+            live.large(c, x, y, w, h);
             return;
         }
         // Only what there's already room for.
         float fits = (w - SMALL) / (WIDE - SMALL);
-        if (open || fits < 0.72F) {
+        if (open != null || fits < 0.72F) {
             return;
         }
         float in = x + 1.6F, line = y + (h - 4.2F) / 2, end = x + w - 1.7F;
@@ -192,6 +249,11 @@ final class Island {
             c.mark(locked ? Canvas.Mark.LOCK : Canvas.Mark.UNLOCK, in, line - (locked ? 0 : (float) Math.sin(part * Math.PI) * 0.7F), 4.2F, Canvas.WHITE);
             // Something that's going on can still be seen next to the lock.
             if (first != null) first.trail(c, end, line, 4.2F);
+            // The flashlight also works without unlocking the phone.
+            if (first != null && first.free()) {
+                Live live = first;
+                c.spot(x, y - 1, w, h + 2, () -> live.tap(phone));
+            }
         } else if (first != null) {
             first.lead(c, in, line, 4.2F);
             first.trail(c, end, line, 4.2F);
@@ -219,7 +281,7 @@ final class Island {
     }
 
     private boolean sees() {
-        return phone.web.filming() || phone.calls.state() == Calls.State.TALKING && phone.calls.shown() != Calls.Shows.NOTHING || phone.films.filming();
+        return phone.web.filming() || phone.calls.state() == Calls.State.TALKING && phone.calls.shown() != Calls.Shows.NOTHING || phone.films.filming() || phone.air.films();
     }
 
     /** Right next to the camera, whatever else is there. */

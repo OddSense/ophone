@@ -289,10 +289,9 @@ final class Photos {
         return Files.exists(file) || Files.exists(bin.resolve(name)) || Files.exists(folder.resolve(name + Reel.PART));
     }
 
-    /** Which part of a window ends up on a photo: left, top, width and height. Rounding never takes it over an edge. */
+    /** Which part of a window ends up on a photo: left, top, width and height. It's what the viewfinder shows, and rounding never takes it over an edge. */
     static int[] part(int window, int high, float zoom) {
-        int height = Math.clamp(Math.round(high / zoom), 1, high), width = Math.clamp(Math.round(height * SHAPE), 1, window);
-        height = Math.clamp(Math.round(width / SHAPE), 1, height);
+        int height = Math.clamp(Math.round(Math.min(high, window / SHAPE) / zoom), 1, high), width = Math.clamp(Math.round(height * SHAPE), 1, window);
         return new int[]{(window - width) / 2, (high - height) / 2, width, height};
     }
 
@@ -314,6 +313,19 @@ final class Photos {
                 }
             } catch (IOException | RuntimeException e) {
                 OPhone.LOG.warn("oPhone couldn't save a photo", e);
+            }
+        });
+    }
+
+    /** All of a picture that's nobody else's anymore. */
+    void keep(NativeImage photo, Facts.Fact fact, Consumer<Path> done) {
+        work.execute(() -> {
+            try (photo) {
+                // Nothing on a screen is clear.
+                for (long at = photo.imageId() + 3, end = photo.imageId() + 4L * photo.getWidth() * photo.getHeight(); at < end; at += 4) org.lwjgl.system.MemoryUtil.memPutByte(at, (byte) 255);
+                add(photo, fact, done);
+            } catch (IOException | RuntimeException e) {
+                OPhone.LOG.warn("oPhone couldn't save a screenshot", e);
             }
         });
     }
@@ -569,12 +581,16 @@ final class Photos {
                     Path to = fresh(name.substring(name.lastIndexOf('.')));
                     Files.copy(photo, to);
                     Facts.Fact from = facts.of(photo), fact = new Facts.Fact();
+                    fact.home = from.home;
                     fact.biome = from.biome;
                     fact.dimension = from.dimension;
                     fact.x = from.x;
                     fact.y = from.y;
                     fact.z = from.z;
                     fact.with = new ArrayList<>(from.with);
+                    fact.seen = new ArrayList<>(from.tags());
+                    if (from.edit == null || from.height == 0) fact.shape = from.shape;
+                    else fact.shape = (float) from.width / from.height;
                     fact.selfie = from.selfie;
                     fact.screen = from.screen;
                     fact.zoom = from.zoom;

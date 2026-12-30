@@ -381,6 +381,8 @@ class PictureTest {
         set(phone.page(), SitePage.class, "ready", true);
         site(Site.YOUTUBE, "site-youtube-first.png");
         where(Phone.Where.CLOSE);
+        // Nothing may be over what's compared.
+        phone.notices.hide();
         BufferedImage close = draw(W, H, 4, null, "youtube");
         hand("youtube-hand");
         same(close);

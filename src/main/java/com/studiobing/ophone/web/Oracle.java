@@ -67,7 +67,7 @@ public final class Oracle {
         if (question.isEmpty()) return Answer.NOTHING;
         long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(MOST_SECONDS) - TimeUnit.MILLISECONDS.toNanos(500);
         Chrome chrome = web.browser().get(left(end), TimeUnit.MILLISECONDS);
-        String target = chrome.ask(null, "Target.createTarget", Tab.json("url", "about:blank"), seconds(end)).get("targetId").getAsString();
+        String target = chrome.page(false, seconds(end));
         try {
             String session = chrome.ask(null, "Target.attachToTarget", Tab.json("targetId", target, "flatten", true), seconds(end)).get("sessionId").getAsString();
             chrome.send(session, "Emulation.setDeviceMetricsOverride", Tab.json("width", Tab.WIDTH, "height", Tab.HEIGHT, "deviceScaleFactor", 1, "mobile", true));

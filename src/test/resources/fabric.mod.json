@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "zoom-stand-in",
+  "version": "1.0.0",
+  "name": "Zoom Stand-in",
+  "description": "",
+  "authors": ["OddSense"],
+  "environment": "*",
+  "mixins": ["zoom-stand-in.mixins.json"]
+}

@@ -101,6 +101,16 @@ final class Rows {
         return this;
     }
 
+    /** Opens something that's waiting for the player. */
+    Rows waits(String text, int count, Runnable action) {
+        press(action);
+        words(text, LEFT + 3.6F, WIDE - 21, Canvas.INK);
+        c.badge(count, RIGHT - 7, y + (ROW - 14.8F * 0.4F) / 2, 0.4F);
+        arrow("", 0);
+        done(LEFT + 3.6F);
+        return this;
+    }
+
     private void arrow(String value, float wide) {
         if (!value.isEmpty()) c.right(c.fit(value, VALUE, wide + 0.5F), RIGHT - 6.2F, middle(y, VALUE), VALUE, Canvas.SOFT);
         c.mark(Canvas.Mark.NEXT, RIGHT - 5.8F, y + (ROW - 4) / 2, 4, Canvas.FAINT);

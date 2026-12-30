@@ -76,6 +76,9 @@ final class Calls {
         /** Whether it's nobody the player knows, who doesn't have to learn where this computer is as long as the server can bring the call. */
         boolean hides(String player);
 
+        /** Whether nothing should ring because of them, as they're unknown. */
+        boolean hushes(String player);
+
         /** Something to talk through. */
         Wire open(Ear ear);
 
@@ -267,6 +270,12 @@ final class Calls {
 
     int missed() {
         return missed;
+    }
+
+    /** Whether the player has called them before, or talked to them. */
+    boolean called(String name) {
+        for (Past one : past) if (one.name.equals(name) && (one.mine || one.seconds >= 0)) return true;
+        return false;
     }
 
     void looked() {
@@ -469,6 +478,11 @@ final class Calls {
         return signal.length > 0 && signal[0] == RING;
     }
 
+    /** Whether it says yes to talking with somebody. */
+    static boolean opens(byte[] signal) {
+        return signal.length > 0 && (signal[0] == RING || signal[0] == YES);
+    }
+
     /** Whether that's for a call with a whole group. */
     static boolean group(byte[] signal) {
         return signal.length == HEAD + Secret.KEY + ROOM;
@@ -516,6 +530,7 @@ final class Calls {
     /** Somebody has called who can't be answered anymore. */
     private void miss(String name) {
         remember(new Past(name, System.currentTimeMillis(), false, -1));
+        if (line.hushes(name)) return;
         missed++;
         line.missed(name);
     }
@@ -526,6 +541,11 @@ final class Calls {
             return;
         }
         Other before = room == null && state == State.CALLING && from.equals(name) ? other(from) : null;
+        // It goes on ringing over there, and nobody can tell that from somebody who isn't looking.
+        if (before == null && line.hushes(from)) {
+            miss(from);
+            return;
+        }
         if (busy() && before == null) {
             if (room == null && from.equals(name)) return;
             line.send(by, from, signal(NO, call));

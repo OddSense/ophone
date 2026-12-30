@@ -160,7 +160,7 @@ final class Atlas {
         ticks++;
         blocks.check();
         tracer.start(client.world);
-        int middleX = player.getBlockX() >> 4, middleV = player.getBlockZ() - player.getBlockY() >> 4, far = client.options.getClampedViewDistance() + 2, all = (2 * far + 1) * (2 * far + 1);
+        int middleX = player.getBlockX() >> 4, middleV = (int) Math.floor(MapsPage.down(player)) >> 4, far = client.options.getClampedViewDistance() + 2, all = (2 * far + 1) * (2 * far + 1);
         long start = System.nanoTime();
         // Goes around in a spiral, so what's near is there first.
         for (int done = 0, tried = 0; done < TILES_PER_TICK && tried < 60 && System.nanoTime() - start < PATIENCE; tried++) {
@@ -170,7 +170,11 @@ final class Atlas {
             long key = key(x, v);
             Integer last = looked.get(key);
             if (last != null && (ticks - last < AGAIN || System.nanoTime() - start > PATIENCE / 3)) continue;
-            if (!scan(x * 16, v * 16)) continue;
+            if (!scan(x * 16, v * 16)) {
+                // Its file is on its way. Going on without it would leave the middle for last.
+                spiral = -1;
+                break;
+            }
             looked.put(key, ticks);
             done++;
         }

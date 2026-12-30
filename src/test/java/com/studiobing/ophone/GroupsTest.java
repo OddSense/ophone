@@ -199,6 +199,8 @@ class GroupsTest {
             scene.until("only as somebody unknown", () -> chats.strangers().size() == 1);
             assertEquals(count, talk.lines.size());
             assertEquals("Trio", talk.group.title);
+            assertEquals(2, chats.unread(), "like from anybody else");
+            scene.phone.look().unknownMessages = false;
             assertEquals(1, chats.unread(), "doesn't count");
             Chats.Talk maps = chats.strangers().getFirst();
             assertTrue(maps.stranger() && maps.group != null);

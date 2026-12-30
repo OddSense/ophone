@@ -87,7 +87,7 @@ final class ContactCard {
         }
         y += 1.6F;
         if (!me) {
-            tile(c, Canvas.Mark.CHAT, "contact_message", 0, y, () -> phone.talk(who.name));
+            tile(c, Canvas.Mark.CHAT, "contact_message", 0, y, () -> phone.talk(who));
             tile(c, Canvas.Mark.CALL, "contact_call", 1, y, () -> phone.call(who.name, false));
             tile(c, Canvas.Mark.VIDEO, "contact_video", 2, y, () -> phone.call(who.name));
             y += TILE + 4.4F;

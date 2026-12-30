@@ -25,9 +25,9 @@ final class Cutting {
         void choose(boolean onlySound, java.util.function.Consumer<List<Path>> then);
     }
 
-    enum Panel { SPEED, VOLUME, FILTERS, CHANGE, FORMAT, WORDS, SONGS, EXPORT }
+    enum Panel { SPEED, VOLUME, FILTERS, ZOOM, CHANGE, FORMAT, WORDS, SONGS, EXPORT }
 
-    private enum Grab { NOTHING, LINES, SLIDER, TOOLS, LOOKS, WORDS, SIZE, SEEK, PRESS }
+    private enum Grab { NOTHING, LINES, SLIDER, TOOLS, LOOKS, WORDS, SIZE, SEEK, PICTURE, PRESS }
 
     private record Tool(Canvas.Mark mark, String text, boolean on, Runnable action) {
     }
@@ -35,7 +35,7 @@ final class Cutting {
     private static final float ABOVE = 27, UNDER = 91.5F, KEYS = 96.6F, PANEL = 101, TOOLS = 138.5F, TOOL = 13.6F, LEFT = Canvas.X + 11, ROOM = Canvas.WIDTH - 22, SLIDER = 127, LOOK = 12.6F;
     private static final int PANE = 0xFF242427, LIT = 0xFF3A3A3E, KEPT = 80;
     static final int[] COLORS = {0xFFFFFFFF, 0xFF000000, 0xFFFF453A, 0xFFFF9F0A, 0xFFFFD60A, 0xFF30D158, 0xFF64D2FF, 0xFF0A84FF, 0xFFBF5AF2, 0xFFFF375F};
-    private static final float[] SPEEDS = {0.25F, 0.5F, 1, 2, 4}, LOUDNESS = {0, 1, 2};
+    private static final float[] SPEEDS = {0.25F, 0.5F, 1, 2, 4}, LOUDNESS = {0, 1, 2}, ZOOMS = {1, 2, 4, 8};
 
     final Phone phone;
     final Montage montage;
@@ -292,6 +292,9 @@ final class Cutting {
         if (in < Montage.SHORTEST || in > piece.seconds() - Montage.SHORTEST) return;
         Montage.Piece rest = piece.copy();
         double source = in * piece.speed;
+        float part = (float) (in / piece.seconds());
+        piece.cut(part, false);
+        rest.cut(part, true);
         if (piece.reversed) {
             rest.to = piece.to - source;
             piece.from = rest.to;
@@ -416,9 +419,9 @@ final class Cutting {
         if (montage.pieces.isEmpty()) return Grab.NOTHING;
         if (large) return at.y > 141 && at.y < 153 && at.x > Canvas.X + 14 && at.x < Canvas.RIGHT - 14 ? Grab.SEEK : Grab.PRESS;
         if (panel == Panel.SONGS || panel == Panel.EXPORT) return Grab.NOTHING;
-        if (at.y > ABOVE - 1 && at.y < UNDER + 1) return size(at) ? Grab.SIZE : words(at) != null ? Grab.WORDS : Grab.PRESS;
+        if (at.y > ABOVE - 1 && at.y < UNDER + 1) return size(at) ? Grab.SIZE : words(at) != null ? Grab.WORDS : zooms() != null ? Grab.PICTURE : Grab.PRESS;
         if (panel != null) {
-            if ((panel == Panel.SPEED || panel == Panel.VOLUME) && Math.abs(at.y - SLIDER) < 6) return Grab.SLIDER;
+            if ((panel == Panel.SPEED || panel == Panel.VOLUME || panel == Panel.ZOOM) && Math.abs(at.y - SLIDER) < 6) return Grab.SLIDER;
             return panel == Panel.FILTERS && at.y > PANEL + 13 && at.y < PANEL + 36 ? Grab.LOOKS : Grab.NOTHING;
         }
         if (at.y >= Timeline.TOP && at.y < TOOLS) return Grab.LINES;
@@ -437,6 +440,13 @@ final class Cutting {
             if (Math.abs(at.x - x - one.x * wide) < Math.max(3, half[0] + 1) && Math.abs(at.y - y - one.y * high) < Math.max(3, half[1] + 1)) return one;
         }
         return null;
+    }
+
+    /** The piece that's chosen, if it's the one in the picture. */
+    private Montage.@Nullable Piece zooms() {
+        if (large || !(chosen instanceof Montage.Piece piece)) return null;
+        int at = montage.piece(second());
+        return at >= 0 && montage.pieces.get(at) == piece ? piece : null;
     }
 
     /** Whether it's on the handle that makes the chosen words larger. */
@@ -472,6 +482,7 @@ final class Cutting {
     void drag(Vector2f at) {
         if (!moved && at.distance(start) > 1.2F) {
             moved = true;
+            if (grab == Grab.PICTURE) pause();
             if (grab == Grab.WORDS) {
                 pause();
                 Montage.Words one = words(start);
@@ -485,6 +496,9 @@ final class Cutting {
             case LOOKS -> filters.by(last.x - at.x);
             case SLIDER -> slide(at.x);
             case SEEK -> seek((at.x - Canvas.X - 17) / (Canvas.WIDTH - 34) * montage.seconds());
+            case PICTURE -> {
+                if (zooms() instanceof Montage.Piece piece) projector.move(piece, piece.zoom, 0, 0, at.x - last.x, at.y - last.y, wide, high);
+            }
             case WORDS -> {
                 if (!(chosen instanceof Montage.Words one)) break;
                 one.x = Math.clamp(wordsX + (at.x - start.x) / wide, 0.02F, 0.98F);
@@ -538,7 +552,8 @@ final class Cutting {
                     }
                 }
             }
-            case PRESS -> {
+            case PRESS, PICTURE -> {
+                if (moved && was == Grab.PICTURE && !same()) done();
                 if (moved || panel != null) break;
                 if (chosen != null && !large) choose(null);
                 else toggle();
@@ -555,6 +570,10 @@ final class Cutting {
             float speed = (float) Math.pow(2, part * 4 - 2);
             for (float one : new float[]{0.25F, 0.5F, 0.75F, 1, 1.5F, 2, 3, 4}) if (Math.abs(Math.log(one / speed)) < 0.05) speed = one;
             speed(piece, Math.round(speed * 100) / 100F);
+        } else if (panel == Panel.ZOOM && chosen instanceof Montage.Piece piece) {
+            float zoom = (float) Math.pow(2, part * 3);
+            for (float one : ZOOMS) if (Math.abs(Math.log(one / zoom)) < 0.05) zoom = one;
+            projector.move(piece, zoom, 0, 0, 0, 0, wide, high);
         } else if (panel == Panel.VOLUME) {
             float volume = Math.round(part * 40) / 20F;
             if (chosen instanceof Montage.Piece piece) piece.volume = volume;
@@ -569,6 +588,13 @@ final class Cutting {
         version++;
         // The mark stays on the same picture.
         if (head.position >= begins && head.position <= begins + was) seek(begins + in * piece.seconds());
+    }
+
+    /** Opens the zoom with the chosen piece in the picture. */
+    private void zoom() {
+        if (!(chosen instanceof Montage.Piece piece)) return;
+        if (zooms() == null) seek(montage.start(montage.pieces.indexOf(piece)) + 0.01);
+        open(Panel.ZOOM);
     }
 
     private void filter(Grade.Filter filter, boolean all) {
@@ -595,6 +621,10 @@ final class Cutting {
         if (at.y < UNDER && chosen instanceof Montage.Words one && one.at(second())) {
             one.size = Math.clamp(one.size * (float) Math.pow(1.06, -down), 0.4F, 6);
             if (writing == null) done();
+        } else if (at.y > ABOVE && at.y < UNDER && zooms() instanceof Montage.Piece piece && (panel == null || panel == Panel.ZOOM)) {
+            pause();
+            projector.move(piece, piece.zoom * (float) Math.pow(1.1, -down), at.x - x - wide / 2, at.y - y - high / 2, 0, 0, wide, high);
+            if (!same()) done();
         } else if (panel == null && net.minecraft.client.MinecraftClient.getInstance().isShiftPressed()) lines.zoom((float) Math.pow(1.15, -down));
         else if (panel == null) {
             pause();
@@ -746,6 +776,7 @@ final class Cutting {
         x = left + (room - wide) / 2;
         y = top + (tall - high) / 2;
         double second = second();
+        projector.zooms = panel == Panel.ZOOM && !head.playing() ? zooms() : null;
         projector.show(montage, second, head.playing());
         projector.draw(c, montage, second, x, y, wide, high);
         int at = montage.piece(second);
@@ -806,6 +837,7 @@ final class Cutting {
                 all.add(new Tool(piece.volume == 0 ? Canvas.Mark.MUTED : Canvas.Mark.SOUND, "clips.volume", false, () -> open(Panel.VOLUME)));
             }
             all.add(new Tool(Canvas.Mark.FILTER, "edit.filters", piece.grade.filter != Grade.Filter.ORIGINAL, () -> open(Panel.FILTERS)));
+            all.add(new Tool(Canvas.Mark.SEARCH, "clips.zoom", piece.zoom > 1.001F || piece.first > 0, this::zoom));
             all.add(new Tool(Canvas.Mark.LAYERS, "duplicate", false, this::duplicate));
             all.add(new Tool(Canvas.Mark.TRASH, "delete", false, this::delete));
             if (!piece.still()) all.add(new Tool(Canvas.Mark.REWIND, "clips.reverse", piece.reversed, () -> {
@@ -876,6 +908,7 @@ final class Cutting {
             case SPEED -> "clips.speed";
             case VOLUME -> "clips.volume";
             case FILTERS -> "edit.filters";
+            case ZOOM -> "clips.zoom";
             case CHANGE -> "clips.change";
             case FORMAT -> "clips.format";
             case WORDS -> "clips.text";
@@ -905,6 +938,20 @@ final class Cutting {
                 });
             }
             case FILTERS -> filters(c, top);
+            case ZOOM -> {
+                if (!(chosen instanceof Montage.Piece piece)) break;
+                slider(c, (float) (Math.log(piece.zoom) / Math.log(2)) / 3, times(Math.round(piece.zoom * 10) / 10F), ZOOMS, one -> (float) (Math.log(one) / Math.log(2)) / 3, Cutting::times);
+                boolean slow = piece.first > 0;
+                pill(c, Canvas.say("clips.slowly"), Canvas.MIDDLE, SLIDER + 12, slow, () -> {
+                    piece.first = slow ? 0 : 1;
+                    piece.firstX = piece.firstY = 0.5F;
+                    done();
+                    if (slow || piece.zoom < 1.01F) return;
+                    // It's shown right away.
+                    seek(montage.start(montage.pieces.indexOf(piece)));
+                    play();
+                });
+            }
             case CHANGE -> changes(c, top);
             case FORMAT -> formats(c, top);
             case WORDS -> style(c, top);
@@ -937,9 +984,13 @@ final class Cutting {
     }
 
     private static void pill(Canvas c, String text, float middle, float y, Runnable action) {
+        pill(c, text, middle, y, false, action);
+    }
+
+    private static void pill(Canvas c, String text, float middle, float y, boolean on, Runnable action) {
         float wide = c.boldWidth(text) * 0.38F + 9;
         boolean lit = c.lit(c.spot(middle - wide / 2, y, wide, 8.6F, action));
-        c.box(middle - wide / 2, y, wide, 8.6F, 4.3F, lit ? 0xFF48484C : 0xFF343438);
+        c.box(middle - wide / 2, y, wide, 8.6F, 4.3F, on ? ACCENT : lit ? 0xFF48484C : 0xFF343438);
         c.boldCentered(text, middle, y + 4.3F - 3.5F * 0.38F, 0.38F, Canvas.WHITE);
     }
 

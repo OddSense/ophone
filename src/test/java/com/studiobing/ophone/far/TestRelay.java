@@ -33,6 +33,8 @@ public final class TestRelay implements AutoCloseable {
     public final List<Guest> guests = new CopyOnWriteArrayList<>();
     public final Map<String, byte[]> blobs = new ConcurrentHashMap<>();
     public final List<String> uploads = new CopyOnWriteArrayList<>();
+    /** What was only passed on. */
+    public final List<JsonObject> passed = new CopyOnWriteArrayList<>();
     /** Says no to everything, says no to photos, wants to know who's asking, and lets nobody in. */
     public volatile boolean refuses, full, strict, shut;
     /** Loses the next letter together with the connection it came over. */
@@ -43,7 +45,7 @@ public final class TestRelay implements AutoCloseable {
 
     public final class Guest {
         private final Socket socket;
-        private final Map<String, JsonObject> questions = new LinkedHashMap<>();
+        private final Map<String, JsonObject> questions = new java.util.concurrent.ConcurrentHashMap<>();
         private boolean proven;
 
         Guest(Socket socket) {
@@ -203,14 +205,31 @@ public final class TestRelay implements AutoCloseable {
 
     /** Keeps it and passes it on. */
     public void bring(JsonObject event) {
-        if (event.get("kind").getAsInt() >= 30000) events.removeIf(one -> one.get("kind").equals(event.get("kind")) && one.get("pubkey").equals(event.get("pubkey")));
-        events.add(event);
+        if (event.get("kind").getAsInt() >= 30000) {
+            for (JsonObject one : events) if (same(one, event) && one.get("created_at").getAsLong() > event.get("created_at").getAsLong()) return;
+            events.removeIf(one -> same(one, event));
+        }
+        // Only passed on, like real ones do.
+        int kind = event.get("kind").getAsInt();
+        if (kind < 20000 || kind >= 30000) events.add(event);
+        else passed.add(event);
         for (Guest guest : guests) new LinkedHashMap<>(guest.questions).forEach((question, filter) -> {
             if (fits(filter, event)) guest.say("[\"EVENT\",\"" + question + "\"," + event + "]");
         });
     }
 
+    /** Whether one takes the place of the other. */
+    private static boolean same(JsonObject one, JsonObject other) {
+        return one.get("kind").equals(other.get("kind")) && one.get("pubkey").equals(other.get("pubkey")) && place(one).equals(place(other));
+    }
+
+    private static String place(JsonObject event) {
+        for (JsonElement tag : event.getAsJsonArray("tags")) if (tag.getAsJsonArray().get(0).getAsString().equals("d")) return tag.getAsJsonArray().get(1).getAsString();
+        return "";
+    }
+
     private static boolean fits(JsonObject filter, JsonObject event) {
+        if (filter.has("authors") && !filter.getAsJsonArray("authors").contains(event.get("pubkey"))) return false;
         if (!filter.getAsJsonArray("kinds").contains(event.get("kind"))) return false;
         long at = event.get("created_at").getAsLong();
         if (filter.has("since") && at < filter.get("since").getAsLong() || filter.has("until") && at > filter.get("until").getAsLong()) return false;

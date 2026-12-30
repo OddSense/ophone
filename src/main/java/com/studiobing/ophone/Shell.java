@@ -132,11 +132,12 @@ final class Shell {
      *
      * @param close 0 at the side and 1 in front of the face, where only a little of the hand is in the way
      * @param turn  0 upright and 1 with the phone on its left side, where the arm still comes from below and not from where the phone's bottom went
+     * @param below how far the lower edge of the window is from the middle of the phone, in the phone's pixels, which the arm always has to reach
      */
-    static void arm(Paint paint, Holder by, float close, float turn) {
+    static void arm(Paint paint, Holder by, float close, float turn, float below) {
         int wide = by.slim ? 3 : 4;
-        layer(paint, by, wide, by.left ? 32 : 40, by.left ? 48 : 16, 0, close, turn);
-        if (by.sleeve) layer(paint, by, wide, by.left ? 48 : 40, by.left ? 48 : 32, PIXEL / 4, close, turn);
+        layer(paint, by, wide, by.left ? 32 : 40, by.left ? 48 : 16, 0, close, turn, below);
+        if (by.sleeve) layer(paint, by, wide, by.left ? 48 : 40, by.left ? 48 : 32, PIXEL / 4, close, turn, below);
     }
 
     /** Where the hand is along the turned phone, from its top. */
@@ -144,7 +145,7 @@ final class Shell {
         return by.left ? 46 : Pose.HEIGHT - 46;
     }
 
-    private static void layer(Paint paint, Holder by, int wide, int u, int v, float bigger, float close, float turn) {
+    private static void layer(Paint paint, Holder by, int wide, int u, int v, float bigger, float close, float turn, float below) {
         int out = by.left ? -1 : 1;
         // Down, out to the side, and toward the player, whose elbow is closer than the hand.
         Vector3f along = new Vector3f(out * 0.36F, 1, 0.42F).lerp(new Vector3f(-1, out * 0.36F, 0.42F), turn).normalize(), across = new Vector3f(along.y, -along.x, 0).normalize(), deep = new Vector3f(across).cross(along);
@@ -156,6 +157,14 @@ final class Shell {
         Vector3f right = new Vector3f(across).mul(width), down = new Vector3f(along).mul(length);
         // The hand is at the top here and at the bottom on the skin, so everything's upside down.
         Vector3f behind = new Vector3f(corner).add(back);
+        float more = (below - 10) * 1.28F + 15 - length;
+        if (more > 0) {
+            // It's held up higher than an arm is long, so the shoulder goes on.
+            Vector3f on = new Vector3f(corner).add(down), farther = new Vector3f(along).mul(more), last = new Vector3f(on).add(back);
+            skin(paint, by, on, right, farther, u + 4, v + 4, wide, 1, by.light * 0.95F);
+            skin(paint, by, new Vector3f(on).add(right), back, farther, u, v + 4, 4, 1, by.light * 0.72F);
+            skin(paint, by, last, new Vector3f(back).negate(), farther, u + 4 + wide, v + 4, 4, 1, by.light * 0.72F);
+        }
         skin(paint, by, corner, right, down, u + 4, v + 4, wide, 12, by.light * 0.95F);
         skin(paint, by, new Vector3f(corner).add(right), back, down, u, v + 4, 4, 12, by.light * 0.72F);
         skin(paint, by, behind, new Vector3f(back).negate(), down, u + 4 + wide, v + 4, 4, 12, by.light * 0.72F);

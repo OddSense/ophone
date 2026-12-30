@@ -42,6 +42,8 @@ test {
     useJUnitPlatform()
     // iCloud's copies, as below.
     exclude { it.name ==~ /.* \d+\.class/ }
+    // Another mod that zooms, for MixinTest.
+    exclude 'com/studiobing/ophone/other/**'
     // Fewer next to a running game: ORG_GRADLE_PROJECT_forks=2 tools/check.sh
     maxParallelForks = (project.findProperty('forks') ?: 4) as int
     // All the pictures of a long run don't fit into one.

@@ -19,7 +19,7 @@ final class ContactsPage extends Page {
     @Override
     void start(String how) {
         if (how.equals("me")) view.jump(phone.contacts.me());
-        else if (how.startsWith(SHOW)) view.jump(phone.contacts.anybody(how.substring(SHOW.length())));
+        else if (how.startsWith(SHOW)) view.jump(phone.somebody(how.substring(SHOW.length())));
     }
 
     @Override

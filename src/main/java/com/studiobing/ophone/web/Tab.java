@@ -35,6 +35,8 @@ final class Tab implements Chrome.Events {
     /** Where the helper runs, or -1 while the site is loading. */
     private volatile int world = -1;
     private volatile boolean shown;
+    /** Whether it has been anywhere yet, as every tab starts out empty. */
+    private boolean moved;
     volatile boolean typing, loud;
     /** Shows one video after the other, so the mouse wheel goes to the next one. */
     volatile boolean feed;
@@ -91,7 +93,7 @@ final class Tab implements Chrome.Events {
         computer = site.computer(linked);
         url = site.start(linked);
         sideways = site.sideways(url);
-        target = chrome.ask(null, "Target.createTarget", json("url", "about:blank"), 20).get("targetId").getAsString();
+        target = chrome.page(false, 20);
         session = chrome.ask(null, "Target.attachToTarget", json("targetId", target, "flatten", true), 20).get("sessionId").getAsString();
         lively = awake;
         loudness = volume;
@@ -268,7 +270,11 @@ final class Tab implements Chrome.Events {
             case "Page.frameNavigated" -> {
                 JsonObject frame = params.getAsJsonObject("frame");
                 if (frame.has("parentId")) return;
+                String before = url;
                 url = frame.get("url").getAsString();
+                // Roblox closes its tab when a game is over, and leaves this one empty because it can't.
+                if (url.equals("about:blank") && site == Site.ROBLOX && before.startsWith("http") && moved) back(() -> go(site.start(true)));
+                moved = true;
                 listening = filming = loud = video = held = false;
                 song = null;
                 turn();
@@ -422,8 +428,16 @@ final class Tab implements Chrome.Events {
         if (say != null) say.accept(is);
     }
 
-    /** What would open in a new tab opens here instead, as there's nowhere to see other tabs. Chrome itself has been told not to open any. */
+    /** A page that opens an empty tab first, and then says what goes in there. */
+    @Override
+    public void popup(String opener, String url) {
+        if (opener.equals(target)) popup(url);
+    }
+
+    /** What would open in a new tab opens here instead, as there's nowhere to see other tabs. {@link Chrome} closes the new one. */
     private void popup(String url) {
+        // The other one was in front for a moment.
+        if (shown) front();
         if (site != Site.GOOGLE && STORE.matcher(url).find()) store();
         else if (url.startsWith("http")) send("Page.navigate", "url", url);
     }

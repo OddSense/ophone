@@ -99,7 +99,7 @@ class ClipsTest {
         finger.release(right - 6, 113);
         finger.pause(300);
         assertEquals(before - 7 / 9.0, montage.pieces.get(1).seconds(), 0.15);
-        tool(finger, 1, 8);
+        tool(finger, 1, 9);
         shots.take("speed");
         finger.pull(39, 127, 51.5, 127);
         finger.release(51.5, 127);
@@ -109,7 +109,7 @@ class ClipsTest {
         shots.large("speed");
         finger.click(67, 108);
         finger.pause(400);
-        tool(finger, 3, 8);
+        tool(finger, 3, 9);
         finger.pause(500);
         shots.take("filters");
         finger.click(39, 122);
@@ -117,6 +117,51 @@ class ClipsTest {
         shots.take("with a filter");
         shots.large("filters");
         assertTrue(montage.pieces.get(1).grade.filter != Grade.Filter.ORIGINAL);
+        finger.click(67, 108);
+        finger.pause(400);
+
+        // Closer, with the slider, with the wheel around a place, and pulled along.
+        Montage.Piece close = montage.pieces.get(1);
+        tool(finger, 4, 9);
+        shots.take("zoom");
+        finger.pull(14, 127, 31.5, 127);
+        finger.release(31.5, 127);
+        finger.pause(200);
+        assertEquals(2, close.zoom, 0.01);
+        assertEquals(0.5F, close.atX, 0.001F);
+        shots.take("closer");
+        shots.large("zoom");
+        finger.pull(39, 60, 47, 55);
+        finger.release(47, 55);
+        finger.pause(200);
+        assertTrue(close.atX < 0.45F && close.atY > 0.5F, close.atX + ", " + close.atY);
+        shots.take("moved");
+        // The place under the mouse stays there, and there's never an edge.
+        finger.scroll(24, 60, 3);
+        assertEquals(2 * Math.pow(1.1, 3), close.zoom, 0.02);
+        finger.pull(30, 60, 60, 60);
+        finger.release(60, 60);
+        finger.pull(30, 60, 60, 60);
+        finger.release(60, 60);
+        assertEquals(1 / close.zoom / 2, close.atX, 0.02);
+        shots.take("at the edge");
+        double begins = montage.start(1);
+        finger.click(39, 143);
+        finger.pause(700);
+        assertEquals(1, close.first);
+        assertTrue(cutting.playing());
+        cutting.pause();
+        float[] half = close.look(0.5F);
+        assertEquals(Math.sqrt(close.zoom), half[0], 0.01);
+        // Cut in two, the rest goes on where the start ends.
+        Montage.Piece start = close.copy(), rest = close.copy();
+        start.cut(0.5F, false);
+        rest.cut(0.5F, true);
+        assertEquals(half[0], start.look(1)[0], 0.001F);
+        assertEquals(half[1], rest.look(0)[1], 0.001F);
+        assertEquals(close.look(0.75F)[1], rest.look(0.5F)[1], 0.001F);
+        assertEquals(close.look(0.25F)[2], start.look(0.5F)[2], 0.001F);
+        assertTrue(begins >= 0);
         finger.click(67, 108);
         finger.pause(400);
         phone.back();

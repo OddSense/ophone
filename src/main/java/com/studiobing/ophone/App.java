@@ -1,5 +1,6 @@
 package com.studiobing.ophone;
 
+import com.google.gson.annotations.SerializedName;
 import com.studiobing.ophone.web.Site;
 import org.jspecify.annotations.Nullable;
 
@@ -10,6 +11,8 @@ enum App {
     CALLS("calls", Group.SOCIAL), GOOGLE(Site.GOOGLE, Group.PRODUCTIVITY), MESSAGES("messages", Group.SOCIAL), CAMERA("camera", Group.CREATIVITY),
     CALENDAR("calendar", Group.PRODUCTIVITY), CLOCK("clock", Group.UTILITIES), COMPASS("compass", Group.UTILITIES), MEMOS("memos", Group.PRODUCTIVITY), CONTACTS("contacts", Group.SOCIAL),
     FITNESS("fitness", Group.HEALTH), CLIPS("clips", Group.CREATIVITY),
+    /** Home screens from before know it by its first name. */
+    @SerializedName(value = "CUBIT", alternate = "ENDER") CUBIT("cubit", Group.SOCIAL),
     GEMINI(Site.GEMINI, Group.PRODUCTIVITY), GMAIL(Site.GMAIL, Group.PRODUCTIVITY), SNAPCHAT(Site.SNAPCHAT, Group.SOCIAL), TWITCH(Site.TWITCH, Group.ENTERTAINMENT), SPOTIFY(Site.SPOTIFY, Group.ENTERTAINMENT), YTMUSIC(Site.YTMUSIC, Group.ENTERTAINMENT), CAPCUT(Site.CAPCUT, Group.CREATIVITY),
     NETFLIX(Site.NETFLIX, Group.STREAMING), PRIME(Site.PRIME, Group.STREAMING), DISNEY(Site.DISNEY, Group.STREAMING), HULU(Site.HULU, Group.STREAMING), MAX(Site.MAX, Group.STREAMING),
     PEACOCK(Site.PEACOCK, Group.STREAMING), PARAMOUNT(Site.PARAMOUNT, Group.STREAMING), APPLETV(Site.APPLETV, Group.STREAMING), CRUNCHYROLL(Site.CRUNCHYROLL, Group.STREAMING),

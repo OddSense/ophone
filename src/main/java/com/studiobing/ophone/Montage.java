@@ -51,6 +51,10 @@ final class Montage {
         Grade grade = new Grade();
         /** On the way to the next one. */
         Change change = Change.NONE;
+        /** How close it is at its end, and which place of the picture is in the middle then, from 0 to 1. */
+        float zoom = 1, atX = 0.5F, atY = 0.5F;
+        /** The same for its start, or 0 if it doesn't get any closer on the way. */
+        float first, firstX = 0.5F, firstY = 0.5F;
 
         boolean still() {
             return whole == 0;
@@ -78,7 +82,39 @@ final class Montage {
             copy.fills = fills;
             copy.grade = grade.copy();
             copy.change = change;
+            copy.zoom = zoom;
+            copy.atX = atX;
+            copy.atY = atY;
+            copy.first = first;
+            copy.firstX = firstX;
+            copy.firstY = firstY;
             return copy;
+        }
+
+        /**
+         * How close it is, and what's in the middle, after some part of it. On the way from one to the other it goes straight for that place, and always
+         * looks equally fast.
+         */
+        float[] look(float part) {
+            if (first <= 0) return new float[]{zoom, atX, atY};
+            float now = (float) (first * Math.pow(zoom / first, Math.clamp(part, 0, 1)));
+            float way = Math.abs(1 / first - 1 / zoom) < 1e-5F ? part : (1 / first - 1 / now) / (1 / first - 1 / zoom);
+            return new float[]{now, firstX + (atX - firstX) * way, firstY + (atY - firstY) * way};
+        }
+
+        /** It's cut in two after some part of it, and this is the start or the rest. */
+        void cut(float part, boolean rest) {
+            if (first <= 0) return;
+            float[] there = look(part);
+            if (rest) {
+                first = there[0];
+                firstX = there[1];
+                firstY = there[2];
+            } else {
+                zoom = there[0];
+                atX = there[1];
+                atY = there[2];
+            }
         }
 
         private boolean mended() {
@@ -87,8 +123,25 @@ final class Montage {
             volume = Float.isFinite(volume) ? Math.clamp(volume, 0, 2) : 1;
             grade = grade == null ? new Grade() : grade.mended();
             if (change == null) change = Change.NONE;
+            zoom = closer(zoom);
+            first = first == 0 ? 0 : closer(first);
+            atX = place(atX);
+            atY = place(atY);
+            firstX = place(firstX);
+            firstY = place(firstY);
             return true;
         }
+    }
+
+    /** The closest anything can be. */
+    static final float CLOSEST = 8;
+
+    private static float closer(float zoom) {
+        return Float.isFinite(zoom) ? Math.clamp(zoom, 1, CLOSEST) : 1;
+    }
+
+    private static float place(float at) {
+        return Float.isFinite(at) ? Math.clamp(at, 0, 1) : 0.5F;
     }
 
     /** Something that lies over the pieces for a while. */

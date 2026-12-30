@@ -2,12 +2,17 @@ package com.studiobing.ophone;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
+import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.GpuSampler;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.util.Util;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.world.Heightmap;
+import net.minecraft.world.World;
 import org.joml.Vector2f;
 import org.jspecify.annotations.Nullable;
 
@@ -148,7 +153,7 @@ final class MapsPage extends Page {
         if (!input.isEnter()) return name.key(input);
         name.focused = false;
         if (picked == null || name.text.isBlank()) return true;
-        Places.Place renamed = new Places.Place(name.text.strip(), picked.world(), picked.x(), picked.z());
+        Places.Place renamed = picked.named(name.text);
         phone.places.rename(picked, name.text);
         picked = renamed;
         return true;
@@ -181,15 +186,46 @@ final class MapsPage extends Page {
         return showY(downs.computeIfAbsent(place, one -> phone.atlas.show(one.x(), one.z())) + 0.5);
     }
 
-    /** How far down the map the player is. Jumping doesn't shake it. */
+    /** How far down the map the player is. They're always on the ground there, so neither jumping, flying nor digging moves them away from their place. */
     static double down(ClientPlayerEntity player) {
-        if (player != feet || player.isOnGround() || Math.abs(player.getY() - stood) > 1.6) wants = player.getY();
+        wants = ground(player);
         long now = Util.getMeasuringTimeMs();
         if (player != feet || Math.abs(wants - stood) > 24) stood = wants;
         else stood += (wants - stood) * (1 - Math.exp(-(now - looked) / 90.0));
         feet = player;
         looked = now;
         return player.getZ() - stood;
+    }
+
+    /** Someone this far below the top of the world is in a cave, and not just in a house. */
+    private static final int DEEP = 16;
+
+    /** The top of what's below somebody, however far that is. The map has no caves, so whoever's in one is on the ground above it. */
+    private static double ground(ClientPlayerEntity player) {
+        World world = player.getEntityWorld();
+        int x = player.getBlockX(), z = player.getBlockZ();
+        double y = player.getY();
+        if (world.getChunkManager().getWorldChunk(x >> 4, z >> 4) == null) return player == feet ? wants : y;
+        if (player.isTouchingWater()) {
+            int up = player.getBlockY();
+            while (up < world.getTopYInclusive() && !world.getFluidState(new BlockPos(x, up, z)).isEmpty()) up++;
+            y = Math.max(y, up);
+        } else if (!player.isOnGround()) y = top(world, x, y, z, player == feet ? wants : y);
+        if (world.getDimension().hasCeiling()) return y;
+        int sky = world.getTopY(Heightmap.Type.WORLD_SURFACE, x, z);
+        return sky - y > DEEP ? top(world, x, sky, z, sky) : y;
+    }
+
+    /** @param none what it is over nothing at all */
+    private static double top(World world, int x, double y, int z, double none) {
+        BlockPos.Mutable at = new BlockPos.Mutable();
+        for (int below = Math.min((int) Math.floor(y), world.getTopYInclusive()); below >= world.getBottomY(); below--) {
+            BlockState state = world.getBlockState(at.set(x, below, z));
+            if (state.isAir()) continue;
+            double top = below + (state.getFluidState().isEmpty() ? Math.min(1, state.getCollisionShape(world, at).getMax(Direction.Axis.Y)) : 1);
+            if (top > below && top <= y + 0.01) return top;
+        }
+        return none;
     }
 
     private static @Nullable ClientPlayerEntity feet;
@@ -259,6 +295,16 @@ final class MapsPage extends Page {
         return sheet(list, Canvas.BOTTOM - LIST, open -> listing = open);
     }
 
+    /** Goes there. */
+    void look(Places.Place place) {
+        picked = place;
+        follows = listing = false;
+        name.focused = false;
+        x = place.x() + 0.5;
+        // Above the card that comes up.
+        v = phone.atlas.show(place.x(), place.z()) + 0.5 + 15 / zoom / LOW;
+    }
+
     private void open() {
         listing = true;
         scroll.at = 0;
@@ -269,12 +315,17 @@ final class MapsPage extends Page {
 
     /** Draws a part of the world, also for the little one on the home screen. */
     static void map(Canvas c, Atlas atlas, float left, float top, float width, float height, float round, double x, double v, float zoom) {
-        float down = zoom * LOW;
-        double fromX = x - width / 2 / zoom, fromV = v - height / 2 / down, toX = x + width / 2 / zoom, toV = v + height / 2 / down;
         // At night the lamps are what's left to see.
         ClientWorld world = MinecraftClient.getInstance().world;
         boolean sky = world != null && world.getDimension().hasSkyLight() && !world.getDimension().hasCeiling();
         float night = sky ? 1 - Math.clamp((float) (Weather.height(world.getTimeOfDay()) + 0.12) / 0.4F, 0, 1) : 0;
+        map(c, atlas, left, top, width, height, round, x, v, zoom, night);
+    }
+
+    /** @param night how dark it is, from 0 to 1 */
+    static void map(Canvas c, Atlas atlas, float left, float top, float width, float height, float round, double x, double v, float zoom, float night) {
+        float down = zoom * LOW;
+        double fromX = x - width / 2 / zoom, fromV = v - height / 2 / down, toX = x + width / 2 / zoom, toV = v + height / 2 / down;
         int dark = Canvas.mix(Canvas.WHITE, 0xFF46558A, night) & 0xFFFFFF;
         paper(c, left, top, width, height, round, fromX, fromV, zoom);
         // Close up, every pixel stays sharp.
@@ -294,7 +345,7 @@ final class MapsPage extends Page {
     }
 
     /** What's below the map: white with a grid, for where nobody has been yet. It moves along with the map. */
-    private static void paper(Canvas c, float left, float top, float width, float height, float round, double fromX, double fromV, float zoom) {
+    static void paper(Canvas c, float left, float top, float width, float height, float round, double fromX, double fromV, float zoom) {
         c.box(left, top, width, height, round, 0xFFFBFBFA);
         // Always about the same size on the screen.
         double step = 1;
@@ -355,7 +406,7 @@ final class MapsPage extends Page {
             });
         }
         String far = far(place, player);
-        c.text(place.x() + ", " + place.z() + (far.isEmpty() ? "" : "  " + far), Canvas.X + 5, y + 14, small, Canvas.SOFT);
+        c.text(place.at() + (far.isEmpty() ? "" : "  " + far), Canvas.X + 5, y + 14, small, Canvas.SOFT);
         c.round(Canvas.Mark.CROSS, Canvas.RIGHT - 8, y + 4, 9, Canvas.GRAY, Canvas.SOFT, () -> picked = null);
         c.button(Canvas.say("directions"), Canvas.X + 3, y + 21, death ? Canvas.WIDTH - 6 : 41, 13, Canvas.BLUE, () -> {
             phone.places.go(place);
@@ -368,7 +419,7 @@ final class MapsPage extends Page {
                 picked = null;
                 return;
             }
-            Places.Place named = new Places.Place(Canvas.say("place", phone.places.all().size() + 1), place.world(), place.x(), place.z());
+            Places.Place named = place.named(Canvas.say("place", phone.places.all().size() + 1));
             phone.places.add(named);
             picked = named;
             // The next thing is to give it a name.
@@ -412,13 +463,7 @@ final class MapsPage extends Page {
         c.clip(from, Canvas.BOTTOM);
         float at = from - scroll.at, size = 0.5F, small = 0.42F;
         for (Places.Place place : all) {
-            c.row(Canvas.X, at, Canvas.WIDTH, row, () -> {
-                picked = place;
-                follows = listing = false;
-                x = place.x() + 0.5;
-                // Above the card that comes up.
-                v = phone.atlas.show(place.x(), place.z()) + 0.5 + 15 / zoom / LOW;
-            });
+            c.row(Canvas.X, at, Canvas.WIDTH, row, () -> look(place));
             c.disc(Canvas.X + 9, at + row / 2, 5, place.equals(Places.death()) ? Canvas.GRAY : Canvas.RED);
             c.mark(place.equals(Places.death()) ? Canvas.Mark.DEATH : Canvas.Mark.PIN, Canvas.X + 5, at + row / 2 - 4, 8, Canvas.INK);
             String far = far(place, player);

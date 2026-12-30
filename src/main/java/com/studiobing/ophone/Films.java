@@ -1,5 +1,6 @@
 package com.studiobing.ophone;
 
+import com.studiobing.ophone.far.Bit;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.util.Util;
 import org.jspecify.annotations.Nullable;
@@ -13,6 +14,8 @@ final class Films {
     /** The camera's videos are as high as they are on an iPhone. A recording of the screen has the shape of the glass. */
     static final int WIDTH = 640, HEIGHT = 1136, SCREEN_WIDTH = 576, SCREEN_HEIGHT = 1248;
     private static final int RATE = 30, COUNTDOWN = 3000;
+    /** How often it's noticed who's in a video, in milliseconds. */
+    private static final int LOOKS = 400;
     /** In a time-lapse, one of so many pictures is kept, so a minute goes by in four seconds. */
     static final int LAPSE = 15;
 
@@ -40,6 +43,18 @@ final class Films {
             if (!recorder.due(time - since)) return;
             recorder.easel.draw(drawing);
             recorder.take((int) ((time - since) / lapse));
+        }
+
+        private long looked;
+
+        /** Whoever comes into it on the way is in it too. */
+        void look(Viewfinder finder) {
+            long now = Util.getMeasuringTimeMs();
+            if (now - looked < LOOKS || fact.seen.size() >= Bit.Tag.MOST) return;
+            looked = now;
+            for (Bit.Tag one : finder.players((float) WIDTH / HEIGHT)) {
+                if (fact.seen.size() < Bit.Tag.MOST && fact.seen.stream().noneMatch(other -> other.player().equals(one.player()))) fact.seen.add(one.at(-1, -1));
+            }
         }
 
         void end(Consumer<@Nullable Path> done) {
@@ -170,7 +185,9 @@ final class Films {
 
     /** What the camera sees now, if it's time for that. */
     void see(Viewfinder finder) {
-        if (camera != null) camera.frame(c -> finder.draw(c, Canvas.X, Canvas.Y, Canvas.WIDTH, Easel.high(WIDTH, HEIGHT)));
+        if (camera == null) return;
+        camera.frame(c -> finder.draw(c, Canvas.X, Canvas.Y, Canvas.WIDTH, Easel.high(WIDTH, HEIGHT)));
+        camera.look(finder);
     }
 
     void cut() {

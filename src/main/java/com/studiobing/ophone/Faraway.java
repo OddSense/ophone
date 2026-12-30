@@ -70,6 +70,17 @@ final class Faraway {
         return System.nanoTime() - shown < FRESH ? view : null;
     }
 
+    /** The last one, however long ago that was. Only while drawing. */
+    @Nullable GpuTextureView last() {
+        view();
+        return view;
+    }
+
+    /** Whether something has come in the last moments. */
+    boolean moves() {
+        return view != null && System.nanoTime() - shown < FRESH / 2;
+    }
+
     private void away() {
         if (view != null) view.close();
         if (picture != null) picture.close();

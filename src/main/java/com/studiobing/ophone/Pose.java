@@ -25,13 +25,16 @@ record Pose(float x, float y, float scale, float yaw, float pitch, float roll) {
 
     /** Below the window, on the way up. */
     static Pose away(float width, float height, int side) {
-        Pose hand = hand(width, height, side);
-        return new Pose(hand.x + side * height * 0.05F, height + hand.scale * HEIGHT * 0.8F, hand.scale, side * -34, -26, side * -20);
+        return hand(width, height, side).below(height, side);
     }
 
     /** Held in the corner while playing. Side is -1 for the left hand and 1 for the right one. */
     static Pose hand(float width, float height, int side) {
-        float scale = Math.min(height * 0.655F / HEIGHT, width * 0.3F / WIDTH);
+        return hand(width, height, side, 1);
+    }
+
+    static Pose hand(float width, float height, int side, float size) {
+        float scale = Math.min(height * 0.655F / HEIGHT, width * 0.3F / WIDTH) * size;
         // Leaves room for the hand on its side.
         float fromEdge = scale * (WIDTH / 2F + 60) + height * 0.02F;
         return new Pose(side < 0 ? fromEdge : width - fromEdge, height * 0.96F - scale * HEIGHT / 2, scale, side * -16, -11, side * -4.5F);
@@ -45,7 +48,11 @@ record Pose(float x, float y, float scale, float yaw, float pitch, float roll) {
 
     /** The same in the hand. */
     static Pose handWide(float width, float height, int side) {
-        float scale = Math.min(height * 0.74F / HEIGHT, width * 0.43F / HEIGHT), fromEdge = scale * (HEIGHT / 2F + 8);
+        return handWide(width, height, side, 1);
+    }
+
+    static Pose handWide(float width, float height, int side, float size) {
+        float scale = Math.min(height * 0.74F / HEIGHT, width * 0.43F / HEIGHT) * size, fromEdge = scale * (HEIGHT / 2F + 8);
         return new Pose(side < 0 ? fromEdge : width - fromEdge, height * 0.9F - scale * WIDTH / 2, scale, side * -8, -6, -90 + side * -2);
     }
 
@@ -60,6 +67,26 @@ record Pose(float x, float y, float scale, float yaw, float pitch, float roll) {
         // The glass has to start on a whole pixel for that.
         float left = Math.round(width / 2 - scale * WIDTH / 2 + scale * GLASS_X) - scale * GLASS_X, top = Math.round(height / 2 - scale * HEIGHT / 2 + scale * (GLASS_Y + STATUS)) - scale * (GLASS_Y + STATUS);
         return new Pose(left + scale * WIDTH / 2, top + scale * HEIGHT / 2, scale, 0, 0, 0);
+    }
+
+    /** The same at the side as somebody has set it. */
+    static Pose hand(float width, float height, int side, Look look, boolean flat) {
+        Pose usual = flat ? handWide(width, height, side, look.sideSize) : hand(width, height, side, look.sideSize);
+        return usual.moved(look, width, height, side, flat);
+    }
+
+    /** Never over an edge of the window. On the other side of it, the phone is turned the other way. */
+    private Pose moved(Look look, float width, float height, int side, boolean flat) {
+        if (look.sideX == 0 && look.sideY == 0) return this;
+        float half = scale * (flat ? HEIGHT : WIDTH) * 0.53F, tall = scale * (flat ? WIDTH : HEIGHT) * 0.515F;
+        float toX = Math.clamp(x - side * look.sideX * height, Math.min(half, width / 2), Math.max(width - half, width / 2)), toY = Math.clamp(y + look.sideY * height, Math.min(tall, height / 2), Math.max(height - tall, height / 2));
+        float edge = side < 0 ? x : width - x, now = side < 0 ? toX : width - toX, over = Math.clamp((now - edge) / Math.max(1, width - 2 * edge), 0, 1);
+        return new Pose(toX, toY, scale, yaw * (1 - 2 * over), pitch, flat ? -90 + (roll + 90) * (1 - over) : roll * (1 - over));
+    }
+
+    /** Below the window from there. */
+    Pose below(float height, int side) {
+        return new Pose(x + side * height * 0.05F, height + scale * HEIGHT * 0.8F, scale, side * -34, -26, side * -20);
     }
 
     Pose to(Pose other, float part) {

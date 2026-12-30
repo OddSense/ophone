@@ -1,5 +1,6 @@
 package com.studiobing.ophone;
 
+import com.google.gson.annotations.SerializedName;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -102,9 +103,18 @@ final class Look {
     // ---------------------------------------------------------------- switches
 
     boolean airplane, wifi = true, cellular = true, bluetooth = true, airdrop = true;
+    /** Whether both mouse buttons at once take a picture of the screen. */
+    boolean snaps = true;
+    /** Where the phone is while it's at the side, from its usual place toward the middle and down, in heights of the window, and how large. */
+    float sideX, sideY, sideSize = 1;
+    static final float SMALLEST = 0.5F, LARGEST = 1.4F;
     /** Wide videos don't turn the phone. */
     boolean upright;
     boolean flashlight;
+    /** How strong and how wide its light is, from 0 to 1. */
+    float lightPower = 0.75F, lightWidth = 0.6F;
+    /** Whether it's only on for the camera. */
+    transient boolean lamp;
 
     // ---------------------------------------------------------------- the battery
 
@@ -127,8 +137,19 @@ final class Look {
     boolean shown = true;
     /** Whether messages also come from players who are somewhere else, which is off until somebody has been asked, and whether those hear that they were read. */
     boolean anywhere, invited, receipts = true;
-    /** Whether somebody has said yes to what the first call says. */
-    boolean calls;
+    /** Whether everybody with a phone can come across this player, and whether they know that, as they aren't in the list before. */
+    boolean listed = true, toldListed;
+    /** Whether players who aren't contacts get through with more than a line in a list. */
+    boolean unknownMessages = true, unknownCalls = true;
+    /** Whether somebody has said yes to what the first call says, and to what the first one with somebody who isn't a contact does. */
+    boolean calls, callsUnknown;
+    /** Whether Cubit is on, which it is once somebody has said yes to what it says, and whether it tells what others do there. */
+    @SerializedName(value = "cubit", alternate = "ender")
+    boolean cubit;
+    @SerializedName(value = "cubitNews", alternate = "enderNews")
+    boolean cubitNews = true;
+    /** Whether the player knows what it means to go live. */
+    boolean aired;
     /** Whether what's new shows its words on the lock screen. */
     boolean previews = true;
     /** The emoji that were used last, the newest first, and which skin some of them have, by the one with the lightest. */
@@ -146,6 +167,12 @@ final class Look {
         emoji = emoji == null ? new ArrayList<>() : new ArrayList<>(emoji.stream().filter(Objects::nonNull).toList());
         if (skins == null) skins = new HashMap<>();
         flashlight = false;
+        if (!Float.isFinite(sideX) || !Float.isFinite(sideY)) sideX = sideY = 0;
+        sideX = Math.clamp(sideX, -4, 4);
+        sideY = Math.clamp(sideY, -2, 2);
+        sideSize = Float.isFinite(sideSize) ? Math.clamp(sideSize, SMALLEST, LARGEST) : 1;
+        lightPower = Float.isFinite(lightPower) ? Math.clamp(lightPower, 0, 1) : 0.75F;
+        lightWidth = Float.isFinite(lightWidth) ? Math.clamp(lightWidth, 0, 1) : 0.6F;
         anywhere &= invited;
         ringtone = Math.clamp(ringtone, 0, RINGTONES - 1);
         font = Math.clamp(font, 0, FONTS - 1);

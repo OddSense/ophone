@@ -15,8 +15,24 @@ import java.util.List;
 
 /** The places the player has saved in this world, and the one they're on their way to. */
 final class Places {
-    /** @param world the name of the dimension */
-    record Place(String name, String world, int x, int z) {
+    /**
+     * @param world the name of the dimension
+     * @param y how high it is, or null if nobody knows
+     */
+    record Place(String name, String world, int x, int z, @Nullable Integer y) {
+        Place(String name, String world, int x, int z) {
+            this(name, world, x, z, null);
+        }
+
+        Place named(String name) {
+            return new Place(name.strip(), world, x, z, y);
+        }
+
+        /** The numbers of it. */
+        String at() {
+            return x + ", " + (y == null ? "" : y + ", ") + z;
+        }
+
         double far(double fromX, double fromZ) {
             return Math.hypot(x + 0.5 - fromX, z + 0.5 - fromZ);
         }
@@ -50,7 +66,7 @@ final class Places {
     void rename(Place place, String name) {
         int at = all.indexOf(place);
         if (at < 0 || name.isBlank()) return;
-        all.set(at, new Place(name.strip(), place.world, place.x, place.z));
+        all.set(at, place.named(name));
         save();
     }
 
@@ -58,7 +74,7 @@ final class Places {
     static @Nullable Place death() {
         var player = MinecraftClient.getInstance().player;
         var at = player == null ? null : player.getLastDeathPos().orElse(null);
-        return at == null ? null : new Place(Canvas.say("last_death"), at.dimension().getValue().toString(), at.pos().getX(), at.pos().getZ());
+        return at == null ? null : new Place(Canvas.say("last_death"), at.dimension().getValue().toString(), at.pos().getX(), at.pos().getZ(), at.pos().getY());
     }
 
     @Nullable Place target() {

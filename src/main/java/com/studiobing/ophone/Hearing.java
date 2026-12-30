@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * What the phone's microphone hears: every sound the game plays near the player. Nothing's recorded while it goes on. It only remembers which sound
@@ -175,6 +176,37 @@ final class Hearing implements SoundInstanceListener {
                 for (int i = 0; i < samples.length; i++) samples[i] = (short) Math.round(32767 * soft(mix[i] * 0.9F));
                 to.sound(samples, some);
             }
+        }
+
+        /** What was unpacked for a live, only used where that's put together. */
+        private final Map<Identifier, SoftReference<Clip>> clips = new HashMap<>();
+
+        /**
+         * A part of it while it still goes on. What's before that is forgotten.
+         *
+         * @return puts it together, both ears after one another, on whichever thread that's done, or null if there was nothing to hear
+         */
+        @Nullable Supplier<short[]> part(long from, int some) {
+            long start = since + from * 1000 / Reel.RATE, end = since + (from + some) * 1000 / Reel.RATE;
+            all.removeIf(heard -> heard.until < start);
+            while (head.size() > 1 && head.get(1)[0] <= start) head.removeFirst();
+            // It goes on changing here while the other thread looks at it.
+            Take now = new Take(since);
+            now.head.addAll(head);
+            for (Heard heard : all) {
+                if (heard.since >= end) continue;
+                Heard one = new Heard(heard.sound, heard.file, heard.since, heard.pitch, heard.range, heard.relative, heard.fades, heard.repeats);
+                for (int i = 0; i < heard.places.size(); i++) if (i == heard.places.size() - 1 || heard.places.get(i + 1)[0] > start) one.places.add(heard.places.get(i));
+                one.until = heard.until;
+                now.all.add(one);
+            }
+            return now.all.isEmpty() ? null : () -> {
+                float[] mix = new float[some * 2];
+                for (Heard heard : now.all) now.add(mix, from, some, heard, clips);
+                short[] samples = new short[some * 2];
+                for (int i = 0; i < samples.length; i++) samples[i] = (short) Math.round(32767 * soft(mix[i] * 0.9F));
+                return samples;
+            };
         }
 
         /** Adds what's heard of one sound in some part of the video. */

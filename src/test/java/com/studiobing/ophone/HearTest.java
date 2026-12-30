@@ -67,6 +67,44 @@ class HearTest {
         Files.delete(to);
     }
 
+    /** A second after the other while it goes on, as for a live, is the same as all of it afterwards. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void parts() throws Exception {
+        Studio.open();
+        Hearing ears = new Hearing();
+        ears.files = id -> MusicTest.asset(id.getNamespace() + "/" + id.getPath());
+        Hearing.Take take = ears.listen(1000), whole = ears.listen(1000);
+        Field head = Hearing.Take.class.getDeclaredField("head");
+        head.setAccessible(true);
+        for (Hearing.Take one : List.of(take, whole)) ((List<double[]>) head.get(one)).add(new double[]{0, 0, 64, 0, 0});
+        short[][] parts = new short[6][];
+        for (int i = 0; i < 6; i++) {
+            if (i == 1) ears.hear(file(BOW), 2300, -5, 64, 0, 1, 1, 16);
+            if (i == 2) ears.hear(file(LEVEL), 3700, 0, 64, 1, 0.5F, 1, 16);
+            var part = take.part((long) i * Reel.RATE, Reel.RATE);
+            parts[i] = part == null ? null : part.get();
+        }
+        assertEquals(null, parts[0], "nothing to hear");
+        double[] bow = loud(parts[1], 0.3, 0.6);
+        assertTrue(bow[1] > 2 * bow[0], "it's on the right");
+        Path to = Files.createTempFile("ophone", ".mov");
+        try (Reel.Writer writer = new Reel.Writer(to, 16, 16)) {
+            writer.frame(new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xD9}, 0);
+            whole.write(writer, 6000);
+            writer.finish(6000);
+        }
+        try (Reel reel = Reel.open(to)) {
+            short[] all = new short[6 * Reel.RATE * 2];
+            reel.sound(0, all, 6 * Reel.RATE);
+            for (int i = 1; i < 6; i++) if (parts[i] != null) for (int at = 0; at < parts[i].length; at++) assertEquals(all[i * Reel.RATE * 2 + at], parts[i][at], 2, "part " + i + " at " + at);
+            assertTrue(loud(parts[3], 0, 0.3)[0] > 100, "it goes on into the next part");
+        }
+        Files.delete(to);
+        take.end();
+        whole.end();
+    }
+
     @Test
     void montage() throws Exception {
         Studio.open();

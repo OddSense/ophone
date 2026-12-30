@@ -1,6 +1,7 @@
 package com.studiobing.ophone;
 
 import com.studiobing.ophone.far.Far;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.text.OrderedText;
 import net.minecraft.util.Util;
 import org.jspecify.annotations.Nullable;
@@ -42,6 +43,10 @@ final class Bubbles {
         Chats.@Nullable Line about;
         String quote = "";
         float headY, quoteY;
+        /** The place that it's about, which is a card with a map. */
+        @Nullable Pin pin;
+        /** Whose post from Cubit it's about, and its number, which is a card with its picture. */
+        String @Nullable [] post;
 
         Piece(Chats.Line line) {
             this.line = line;
@@ -175,6 +180,12 @@ final class Bubbles {
             float left = many ? Canvas.X + AVATAR + 4 : Canvas.X + SIDE;
             if (line.shot != null) {
                 size(piece, line.shot);
+            } else if ((piece.post = Feed.linked(line.text)) != null) {
+                piece.wide = 40;
+                piece.high = 40 * 1.2F + POST;
+            } else if ((piece.pin = line.pin()) != null) {
+                piece.wide = Glimpse.WIDE;
+                piece.high = Glimpse.HIGH + PLACE + BUTTON;
             } else if ((piece.faces = faces(line)) > 0) {
                 piece.rows = rows(line, 1000);
                 piece.wide = Letters.width(piece.rows.getFirst()) * piece.faces;
@@ -324,6 +335,8 @@ final class Bubbles {
         Chats.Line line = piece.line;
         float x = piece.x + by;
         if (line.shot != null) picture(c, piece, line.shot, x, y);
+        else if (piece.pin != null) place(c, piece, piece.pin, x, y);
+        else if (piece.post != null) post(c, piece, piece.post, x, y);
         else if (piece.faces > 0) c.text(piece.rows.getFirst(), x, y + 1.7F * piece.faces, piece.faces, Canvas.WHITE);
         else {
             boolean green = green(line);
@@ -374,6 +387,82 @@ final class Bubbles {
         c.box(x, y, wide, high, high / 2, edge);
         c.box(x + 0.3F, y + 0.3F, wide - 0.6F, high - 0.6F, high / 2 - 0.3F, Canvas.BACK);
         c.text(piece.quote, x + 2.5F, y + 2, 0.38F, Canvas.SOFT);
+    }
+
+    /** What's below the map of a place, and the button below that. */
+    static final float PLACE = 11.4F, BUTTON = 9.6F;
+
+    /** Whether that's the button on the card of a place. */
+    static boolean button(Piece piece, float x, float y) {
+        return piece.pin != null && x >= piece.x && x < piece.x + piece.wide && y >= piece.y + piece.high - BUTTON && y < piece.y + piece.high;
+    }
+
+    /** What whoever has sent it sees there, or else what this phone knows, with their face where they were. */
+    private void place(Canvas c, Piece piece, Pin pin, float x, float y) {
+        float wide = piece.wide, high = piece.high, round = 4.6F, map = Glimpse.HIGH, middle = x + wide / 2, line = y + map;
+        Photos.Shown sent = phone.chats.media.map(piece.line);
+        if (sent == null) Glimpse.draw(c, phone.atlas, pin, x, y, wide, map + 2 * round, round, Glimpse.ZOOM, map / 2);
+        else c.tile(PhotosPage.view(sent), Art.smooth(), Canvas.WHITE, x, y, wide, high, round, x, y, x + wide, line, 0, 0, 1, 1);
+        c.part(x, y, wide, high, round, x, line, x + wide, y + high, theirs());
+        c.disc(middle, y + map / 2 + 0.4F, 5.4F, 0x40000000);
+        c.disc(middle, y + map / 2, 5, Canvas.WHITE);
+        ContactsLink.face(c, piece.line.from, middle - 4.3F, y + map / 2 - 4.3F, 8.6F);
+        c.bold(c.boldFit(pin.at(), 0.4F, wide - 6), x + 3, line + 2.2F, 0.4F, Canvas.INK);
+        var player = MinecraftClient.getInstance().player;
+        String far = player == null || !pin.near() ? "" : Canvas.say("blocks", Math.round(Math.hypot(pin.x() + 0.5 - player.getX(), pin.z() + 0.5 - player.getZ())));
+        c.text(c.fit(pin.where(), 0.34F, wide - 8 - c.width(far) * 0.34F), x + 3, line + 6.8F, 0.34F, Canvas.SOFT);
+        c.right(far, x + wide - 3, line + 6.8F, 0.34F, Canvas.SOFT);
+        float from = y + high - BUTTON;
+        boolean lit = piece.line != lifted && c.mouse != null && c.mouse.x >= x && c.mouse.x < x + wide && c.mouse.y >= from && c.mouse.y < y + high;
+        if (lit) c.part(x, y, wide, high, round, x, from, x + wide, y + high, Canvas.FILL);
+        c.rect(x, from - 0.12F, wide, 0.24F, Canvas.LINE);
+        c.boldCentered(Canvas.say(pin.saved(phone.places) == null ? "create_waypoint" : "show_in_maps"), middle, from + BUTTON / 2 - 3.5F * 0.42F, 0.42F, Canvas.BLUE);
+    }
+
+    /** What's below the picture of a post. */
+    private static final float POST = 9.6F;
+
+    /** One from Cubit, as far as it's still there. */
+    private void post(Canvas c, Piece piece, String[] about, float x, float y) {
+        float wide = piece.wide, high = piece.high, round = 4.6F, line = y + high - POST, middle = x + wide / 2;
+        Feed feed = phone.feed;
+        if (about[2].equals("live")) {
+            live(c, piece, about, x, y);
+            return;
+        }
+        feed.want(about[1]);
+        com.studiobing.ophone.far.Bit post = feed.post(about[1]);
+        Photos.Shown shown = post == null || !feed.shows(post) ? null : feed.picture(post, false);
+        c.box(x, y, wide, high, round, theirs());
+        if (shown == null) c.icon(App.CUBIT, middle - 6.5F, y + (high - POST) / 2 - 6.5F, 13);
+        else {
+            float shape = (float) shown.width() / shown.height(), room = wide / (high - POST), u = shape > room ? room / shape : 1, v = shape > room ? 1 : shape / room;
+            c.tile(PhotosPage.view(shown), Art.smooth(), Canvas.WHITE, x, y, wide, high, round, x, y, x + wide, line, (1 - u) / 2, (1 - v) / 2, (1 + u) / 2, (1 + v) / 2);
+            if (post.shot().video()) {
+                c.disc(middle, y + (high - POST) / 2, 5.2F, 0x73000000);
+                c.mark(Canvas.Mark.PLAY, middle - 2.4F, y + (high - POST) / 2 - 2.8F, 5.6F, Canvas.WHITE);
+            }
+        }
+        ContactsLink.face(c, about[0], x + 2.4F, line + 1.8F, 6);
+        c.bold(c.boldFit(about[0], 0.4F, wide - 19), x + 10, line + 3.4F, 0.4F, Canvas.INK);
+        if (shown != null) c.icon(App.CUBIT, x + wide - 8, line + 2, 5.6F);
+    }
+
+    /** Somebody's live, and whether it's still going on. */
+    private void live(Canvas c, Piece piece, String[] about, float x, float y) {
+        float wide = piece.wide, high = piece.high, round = 4.6F, line = y + high - POST, middle = x + wide / 2, size = 17;
+        com.studiobing.ophone.far.Bit live = phone.feed.live(about[1]);
+        boolean on = live != null && phone.feed.alive(live) && phone.feed.shows(live);
+        c.box(x, y, wide, high, round, theirs());
+        c.part(x, y, wide, high, round, x, y, x + wide, line, on ? 0xFF20357F : 0xFF24272F);
+        ContactsLink.face(c, about[0], middle - size / 2, y + (line - y - size) / 2 - 1, size);
+        String text = Canvas.say(on ? "cubit.live_tag" : "cubit.live_over");
+        float room = c.boldWidth(text) * 0.34F + 4, top = y + (line - y + size) / 2 + 1.4F;
+        c.box(middle - room / 2, top, room, 5, 1.6F, on ? LiveScreen.RED : 0xFF55525F);
+        c.boldCentered(text, middle, top + 1.35F, 0.34F, Canvas.WHITE);
+        ContactsLink.face(c, about[0], x + 2.4F, line + 1.8F, 6);
+        c.bold(c.boldFit(about[0], 0.4F, wide - 19), x + 10, line + 3.4F, 0.4F, Canvas.INK);
+        c.icon(App.CUBIT, x + wide - 8, line + 2, 5.6F);
     }
 
     private void picture(Canvas c, Piece piece, Media.Shot shot, float x, float y) {

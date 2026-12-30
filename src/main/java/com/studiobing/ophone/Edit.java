@@ -85,6 +85,26 @@ final class Edit {
         to[1] = v + 0.5F;
     }
 
+    /** The other way around: where a place of the original is in the finished picture. It isn't in there anymore if that's less than 0 or more than 1. */
+    void to(float x, float y, float shape, float[] to) {
+        float across = x - 0.5F, down = y - 0.5F, turned = shape(shape);
+        for (int i = 0; i < turns; i++) {
+            float was = across;
+            across = -down;
+            down = was;
+        }
+        if (mirrored) across = -across;
+        if (lean != 0) {
+            float grow = grown(turned, lean), wide = across * turned, high = down;
+            double angle = Math.toRadians(-lean);
+            float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle);
+            across = (wide * cos + high * sin) * grow / turned;
+            down = (high * cos - wide * sin) * grow;
+        }
+        to[0] = (across + 0.5F - left) / (right - left);
+        to[1] = (down + 0.5F - top) / (bottom - top);
+    }
+
     /** The finished picture. The one from before stays as it is. */
     NativeImage make(NativeImage from) {
         int wide = from.getWidth(), high = from.getHeight();

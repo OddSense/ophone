@@ -117,6 +117,18 @@ final class Finger {
         frame();
     }
 
+    /** One of the mouse's buttons, down or up, and nothing else. */
+    void button(double x, double y, int button, boolean down) throws Exception {
+        Click click = at(x, y, button);
+        if (down) screen.mouseClicked(click, false);
+        else screen.mouseReleased(click);
+    }
+
+    /** What the screen does before every picture. */
+    void screens() {
+        screen.draws();
+    }
+
     void rightClick() throws Exception {
         pause(300);
         Click click = at(Canvas.MIDDLE, 80, GLFW.GLFW_MOUSE_BUTTON_RIGHT);
@@ -186,6 +198,15 @@ final class Finger {
     void hover(double x, double y) throws Exception {
         Click click = at(x, y, GLFW.GLFW_MOUSE_BUTTON_LEFT);
         screen.mouseMoved(click.x(), click.y());
+        frame();
+    }
+
+    /** Turns the wheel over a place, up when it's more than 0. */
+    void scroll(double x, double y, double up) throws Exception {
+        Click click = at(x, y, GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        screen.mouseMoved(click.x(), click.y());
+        frame();
+        screen.mouseScrolled(click.x(), click.y(), 0, up);
         frame();
     }
 

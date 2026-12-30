@@ -27,7 +27,8 @@ final class Projector implements AutoCloseable {
         /** @return whether the right picture is there now */
         boolean show(double second, int ahead);
 
-        void grade(Grade grade);
+        /** @param close whether it's looked at from so close that it needs more of its pixels */
+        void grade(Grade grade, boolean close);
 
         @Nullable GpuTextureView view();
 
@@ -52,7 +53,7 @@ final class Projector implements AutoCloseable {
         }
 
         @Override
-        public void grade(Grade grade) {
+        public void grade(Grade grade, boolean close) {
             strip.grade(grade);
         }
 
@@ -78,7 +79,7 @@ final class Projector implements AutoCloseable {
         private final Path file;
         private final Slate slate = new Slate();
         private @Nullable Grade shown, asked;
-        private boolean closed, failed;
+        private boolean closed, failed, fine;
 
         Still(Photos photos, Path file) {
             this.photos = photos;
@@ -91,10 +92,12 @@ final class Projector implements AutoCloseable {
         }
 
         @Override
-        public void grade(Grade grade) {
-            if (asked != null && asked.same(grade)) return;
+        public void grade(Grade grade, boolean close) {
+            if (asked != null && asked.same(grade) && (fine || !close)) return;
             Grade want = asked = grade.copy();
-            photos.now(file, 1080, want, image -> {
+            fine |= close;
+            // Smooth from close up too, as far as the photo itself is.
+            photos.now(file, fine ? 2560 : 1080, want, image -> {
                 if (closed || image == null) {
                     failed |= image == null;
                     if (image != null) image.close();
@@ -126,6 +129,8 @@ final class Projector implements AutoCloseable {
     private final Phone phone;
     private final Map<Montage.Piece, Reeling> open = new IdentityHashMap<>();
     private final Map<String, Boolean> missing = new HashMap<>();
+    /** The one that's being zoomed, which shows how close it ends up for that long. */
+    Montage.@Nullable Piece zooms;
 
     Projector(Phone phone) {
         this.phone = phone;
@@ -197,7 +202,7 @@ final class Projector implements AutoCloseable {
         Montage.Piece piece = montage.pieces.get(at);
         Reeling reeling = reeling(montage, piece);
         if (reeling == null) return true;
-        reeling.grade(piece.grade);
+        reeling.grade(piece.grade, Math.max(piece.zoom, piece.first) > 1.3F);
         return reeling.show(piece.source(into), plays ? piece.reversed ? -Strip.AHEAD : Strip.AHEAD : 0);
     }
 
@@ -209,50 +214,90 @@ final class Projector implements AutoCloseable {
         int at = montage.piece(second);
         if (at >= 0) {
             double start = montage.start(at), end = start + montage.pieces.get(at).seconds(), before = montage.change(at - 1) / 2, after = montage.change(at) / 2;
-            if (second < start + before) change(c, montage, at - 1, (float) ((second - start) / before / 2 + 0.5), x, y, wide, high);
-            else if (second > end - after) change(c, montage, at, (float) ((second - end) / after / 2 + 0.5), x, y, wide, high);
-            else piece(c, montage.pieces.get(at), x, y, wide, high, 1, 1);
+            if (second < start + before) change(c, montage, at - 1, second - start, (float) ((second - start) / before / 2 + 0.5), x, y, wide, high);
+            else if (second > end - after) change(c, montage, at, second - end, (float) ((second - end) / after / 2 + 0.5), x, y, wide, high);
+            else piece(c, montage.pieces.get(at), second - start, x, y, wide, high, 1, 1);
         }
         for (Montage.Words words : montage.words) if (words.at(second)) words(c, words, x, y, wide, high);
         c.sides(Canvas.X, Canvas.RIGHT);
         c.clip();
     }
 
-    /** @param part how much of the way from one piece to the next is done */
-    private void change(Canvas c, Montage montage, int at, float part, float x, float y, float wide, float high) {
+    /**
+     * @param late how many seconds after the end of the first one it is
+     * @param part how much of the way from one piece to the next is done
+     */
+    private void change(Canvas c, Montage montage, int at, double late, float part, float x, float y, float wide, float high) {
         Montage.Piece from = montage.pieces.get(at), to = montage.pieces.get(at + 1);
+        double old = from.seconds() + late;
         float soft = part * part * (3 - 2 * part);
         switch (from.change) {
             case FADE -> {
-                piece(c, from, x, y, wide, high, 1, 1);
-                piece(c, to, x, y, wide, high, 1, soft);
+                piece(c, from, old, x, y, wide, high, 1, 1);
+                piece(c, to, late, x, y, wide, high, 1, soft);
             }
             case SLIDE -> {
-                piece(c, from, x - wide * soft, y, wide, high, 1, 1);
-                piece(c, to, x + wide * (1 - soft), y, wide, high, 1, 1);
+                piece(c, from, old, x - wide * soft, y, wide, high, 1, 1);
+                piece(c, to, late, x + wide * (1 - soft), y, wide, high, 1, 1);
             }
             case ZOOM -> {
-                piece(c, from, x, y, wide, high, 1 + soft * 0.9F, 1);
-                piece(c, to, x, y, wide, high, 1.6F - 0.6F * soft, soft);
+                piece(c, from, old, x, y, wide, high, 1 + soft * 0.9F, 1);
+                piece(c, to, late, x, y, wide, high, 1.6F - 0.6F * soft, soft);
             }
             case BLACK -> {
-                piece(c, part < 0.5F ? from : to, x, y, wide, high, 1, 1);
+                piece(c, part < 0.5F ? from : to, part < 0.5F ? old : late, x, y, wide, high, 1, 1);
                 c.rect(x, y, wide, high, Math.round(255 * (1 - Math.abs(2 * part - 1))) << 24);
             }
-            default -> piece(c, part < 0.5F ? from : to, x, y, wide, high, 1, 1);
+            default -> piece(c, part < 0.5F ? from : to, part < 0.5F ? old : late, x, y, wide, high, 1, 1);
         }
     }
 
-    private void piece(Canvas c, Montage.Piece piece, float x, float y, float wide, float high, float closer, float light) {
+    /** @param into which second of the piece it is */
+    private void piece(Canvas c, Montage.Piece piece, double into, float x, float y, float wide, float high, float closer, float light) {
         Reeling reeling = open.get(piece);
         GpuTextureView view = reeling == null ? null : reeling.view();
         if (view == null) return;
-        float shape = reeling.shape(), room = wide / high, w = shape > room == piece.fills ? high * shape : wide, h = w / shape;
+        float[] look = piece == zooms ? new float[]{piece.zoom, piece.atX, piece.atY} : piece.look((float) (into / Math.max(0.01, piece.seconds())));
+        float[] size = size(piece, reeling.shape(), wide, high);
+        float w = size[0] * look[0], h = size[1] * look[0], left = wide / 2 - inside(look[1], wide / w) * w, top = high / 2 - inside(look[2], high / h) * h;
+        // From one piece to the next it gets closer to the middle of what can be seen.
+        left = wide / 2 + (left - wide / 2) * closer;
+        top = high / 2 + (top - high / 2) * closer;
         w *= closer;
         h *= closer;
         // A little over the edge, as they're drawn soft.
-        float over = piece.fills || closer > 1 ? 0.15F : 0;
-        c.image(view, FilterMode.LINEAR, x + (wide - w) / 2 - over, y + (high - h) / 2 - over, w + 2 * over, h + 2 * over, 0, 0, 0, 1, 1, Math.round(255 * light) << 24 | 0xFFFFFF);
+        float over = piece.fills || w > wide + 0.1F && h > high + 0.1F ? 0.15F : 0;
+        c.image(view, FilterMode.LINEAR, x + left - over, y + top - over, w + 2 * over, h + 2 * over, 0, 0, 0, 1, 1, Math.round(255 * light) << 24 | 0xFFFFFF);
+    }
+
+    /** How large all of it is without any zoom. */
+    private static float[] size(Montage.Piece piece, float shape, float wide, float high) {
+        float w = shape > wide / high == piece.fills ? high * shape : wide;
+        return new float[]{w, w / shape};
+    }
+
+    /** What's in the middle, so there's never an edge as long as there's enough of the picture. */
+    private static float inside(float at, float seen) {
+        return seen >= 1 ? 0.5F : Math.clamp(at, seen / 2, 1 - seen / 2);
+    }
+
+    /**
+     * Moves a piece under the finger, or zooms it around a place.
+     *
+     * @param atX where that is, from the middle of the picture
+     * @param byX how far it goes
+     */
+    void move(Montage.Piece piece, float zoom, float atX, float atY, float byX, float byY, float wide, float high) {
+        Reeling reeling = open.get(piece);
+        if (reeling == null) return;
+        float[] size = size(piece, reeling.shape(), wide, high);
+        float x = inside(piece.atX, wide / size[0] / piece.zoom), y = inside(piece.atY, high / size[1] / piece.zoom), to = Math.clamp(zoom, 1, Montage.CLOSEST);
+        // What's under the finger is still there afterwards.
+        x += atX / size[0] * (1 / piece.zoom - 1 / to) - byX / size[0] / to;
+        y += atY / size[1] * (1 / piece.zoom - 1 / to) - byY / size[1] / to;
+        piece.zoom = to;
+        piece.atX = inside(x, wide / size[0] / to);
+        piece.atY = inside(y, high / size[1] / to);
     }
 
     // ---------------------------------------------------------------- words

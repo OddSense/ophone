@@ -1,5 +1,6 @@
 package com.studiobing.ophone.web;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -8,6 +9,7 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -21,6 +23,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 final class Chrome {
     interface Events {
         void on(String session, String method, JsonObject params);
+
+        /** A tab that one of the pages has opened wants to go there. */
+        default void popup(String opener, String url) {
+        }
     }
 
     /** Twice as many pixels as the page is wide, like on a real phone, and the most that a tab can ask for. */
@@ -31,7 +37,7 @@ final class Chrome {
         "--disable-search-engine-choice-screen");
     /** Turning off all updates of its parts would also take away the one for protected videos, so only the large ones nobody needs here are off. */
     private static final List<String> HIDDEN = List.of("--headless=new", "--force-device-scale-factor=" + SHARPEST, "--hide-scrollbars", "--disable-extensions",
-        "--disable-background-networking", "--disable-default-apps", "--disable-breakpad", "--no-pings", "--deny-permission-prompts", "--block-new-web-contents",
+        "--disable-background-networking", "--disable-default-apps", "--disable-breakpad", "--no-pings", "--deny-permission-prompts",
         "--autoplay-policy=no-user-gesture-required", "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
         "--disable-backgrounding-occluded-windows", "--disable-features=Translate,MediaRouter,HardwareMediaKeyHandling,GlobalMediaControls,CalculateNativeWinOcclusion,"
             + "OptimizationHints,OptimizationGuideModelDownloading,OptimizationGuideOnDeviceModel");
@@ -93,6 +99,10 @@ final class Chrome {
         try {
             String product = ask(null, "Browser.getVersion", new JsonObject(), 40).get("product").getAsString();
             version = product.replaceFirst(".*/(\\d+)\\..*", "$1");
+            JsonArray pages = new JsonArray();
+            pages.add(Tab.json("type", "page"));
+            // Every new page waits until it's clear whether it belongs here.
+            ask(null, "Target.setAutoAttach", Tab.json("autoAttach", true, "waitForDebuggerOnStart", true, "flatten", true, "filter", pages), 20);
         } catch (IOException | RuntimeException e) {
             // Nobody else knows about it yet.
             program.destroyForcibly();
@@ -173,6 +183,56 @@ final class Chrome {
         throw new IOException("The browser didn't start" + why);
     }
 
+    /** What the phone's own pages start with, so they can be told from the ones that websites open. */
+    private static final String OWN = "about:blank#ophone";
+    /** Empty tabs that websites have opened: which one has, by the session. The oldest one is first. */
+    private final Map<String, String[]> empty = new LinkedHashMap<>();
+
+    /** A new page of the phone's own. @return its number */
+    String page(boolean background, int seconds) throws IOException {
+        return ask(null, "Target.createTarget", Tab.json("url", OWN, "background", background), seconds).get("targetId").getAsString();
+    }
+
+    /**
+     * Nobody would ever see a tab that a website opens, but it would go on in there, and Roblox for one only plays in a single tab. So it's closed before
+     * it has loaded anything, and {@link Tab} goes where it would have gone.
+     */
+    private void opened(JsonObject params) {
+        JsonObject about = params.getAsJsonObject("targetInfo");
+        if (!about.get("type").getAsString().equals("page") || !params.get("waitingForDebugger").getAsBoolean()) return;
+        String its = params.get("sessionId").getAsString(), target = about.get("targetId").getAsString(), url = about.get("url").getAsString();
+        if (url.equals(OWN)) {
+            send(its, "Runtime.runIfWaitingForDebugger", new JsonObject());
+            send(null, "Target.detachFromTarget", Tab.json("sessionId", its));
+            return;
+        }
+        if (about.has("openerId") && (url.isEmpty() || url.equals("about:blank"))) {
+            // Some open an empty one first, and only then say where it goes.
+            JsonArray all = new JsonArray();
+            all.add(Tab.json("urlPattern", "*"));
+            send(its, "Fetch.enable", Tab.json("patterns", all));
+            send(its, "Runtime.runIfWaitingForDebugger", new JsonObject());
+            empty.put(its, new String[]{about.get("openerId").getAsString(), target});
+            if (empty.size() > 4) send(null, "Target.closeTarget", Tab.json("targetId", empty.remove(empty.keySet().iterator().next())[1]));
+        } else send(null, "Target.closeTarget", Tab.json("targetId", target));
+    }
+
+    /** @return whether that was about a tab that a website has opened */
+    private boolean opened(String session, String method, JsonObject params) {
+        if (session.isEmpty() && method.equals("Target.attachedToTarget")) {
+            opened(params);
+            return true;
+        }
+        if (session.isEmpty() && method.equals("Target.detachedFromTarget")) empty.remove(params.get("sessionId").getAsString());
+        if (!method.equals("Fetch.requestPaused")) return false;
+        String[] one = empty.remove(session);
+        if (one == null) return false;
+        send(null, "Target.closeTarget", Tab.json("targetId", one[1]));
+        String url = params.getAsJsonObject("request").get("url").getAsString();
+        for (Events listener : listeners) listener.popup(one[0], url);
+        return true;
+    }
+
     private void message(String text) {
         JsonObject message = JsonParser.parseString(text).getAsJsonObject();
         if (message.has("id")) {
@@ -185,6 +245,11 @@ final class Chrome {
         String session = message.has("sessionId") ? message.get("sessionId").getAsString() : "";
         String method = message.get("method").getAsString();
         JsonObject params = message.getAsJsonObject("params");
+        try {
+            if (opened(session, method, params)) return;
+        } catch (RuntimeException e) {
+            Web.LOG.warn("oPhone couldn't handle a new tab", e);
+        }
         for (Events listener : listeners) {
             try {
                 listener.on(session, method, params);

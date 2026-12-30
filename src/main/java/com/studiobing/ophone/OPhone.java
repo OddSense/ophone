@@ -1,5 +1,6 @@
 package com.studiobing.ophone;
 
+import com.studiobing.ophone.update.Updater;
 import com.studiobing.ophone.web.Web;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -44,6 +45,10 @@ public final class OPhone implements ClientModInitializer {
         Settings settings = new Settings(loader.getConfigDir().resolve("ophone.json"));
         Voice voice = loader.isModLoaded("voicechat") ? new SimpleVoice() : Voice.NONE;
         phone = new Phone(settings, new Web(Web.defaultFolder(), settings, List.of()), new Photos(loader.getGameDir().resolve("screenshots").resolve("oPhone")), voice);
+        Updater updater = new Updater(Updater.Installed.now(), loader.getConfigDir().resolve("ophone").resolve("update.json"));
+        Chores.later(updater::tidy);
+        // Whoever's changing the mod has their own way to get a newer one.
+        if (!loader.isDevelopmentEnvironment()) phone.update.start(updater);
         phone.siri.introduces = true;
         phone.siri.sound = Siri.computer(phone.siri, new ComputerMicrophone());
         key = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.ophone.open", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_Y, KeyBinding.Category.create(id("main"))));
@@ -78,9 +83,11 @@ public final class OPhone implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STARTED.register(client -> Art.load());
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             phone.calls.stop();
+            phone.cut();
             phone.enter(null);
             Chores.finish();
             phone.chats.close();
+            phone.feed.close();
             phone.atlas.close();
             phone.web.close();
         });

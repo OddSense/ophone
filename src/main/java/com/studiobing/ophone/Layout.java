@@ -102,7 +102,7 @@ final class Layout {
         page.add(Item.of(Widget.WEATHER, false).at(0, 0));
         page.add(Item.of(Widget.MAPS, false).at(2, 0));
         layout.pages.add(page);
-        for (App app : new App[]{App.CALENDAR, App.CLOCK, App.PHOTOS, App.WEATHER, App.MAPS, App.NOTES, App.MUSIC, App.STORE, App.FITNESS, App.CONTACTS, App.MEMOS, App.SETTINGS, App.CALCULATOR, App.COMPASS, App.CLIPS}) layout.add(Item.of(app), 0);
+        for (App app : new App[]{App.CALENDAR, App.CLOCK, App.PHOTOS, App.WEATHER, App.MAPS, App.NOTES, App.MUSIC, App.STORE, App.FITNESS, App.CONTACTS, App.MEMOS, App.SETTINGS, App.CALCULATOR, App.COMPASS, App.CLIPS, App.CUBIT}) layout.add(Item.of(app), 0);
         for (App app : installed) if (app.extra()) layout.install(app);
         for (App app : new App[]{App.CALLS, App.GOOGLE, App.MESSAGES, App.CAMERA}) layout.dock.add(Item.of(app));
         layout.known = EnumSet.allOf(App.class);

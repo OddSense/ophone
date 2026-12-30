@@ -12,6 +12,7 @@ import java.security.KeyFactory;
 import java.security.Signature;
 import java.security.interfaces.RSAPublicKey;
 import java.security.spec.X509EncodedKeySpec;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.HexFormat;
@@ -25,9 +26,14 @@ import java.util.concurrent.TimeUnit;
  * <p>
  * It's found by an address that's made from the player's UUID, and closed with a key that's made from it too. Whoever doesn't look for a certain player
  * can't tell whose it is.
+ * <p>
+ * Whoever wants to be in the list of all players also has their UUID on the outside, so everybody with a phone can come across them.
  */
 record Claim(UUID player, String name, long time, byte[] box, byte[] seal, byte[] hand, long until, byte[] open, byte[] proof, byte[] signature) {
     static final int KIND = 30078;
+    /** What everybody in the list can be found by, and what their UUID is under. */
+    static final String LIST = "ophone-players";
+    private static final String PLAYER = "player";
     private static final String FOR = "oPhone claim 1";
     private static final int LONGEST = 8000, SIZE = 2560;
     /** Mojang's keys are good for two days. This is only so that nobody can say something about a time long before. */
@@ -53,13 +59,18 @@ record Claim(UUID player, String name, long time, byte[] box, byte[] seal, byte[
     }
 
     boolean real(Account account, long now) {
-        if (!name.matches("\\w{1,16}") || box.length != 32 || seal.length != 32 || hand.length != 32 || open.length > 600 || proof.length > 600 || signature.length > 600) return false;
+        return box.length == 32 && seal.length == 32 && hand.length == 32 && signed(account, player, name, time, until, open, proof, said(), signature, now);
+    }
+
+    /** Whether the player has signed that with the key of their account, at a time when it was good. */
+    static boolean signed(Account account, UUID player, String name, long time, long until, byte[] open, byte[] proof, byte[] said, byte[] signature, long now) {
+        if (!name.matches("\\w{1,16}") || open.length > 600 || proof.length > 600 || signature.length > 600) return false;
         if (time > now + SKEW || time > until + SKEW || time < until - LASTS || !account.checks(player, until, open, proof)) return false;
         try {
             if (!(KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(open)) instanceof RSAPublicKey key) || key.getModulus().bitLength() < 2048) return false;
             Signature check = Signature.getInstance("SHA256withRSA");
             check.initVerify(key);
-            check.update(said());
+            check.update(said);
             return check.verify(signature);
         } catch (GeneralSecurityException e) {
             return false;
@@ -111,13 +122,29 @@ record Claim(UUID player, String name, long time, byte[] box, byte[] seal, byte[
         return HexFormat.of().formatHex(from(player, "address"));
     }
 
-    Event event(Ring ring, long lasts) throws GeneralSecurityException {
+    /**
+     * @param sent   when it's put there, as only the newest one counts
+     * @param listed whether everybody may come across it
+     */
+    Event event(Ring ring, long sent, long lasts, boolean listed) throws GeneralSecurityException {
         byte[] nonce = new byte[12];
         Curve.RANDOM.nextBytes(nonce);
         byte[] plain = Event.GSON.toJson(json()).getBytes(StandardCharsets.UTF_8);
         if (plain.length > SIZE) throw new GeneralSecurityException("Too long");
         byte[] closed = Seal.file(Cipher.ENCRYPT_MODE, from(player, "key"), nonce, Arrays.copyOf(plain, SIZE));
-        return Event.of(ring.box(), time / 1000, KIND, List.of(List.of("d", address(player)), List.of("expiration", String.valueOf((time + lasts) / 1000))), Base64.getEncoder().encodeToString(Seal.join(nonce, closed)));
+        List<List<String>> tags = new ArrayList<>(List.of(List.of("d", address(player)), List.of("expiration", String.valueOf((time + lasts) / 1000))));
+        if (listed) tags.addAll(List.of(List.of("t", LIST), List.of(PLAYER, player.toString())));
+        return Event.of(ring.box(), sent / 1000, KIND, List.copyOf(tags), Base64.getEncoder().encodeToString(Seal.join(nonce, closed)));
+    }
+
+    /** Whose it says it is, if it's one for the list. */
+    static @Nullable UUID listed(Event event) {
+        String player = LIST.equals(event.tag("t")) ? event.tag(PLAYER) : null;
+        try {
+            return player == null ? null : UUID.fromString(player);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     /** @return the one of that player if everything about it is right, or null */

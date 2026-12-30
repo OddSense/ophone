@@ -81,10 +81,110 @@ final class Faces {
     }
 
     private static final long AGAIN = 5 * 60_000;
+    /** How many at once are looked for, as there can be hundreds of players in a list and Mojang wouldn't answer all of that. */
+    private static final int ASKS = 6;
+    private int asks;
     Source source = GAME;
     /** Whether anything may be asked for, which it may not in airplane mode. */
     java.util.function.BooleanSupplier online = () -> true;
     private final Map<String, Seen> seen = new HashMap<>();
+
+    // ---------------------------------------------------------------- pictures somebody has chosen
+
+    /** How large they are, and what they're called. */
+    static final int PHOTO = 384;
+    private static final int LITTLE = 112, SHOWN = 80;
+    static final Pattern FILE = Pattern.compile("[0-9a-f]{32}\\.png");
+    java.nio.file.@Nullable Path folder;
+    /** What's on the graphics chip, the longest unused first. Null while it's being read. */
+    private final Map<String, Photos.@Nullable Shown> photos = new java.util.LinkedHashMap<>(16, 0.75F, true);
+    private final Map<String, Integer> strong = new HashMap<>();
+    private int number;
+
+    /** Keeps one, and says what it's called. */
+    String keep(NativeImage image) {
+        String name = com.studiobing.ophone.far.Letter.newId() + ".png";
+        NativeImage copy = new NativeImage(image.getWidth(), image.getHeight(), false);
+        copy.copyFrom(image);
+        put(name, image);
+        java.nio.file.Path to = folder.resolve(name);
+        CompletableFuture.runAsync(() -> {
+            try (copy) {
+                java.nio.file.Files.createDirectories(to.getParent());
+                copy.writeTo(to);
+            } catch (java.io.IOException e) {
+                OPhone.LOG.warn("oPhone couldn't save a picture of a contact", e);
+            }
+        });
+        return name;
+    }
+
+    void forget(String name) {
+        strong.remove(name);
+        for (String key : new String[]{name, name + LITTLE}) {
+            Photos.Shown one = photos.remove(key);
+            if (one != null) MinecraftClient.getInstance().getTextureManager().destroyTexture(one.id());
+        }
+        java.nio.file.Path file = folder.resolve(name);
+        CompletableFuture.runAsync(() -> {
+            try {
+                java.nio.file.Files.deleteIfExists(file);
+            } catch (java.io.IOException e) {
+                OPhone.LOG.warn("oPhone couldn't delete a picture of a contact", e);
+            }
+        });
+    }
+
+    /** Large, and a little one for lists, which would flicker otherwise. */
+    private void put(String name, NativeImage image) {
+        int color = strongest(image);
+        if (color != 0) strong.put(name, color);
+        NativeImage little = new NativeImage(LITTLE, LITTLE, false);
+        image.resizeSubRectTo(0, 0, image.getWidth(), image.getHeight(), little);
+        show(name, image);
+        show(name + LITTLE, little);
+    }
+
+    private void show(String key, NativeImage image) {
+        var id = OPhone.id("contact/" + number++);
+        MinecraftClient.getInstance().getTextureManager().registerTexture(id, new NativeImageBackedTexture(() -> "oPhone contact", image));
+        photos.put(key, new Photos.Shown(id, image.getWidth(), image.getHeight()));
+        while (photos.size() > SHOWN) {
+            var oldest = photos.entrySet().iterator().next();
+            if (oldest.getValue() != null) MinecraftClient.getInstance().getTextureManager().destroyTexture(oldest.getValue().id());
+            photos.remove(oldest.getKey());
+        }
+    }
+
+    private void read(String name) {
+        if (photos.containsKey(name)) return;
+        photos.put(name, null);
+        java.nio.file.Path file = folder.resolve(name);
+        CompletableFuture.runAsync(() -> {
+            try {
+                NativeImage image = Prints.image(Prints.read(java.nio.file.Files.readAllBytes(file), PHOTO));
+                MinecraftClient.getInstance().execute(() -> {
+                    if (photos.containsKey(name)) put(name, image);
+                    else image.close();
+                });
+            } catch (java.io.IOException | RuntimeException e) {
+                OPhone.LOG.info("oPhone has no picture of a contact anymore");
+            }
+        });
+    }
+
+    /** In a circle. False while there's nothing to see of it. */
+    boolean photo(Canvas c, String name, float x, float y, float size) {
+        Photos.Shown one = photos.get(size * c.paint.scale() < LITTLE * 1.3F ? name + LITTLE : name);
+        if (one == null) {
+            read(name);
+            return false;
+        }
+        c.image(PhotosPage.view(one), FilterMode.LINEAR, x, y, size, size, size / 2, 0, 0, 1, 1);
+        return true;
+    }
+
+    // ---------------------------------------------------------------- their skins
 
     /** Null while it isn't known. */
     @Nullable Look look(@Nullable UUID uuid, String name) {
@@ -95,11 +195,13 @@ final class Faces {
         Seen one = seen.get(key);
         long now = Util.getMeasuringTimeMs();
         if (one != null && now < one.again) return one.look;
-        if (!online.getAsBoolean()) return one == null ? null : one.look;
+        if (!online.getAsBoolean() || asks >= ASKS) return one == null ? null : one.look;
+        asks++;
         Seen next = one == null ? new Seen() : one;
         next.again = Long.MAX_VALUE;
         seen.put(key, next);
         source.look(uuid, name).whenComplete((look, trouble) -> MinecraftClient.getInstance().execute(() -> {
+            asks--;
             if (look != null) next.look = look;
             else next.again = Util.getMeasuringTimeMs() + AGAIN;
         }));
@@ -119,15 +221,12 @@ final class Faces {
         return (words.length == 1 ? first : first + last.substring(0, last.offsetByCodePoints(0, 1))).toUpperCase(Locale.getDefault());
     }
 
-    void draw(Canvas c, Contacts.Contact who, float x, float y, float size) {
-        draw(c, who.uuid, who.name, who.title(), x, y, size);
-    }
+    private final Map<String, Contacts.Contact> strangers = new HashMap<>();
 
-    /** Only the face, in a circle, as it is in lists. */
-    void draw(Canvas c, @Nullable UUID uuid, String name, String title, float x, float y, float size) {
-        Look look = look(uuid, name);
-        if (look != null) c.face(look.skin, x, y, size);
-        else initials(c, title, x, y, size);
+    /** Somebody who isn't in the address book, only to draw them. */
+    Contacts.Contact stranger(String name) {
+        if (strangers.size() > 500) strangers.clear();
+        return strangers.computeIfAbsent(name, key -> new Contacts.Contact(null, key));
     }
 
     private static void initials(Canvas c, String title, float x, float y, float size) {
@@ -154,6 +253,11 @@ final class Faces {
 
     /** The one they have until somebody chooses another one: what stands out the most about their skin. */
     int usual(Contacts.Contact who) {
+        return usual(who, who.photo);
+    }
+
+    int usual(Contacts.Contact who, @Nullable String photo) {
+        if (photo != null && strong.containsKey(photo)) return strong.get(photo);
         Look look = look(who.uuid, who.name);
         Integer skin = look == null ? null : skins.get(look.skin);
         if (skin == null && look != null) {
@@ -198,9 +302,9 @@ final class Faces {
         {44, 20, 4, 12, -8, 8}, {44, 36, 4, 12, -8, 8}, {36, 52, 4, 12, 4, 8}, {52, 52, 4, 12, 4, 8}, {20, 20, 8, 12, -4, 8}, {20, 36, 8, 12, -4, 8}
     };
 
-    /** Head and shoulders in front of their color, like a photo of somebody. */
+    /** Head and shoulders in front of their color, like a photo of somebody. It's the same one everywhere, however small. */
     void portrait(Canvas c, Contacts.Contact who, float x, float y, float size) {
-        portrait(c, who, x, y, size, color(who));
+        if (who.photo == null || !photo(c, who.photo, x, y, size)) portrait(c, who, x, y, size, color(who));
     }
 
     void portrait(Canvas c, Contacts.Contact who, float x, float y, float size, int color) {

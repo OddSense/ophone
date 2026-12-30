@@ -41,7 +41,7 @@ final class Scenery {
     /** How far there's anything to see, in blocks and in sections of 16. */
     static final float FAR = 52;
     private static final int KEPT = 500, AT_ONCE = 2;
-    private final float reach;
+    float reach;
     private final int around;
     /** After how long a section could look different, and is made again, in milliseconds. */
     private static final int AGAIN = 6000;

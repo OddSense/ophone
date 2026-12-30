@@ -12,7 +12,7 @@ import java.util.List;
 
 /** One conversation. Its messages go on behind the glass at the top and at the bottom. */
 final class TalkView extends MessagesPage.View {
-    private static final float HEAD = Canvas.TOP + 20.5F, ASIDE = 15;
+    private static final float HEAD = Canvas.TOP + 20.5F, ASIDE = 15, ASKS = 18;
     private static final int HOLD = 380;
 
     final Chats.Talk talk;
@@ -48,12 +48,17 @@ final class TalkView extends MessagesPage.View {
         bubbles = new Bubbles(phone, talk);
         picker = new PhotoPicker(phone, draft);
         emoji = new EmojiPanel(phone, draft, this::typed);
-        draft.field.focused = !shut();
+        draft.field.focused = !shut() && !talk.stranger();
     }
 
-    /** Whether nothing can be written. */
+    /** Whether nothing can be written, because it's a group that somebody unknown has started, or one that the player isn't in. */
     private boolean shut() {
-        return talk.stranger() || talk.group != null && talk.group.left;
+        return talk.group != null && (talk.stranger() || talk.group.left);
+    }
+
+    /** Whether somebody has written who isn't a contact and hasn't got an answer. */
+    private boolean asks() {
+        return talk.stranger() && talk.group == null;
     }
 
     void latest() {
@@ -124,11 +129,18 @@ final class TalkView extends MessagesPage.View {
     private void deliver() {
         String text = draft.field.real();
         Chats.Line about = draft.about;
-        for (Path photo : draft.photos) phone.chats.send(talk, photo);
+        Chats.Talk to = phone.chats.answer(talk);
+        if (draft.pin != null) phone.chats.send(to, draft.pin);
+        for (Path photo : draft.photos) phone.chats.send(to, photo);
         // The words come after the photos, which take a moment to be made small.
-        if (draft.photos.isEmpty()) phone.chats.send(talk, text, about);
-        else phone.chats.media.after(() -> phone.chats.send(talk, text, about));
+        if (draft.photos.isEmpty()) phone.chats.send(to, text, about);
+        else phone.chats.media.after(() -> phone.chats.send(to, text, about));
         draft.clear();
+        if (to != talk) {
+            // There was already something from before with them.
+            page.renamed(to);
+            return;
+        }
         draft.field.focused = !emoji.search.focused;
         up = 0;
     }
@@ -154,7 +166,7 @@ final class TalkView extends MessagesPage.View {
     // ---------------------------------------------------------------- where everything is
 
     private float bottom() {
-        return talk.stranger() ? Canvas.END - 33 : shut() ? Canvas.END - 9 : draft.top();
+        return shut() ? talk.stranger() ? Canvas.END - 33 : Canvas.END - 9 : draft.top() - (asks() ? ASKS : 0);
     }
 
     private boolean types() {
@@ -232,6 +244,8 @@ final class TalkView extends MessagesPage.View {
     private void press(Chats.Line line, Vector2f at) {
         Media.Shot shot = line.shot;
         if (line.failed()) failed(line, at);
+        else if (touched.pin != null) place(touched, at);
+        else if (touched.post != null) phone.open(App.CUBIT, touched.post[2] + ":" + touched.post[1]);
         else if (shot == null) draft.field.focused = false;
         else if (shot.hidden || shot.gone && shot.letter != null) {
             shot.hidden = shot.gone = false;
@@ -240,7 +254,7 @@ final class TalkView extends MessagesPage.View {
     }
 
     private boolean answers(Chats.Line line) {
-        return phone.chats.taps(line) && !shut();
+        return phone.chats.taps(line) && !shut() && !asks();
     }
 
     private void reply(Chats.Line line) {
@@ -341,9 +355,10 @@ final class TalkView extends MessagesPage.View {
         c.fade(Canvas.X, Canvas.Y, Canvas.WIDTH, HEAD - Canvas.Y + 2, 0, Canvas.BACK, Canvas.BACK, Canvas.BACK, Canvas.BACK, Canvas.BACK, Canvas.mix(clear, Canvas.BACK, 0.9F), clear);
         c.fade(Canvas.X, bottom - 6, Canvas.WIDTH, Canvas.BOTTOM - bottom + 6, 0, clear, Canvas.mix(clear, Canvas.BACK, 0.85F), Canvas.BACK, Canvas.BACK);
         head(c);
-        if (talk.stranger()) unknown(c, bottom);
+        if (shut() && talk.stranger()) unknown(c, bottom);
         else if (shut()) c.centered(Canvas.say("talks.not_in"), Canvas.MIDDLE, bottom + 1.5F, 0.42F, Canvas.SOFT);
         else {
+            if (asks()) known(c, bottom);
             boolean green = phone.chats.green(talk);
             draft.draw(c, phone, Canvas.say(green ? "text_message" : "message"), green, this::more, this::send, this::faces, emoji.isOpen());
             emoji.draw(c, seconds);
@@ -370,7 +385,7 @@ final class TalkView extends MessagesPage.View {
         if (unread > 0) c.badge(unread, Canvas.X + 16, Canvas.TOP - 0.4F, 0.36F);
         float size = 0.4F, avatar = 11.5F;
         String name = c.boldFit(MessagesPage.title(talk.name), size, 34);
-        boolean opens = !talk.everyone() && !talk.stranger();
+        boolean opens = !talk.everyone() && !shut();
         float wide = c.boldWidth(name) * size + (opens ? 9 : 6), x = Canvas.MIDDLE - wide / 2, y = Canvas.TOP + 12;
         boolean lit = c.lit(c.spot(Math.min(x, Canvas.MIDDLE - avatar / 2), Canvas.TOP, Math.max(wide, avatar), 19, this::who));
         MessagesPage.avatar(c, talk.name, Canvas.MIDDLE - avatar / 2, Canvas.TOP + 1, avatar);
@@ -398,10 +413,18 @@ final class TalkView extends MessagesPage.View {
     private void who() {
         if (talk.everyone()) page.people();
         else if (talk.group != null) page.group(talk);
-        else if (!talk.stranger()) phone.chats.contacts.show(talk.player());
+        else phone.chats.contacts.show(talk.player());
     }
 
-    /** Whoever isn't a contact can't be answered before they are one. */
+    /** What can be done about somebody who isn't a contact, other than writing back. */
+    private void known(Canvas c, float top) {
+        float wide = (Canvas.WIDTH - 12) * 0.62F;
+        c.centered(Canvas.say("not_contact"), Canvas.MIDDLE, top + 1.4F, 0.38F, Canvas.SOFT);
+        c.button(Canvas.say("add_contact"), Canvas.X + 5, top + 6, wide, 9.5F, Canvas.GRAY, () -> page.renamed(phone.chats.accept(talk)));
+        c.button(Canvas.say("block"), Canvas.X + 7 + wide, top + 6, Canvas.WIDTH - 12 - wide, 9.5F, Canvas.GRAY, () -> gone(true));
+    }
+
+    /** A group that somebody unknown has started can't be answered before they're a contact. */
     private void unknown(Canvas c, float top) {
         String who = talk.group == null || talk.group.by == null ? "" : Contacts.name(talk.group.by.name()) + ": ";
         c.centered(c.fit(who + Canvas.say("not_contact"), 0.4F, Canvas.WIDTH - 8), Canvas.MIDDLE, top + 2.5F, 0.4F, Canvas.SOFT);
@@ -430,11 +453,20 @@ final class TalkView extends MessagesPage.View {
     }
 
     private void place() {
-        var player = MinecraftClient.getInstance().player;
-        if (player == null) return;
-        String text = Canvas.say("location_at", player.getBlockX(), player.getBlockY(), player.getBlockZ());
-        draft.field.type(draft.field.text.isBlank() ? text : " " + text);
+        draft.pin = Pin.here();
         draft.field.focused = true;
+    }
+
+    /** Something on the card of a place was pressed. */
+    private void place(Bubbles.Piece piece, Vector2f at) {
+        Pin pin = piece.pin;
+        Places.Place saved = pin.saved(phone.places);
+        if (saved != null || !Bubbles.button(piece, at.x, at.y - top())) {
+            phone.place(saved == null ? pin.place(Canvas.say("location")) : saved);
+            return;
+        }
+        draft.field.focused = false;
+        page.ask(Ask.name(Canvas.say("new_waypoint"), Canvas.say("waypoint_number", phone.places.all().size() + 1), Canvas.say("save"), name -> phone.places.add(pin.place(name))));
     }
 
     private void held(Canvas c, float seconds) {

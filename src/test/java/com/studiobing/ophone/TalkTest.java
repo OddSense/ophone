@@ -49,14 +49,20 @@ class TalkTest {
         }
 
         void on(TestRelay relay) throws Exception {
+            on(relay, true);
+        }
+
+        /** @param known whether the other one is a contact, or both are only in the list of all players */
+        void on(TestRelay relay, boolean known) throws Exception {
             here = false;
             Path ways = phone.settings.folder().resolve("messages/ways.json");
             Kept.write(ways, Far.Ways.of(List.of(relay.address()), List.of(relay.place())));
             String said = Files.readString(ways);
             assertTrue(said.contains(relay.address()) && !said.contains("wss:") && !said.contains("https:"), "only the made-up relay");
             phone.chats.connect(account);
-            phone.contacts.add(other.account.id(), other.name);
-            phone.look().anywhere = phone.look().invited = true;
+            if (known) phone.contacts.add(other.account.id(), other.name);
+            phone.look().anywhere = phone.look().invited = phone.look().toldListed = true;
+            phone.look().listed = !known;
             phone.chats.meet();
         }
 
@@ -101,7 +107,7 @@ class TalkTest {
         Path folder = shots.folder.resolve("second"), photos = folder.resolve("photos");
         Files.createDirectories(photos);
         // Kai also stands in the world of the test.
-        String other = name.equals("talk-far") || name.equals("talk-group") ? "Zola" : "Kai";
+        String other = name.equals("talk-far") || name.equals("talk-strange") || name.equals("talk-group") ? "Zola" : "Kai";
         me = new Side(shots.phone, "Alex");
         kai = new Side(new Phone(new Settings(folder.resolve("ophone.json")), me.phone.web, new Photos(photos), Voice.NONE), other);
         me.other = kai;
@@ -288,6 +294,55 @@ class TalkTest {
         kai.phone.calls.hangUp();
         until("both are done", () -> !me.phone.calls.busy());
         close();
+    }
+
+    /** Two who only know each other from the list of all players. */
+    @Test
+    void unknown() throws Exception {
+        try (TestRelay relay = new TestRelay()) {
+            start("talk-strange");
+            me.on(relay, false);
+            kai.on(relay, false);
+            until("both are connected", () -> me.phone.chats.far.connected() && kai.phone.chats.far.connected());
+            until("they see each other", () -> me.phone.roster.all().size() == 1 && kai.phone.roster.all().size() == 1);
+            assertEquals("Zola", me.phone.roster.all().getFirst().name);
+
+            // Without unknown callers it stays quiet, and Zola can't tell.
+            me.phone.look().unknownCalls = false;
+            kai.phone.look().callsUnknown = true;
+            kai.phone.chats.talk(kai.phone.roster.all().getFirst());
+            kai.phone.call(kai.phone.roster.all().getFirst().name, false);
+            until("it's in the list of calls", () -> me.phone.calls.past().size() == 1);
+            pause(1500);
+            assertEquals(Calls.State.NONE, me.phone.calls.state());
+            assertEquals(Calls.State.CALLING, kai.phone.calls.state());
+            assertTrue(me.phone.notices.all().isEmpty());
+            kai.phone.calls.hangUp();
+            until("that's over", () -> !kai.phone.calls.busy());
+            pause(2500);
+            assertEquals(1, me.phone.calls.past().size());
+
+            // With them, like at first.
+            me.phone.look().unknownCalls = true;
+            kai.phone.call(kai.phone.roster.all().getFirst().name, false);
+            until("it rings", () -> me.phone.calls.state() == Calls.State.RINGING);
+            pause(400);
+            shots.take("somebody unknown calls");
+            me.phone.answer();
+            pause(900);
+            assertEquals(Calls.State.RINGING, me.phone.calls.state(), "it says first what that means");
+            shots.take("before talking to them");
+            shots.finger.click(Canvas.MIDDLE, Canvas.BOTTOM - 23);
+            assertTrue(me.phone.look().callsUnknown);
+            until("they talk", () -> me.phone.calls.state() == Calls.State.TALKING && kai.phone.calls.state() == Calls.State.TALKING);
+            hears();
+            me.phone.calls.hangUp();
+            until("both are done", () -> !kai.phone.calls.busy() && !me.phone.calls.busy());
+            assertTrue(me.phone.contacts.all().isEmpty() && kai.phone.contacts.all().isEmpty(), "nobody's added by themselves");
+            me.phone.look().unknownCalls = false;
+            assertFalse(me.phone.chats.unknown("Zola"), "they've talked, so Zola still gets through");
+            close();
+        }
     }
 
     /** From another server, over the relays that bring messages. The one in here is made up. */

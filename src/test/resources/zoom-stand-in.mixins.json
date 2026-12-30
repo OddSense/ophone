@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "package": "com.studiobing.ophone.other",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["ZoomMixin", "EarlyZoomMixin"],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

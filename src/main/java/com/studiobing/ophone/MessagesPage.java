@@ -66,6 +66,16 @@ final class MessagesPage extends Page {
             return null;
         }
 
+        boolean typing() {
+            Field field = field();
+            return field != null && field.focused;
+        }
+
+        void type(String text) {
+            Field field = field();
+            if (field != null) field.type(text);
+        }
+
         boolean key(KeyInput input) {
             Field field = field();
             return field != null && field.key(input);
@@ -73,6 +83,8 @@ final class MessagesPage extends Page {
     }
 
     private final TalkList list = new TalkList(this);
+    /** Everybody with a phone. */
+    private @Nullable PlayersView players;
     private @Nullable NewMessage fresh;
     private @Nullable TalkView talk;
     /** Who's in a group, and somebody to add to it. */
@@ -80,19 +92,31 @@ final class MessagesPage extends Page {
     private @Nullable NewMessage adds;
     private @Nullable PhotoView photo;
     final Consent consent;
+    /** A question that's in front of everything else. */
+    private @Nullable Ask ask;
     /** What was begun and not sent yet, for each conversation. */
     private final Map<String, Draft> drafts = new HashMap<>();
     private final Slide slide = new Slide();
     private @Nullable View before;
     private long frame;
+    /** Whether it has already asked about the list of all players since the game was started. */
+    private boolean told;
 
     MessagesPage(Phone phone) {
         super(phone, App.MESSAGES);
         consent = new Consent(phone);
     }
 
+    void ask(Ask what) {
+        ask = what;
+    }
+
+    private boolean asks() {
+        return ask != null && ask.typing();
+    }
+
     private View view() {
-        return photo != null ? photo : adds != null ? adds : group != null ? group : talk != null ? talk : fresh != null ? fresh : list;
+        return photo != null ? photo : adds != null ? adds : group != null ? group : talk != null ? talk : fresh != null ? fresh : players != null ? players : list;
     }
 
     // ---------------------------------------------------------------- getting around
@@ -100,10 +124,13 @@ final class MessagesPage extends Page {
     @Override
     void closed() {
         rest();
+        ask = null;
         list.rest();
         fresh = adds = null;
         group = null;
         photo = null;
+        if (players != null) players.closed();
+        players = null;
         before = null;
         slide.stop();
     }
@@ -151,6 +178,13 @@ final class MessagesPage extends Page {
         go(true);
         fresh = new NewMessage(this, null, false);
         fresh.field().focused = true;
+    }
+
+    /** Everybody with a phone, wherever they are. */
+    void browse() {
+        go(true);
+        players = new PlayersView(this);
+        if (!phone.look().anywhere && phone.chats.far.able()) consent.ask(null);
     }
 
     /** Everything about a group. */
@@ -248,6 +282,10 @@ final class MessagesPage extends Page {
     @Override
     boolean back() {
         if (consent.close()) return true;
+        if (asks()) {
+            ask.close();
+            return true;
+        }
         View now = view();
         if (now.back()) return true;
         if (now == list) return false;
@@ -266,6 +304,9 @@ final class MessagesPage extends Page {
                 slide.go(false);
                 before = now;
             } else fresh = null;
+        } else if (now == players) {
+            players.closed();
+            players = null;
         } else talk = null;
         return true;
     }
@@ -283,8 +324,18 @@ final class MessagesPage extends Page {
     }
 
     @Override
+    boolean pale() {
+        return super.pale() && !(players != null && view() == players && players.colored());
+    }
+
+    @Override
+    boolean paleBelow() {
+        return super.pale();
+    }
+
+    @Override
     boolean touches(Vector2f at) {
-        return !consent.isOpen() && view().touches(at);
+        return !consent.isOpen() && !asks() && view().touches(at);
     }
 
     @Override
@@ -304,39 +355,46 @@ final class MessagesPage extends Page {
 
     @Override
     @Nullable Sheet sheet(Vector2f from, float down) {
-        return consent.isOpen() ? consent.sheet() : view().sheet(from, down);
+        return consent.isOpen() ? consent.sheet() : asks() ? null : view().sheet(from, down);
     }
 
     @Override
     void slide(float by) {
-        if (!consent.isOpen()) view().slide(by);
+        if (!consent.isOpen() && !asks()) view().slide(by);
     }
 
     @Override
     void wheel(Vector2f at, double down) {
-        if (!consent.isOpen()) view().wheel(at, down);
+        if (!consent.isOpen() && !asks()) view().wheel(at, down);
     }
 
     @Override
     void across(Vector2f at, double right) {
-        if (!consent.isOpen()) view().across(at, right);
+        if (!consent.isOpen() && !asks()) view().across(at, right);
     }
 
     @Override
     boolean typing() {
-        Field field = view().field();
-        return field != null && field.focused && !consent.isOpen();
+        if (asks()) return true;
+        return !consent.isOpen() && view().typing();
     }
 
     @Override
     void type(String text) {
-        Field field = view().field();
-        if (field != null) field.type(text);
+        if (asks()) {
+            ask.type(text);
+            return;
+        }
+        view().type(text);
         if (talk != null && view() == talk) talk.typed();
     }
 
     @Override
     boolean key(KeyInput input) {
+        if (asks()) {
+            ask.key(input);
+            return true;
+        }
         return !consent.isOpen() && view().key(input);
     }
 
@@ -368,8 +426,18 @@ final class MessagesPage extends Page {
             view.draw(c);
         }
         // Not over a conversation that was opened from somewhere else.
-        if (view == list && !slide.moves() && !consent.isOpen() && !phone.look().invited && phone.chats.far.able()) consent.ask(null);
+        if (view == list && !slide.moves() && !consent.isOpen() && phone.chats.far.able()) {
+            Look look = phone.look();
+            if (!look.invited) consent.ask(null);
+            else if (look.anywhere && !look.toldListed && !told) {
+                told = true;
+                consent.list();
+            }
+        }
         consent.draw(c, seconds);
+        if (ask == null) return;
+        ask.draw(c, seconds);
+        if (ask.gone()) ask = null;
     }
 
     /** How long the last frame took, for whatever moves. */

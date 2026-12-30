@@ -14,6 +14,8 @@ import java.util.Locale;
 final class TalkList extends MessagesPage.View {
     private static final float ROW = 19.5F, LEFT = Canvas.X + 21, BAR = Canvas.END - 13, PILL = 11, PIN = 29, PINNED = 17, REVEAL = 27;
     private static final int ACROSS = 3, HOLD = 420, FOUND = 30;
+    /** The way to everybody with a phone, above all conversations. */
+    private static final float BROWSE = 14;
 
     private enum Filter {
         ALL("app.messages", Canvas.Mark.CHAT), UNREAD("unread", Canvas.Mark.MAIL), UNKNOWN("unknown_senders", Canvas.Mark.PERSON_CIRCLE);
@@ -39,6 +41,8 @@ final class TalkList extends MessagesPage.View {
     private final Popup popup = new Popup();
     private final List<Place> places = new ArrayList<>();
     private final long[] frame = {0};
+    /** Where the way to all players is, or far away. */
+    private float browse = -999;
     private Filter filter = Filter.ALL;
 
     private final Vector2f start = new Vector2f(), last = new Vector2f();
@@ -147,6 +151,10 @@ final class TalkList extends MessagesPage.View {
         if (along) return;
         search.focused = false;
         Place place = place(at);
+        if (swiped == null && browses(at) && browses(start)) {
+            page.browse();
+            return;
+        }
         if (swiped != null) {
             Chats.Talk talk = swiped;
             if (place != null && place.talk == talk && (slid < 0 ? at.x > Canvas.RIGHT + slid : at.x < Canvas.X + slid)) {
@@ -162,6 +170,10 @@ final class TalkList extends MessagesPage.View {
             if (place.line == null) page.show(place.talk);
             else page.show(place.talk, place.line);
         }
+    }
+
+    private boolean browses(Vector2f at) {
+        return at.y >= Math.max(browse, Canvas.LARGE) && at.y < Math.min(browse + BROWSE, BAR);
     }
 
     /** Whether it should really go. */
@@ -197,6 +209,7 @@ final class TalkList extends MessagesPage.View {
         float seconds = MessagesPage.seconds(frame);
         c.back();
         places.clear();
+        browse = -999;
         if (down && !along && !across && swiped == null && Util.getMeasuringTimeMs() - since > HOLD) {
             Place place = held;
             if (place != null) hold(place);
@@ -208,12 +221,12 @@ final class TalkList extends MessagesPage.View {
         else {
             List<Chats.Talk> all = new ArrayList<>(filter == Filter.UNKNOWN ? phone.chats.strangers() : phone.chats.all());
             if (filter == Filter.UNREAD) all.removeIf(talk -> talk.unread == 0);
-            if (filter == Filter.ALL) y = pinned(c, all, y);
+            if (filter == Filter.ALL) y = pinned(c, all, players(c, y));
             for (Chats.Talk talk : all) {
                 row(c, talk, null, y);
                 y += ROW;
             }
-            if (all.isEmpty() && y == from) c.lines(Canvas.say("no_messages"), 80, 0.55F, Canvas.SOFT);
+            if (all.isEmpty() && y == from + (filter == Filter.ALL ? BROWSE : 0)) c.lines(Canvas.say("no_messages"), 80, 0.55F, Canvas.SOFT);
         }
         scroll.fit(y - from + Canvas.BOTTOM - BAR + 3, Canvas.BOTTOM - Canvas.LARGE);
         c.clip();
@@ -228,7 +241,7 @@ final class TalkList extends MessagesPage.View {
             c.titleButton(Canvas.Mark.BACK, false, phone::back);
         }
         c.titleButton(Canvas.Mark.FILTER, true, this::filters);
-        if (filter == Filter.ALL && phone.chats.strangers().stream().anyMatch(talk -> talk.unread > 0)) c.disc(Canvas.RIGHT - 4.3F, Canvas.TOP + 1.9F, 1.5F, Canvas.BLUE);
+        if (filter == Filter.ALL && !phone.look().unknownMessages && phone.chats.strangers().stream().anyMatch(talk -> talk.unread > 0)) c.disc(Canvas.RIGHT - 4.3F, Canvas.TOP + 1.9F, 1.5F, Canvas.BLUE);
         float left = Canvas.X + 4, wide = Canvas.WIDTH - 8 - PILL - 2;
         c.spot(left - 1, BAR, wide + 1, PILL + 2, () -> search.focused = true);
         c.glass(left, BAR + 0.5F, wide, PILL, PILL / 2, Canvas.bar(false));
@@ -254,10 +267,25 @@ final class TalkList extends MessagesPage.View {
         popup.open(Canvas.RIGHT - 3, Canvas.TOP + 12, false, all);
     }
 
+    private float players(Canvas c, float y) {
+        browse = y;
+        int count = phone.roster.all().size();
+        boolean lit = c.mouse != null && !popup.isOpen() && c.mouse.x >= Canvas.X && c.mouse.x < Canvas.RIGHT && browses(c.mouse);
+        if (lit) c.rect(Canvas.X, y, Canvas.WIDTH, BROWSE, Canvas.isDark() ? 0xFF1C1C1E : 0xFFF0F0F3);
+        c.fade(Canvas.X + 7.4F, y + 2, 10, 10, 5, 0xFF4DA3FF, Canvas.BLUE);
+        c.mark(Canvas.Mark.PEOPLE, Canvas.X + 8.8F, y + 3.4F, 7.2F, Canvas.WHITE);
+        c.tight(count < 2 ? Canvas.say("browse_players") : Canvas.say("browse_all", count), LEFT, y + 5.3F, 0.46F, Canvas.RIGHT - 8 - LEFT, Canvas.INK);
+        c.mark(Canvas.Mark.NEXT, Canvas.RIGHT - 6.1F, y + 5.3F, 3.4F, Canvas.FAINT);
+        c.rect(LEFT, y + BROWSE - 0.2F, Canvas.RIGHT - LEFT, 0.2F, Canvas.LINE);
+        return y + BROWSE;
+    }
+
     /** Takes the pinned ones out of the others. */
     private float pinned(Canvas c, List<Chats.Talk> all, float y) {
         List<Chats.Talk> pins = all.stream().filter(talk -> talk.pinned).toList();
         if (pins.isEmpty()) return y;
+        // What somebody has said last is above their picture.
+        y += 3;
         all.removeAll(pins);
         float part = Canvas.WIDTH / (float) ACROSS;
         for (int i = 0; i < pins.size(); i++) {

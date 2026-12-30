@@ -118,7 +118,7 @@ final class Canvas {
         ADD_PERSON, SPEED, POWER, CROP, WAND, DUMBBELL, BELL_OFF, PHONE, IMAGE, GAME, TODAY, ROCKET, LAYERS, KEYPAD, RECORD, EYE, EYE_OFF, PENCIL,
         DOCUMENT, HOURGLASS, BED, REDO, DOWN, UP, DOWNLOAD, WAVEFORM, BATTERY, LOW_POWER, DARK_MODE, TEXT_SIZE, LINK, KEY, BOOK, CART, TV, BRUSH, FILM,
         PERSON_CIRCLE, SWAP_CAMERA, MAP, SPLIT, GEAR, SHIELD, FILTER, SORT, HIDE_LIST, JUMP, SWORD, PICKAXE, GIFT, NEWS, BRIEFCASE, SIRI, FLASH_OFF,
-        STAND, CONTRAST_AA, QUOTE, BACK_10, FORWARD_10, PAW, FOOD, BALL, CAR, BULB, FLAG
+        STAND, CONTRAST_AA, QUOTE, BACK_10, FORWARD_10, PAW, FOOD, BALL, CAR, BULB, FLAG, PLANE, COMMENT
     }
 
     /** What the weather can be, on the same sheet after the marks. */
@@ -757,7 +757,7 @@ final class Canvas {
     void title(String text, Runnable back) {
         rect(X, TOP, WIDTH, LIST - TOP, ground);
         float size = 0.52F;
-        boldCentered(boldFit(text, size, WIDTH - 34), MIDDLE, TOP + 3.5F, size, INK);
+        boldCentered(boldFit(text, size, WIDTH - 27), MIDDLE, TOP + 3.5F, size, INK);
         titleButton(Mark.BACK, false, back);
     }
 
@@ -811,9 +811,13 @@ final class Canvas {
 
     /** Only words, like the way to say no. */
     void link(String text, float y, Runnable action) {
+        link(text, y, BLUE, action);
+    }
+
+    void link(String text, float y, int color, Runnable action) {
         float size = 0.5F, wide = width(text) * size;
         boolean lit = lit(spot(MIDDLE - wide / 2 - 4, y - 3, wide + 8, 10, action));
-        centered(text, MIDDLE, y, size, lit ? INK : BLUE);
+        centered(text, MIDDLE, y, size, lit ? INK : color);
     }
 
     void link(String text, float x, float y, float size, int color, Runnable action) {

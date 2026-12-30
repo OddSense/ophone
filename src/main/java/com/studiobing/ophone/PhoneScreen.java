@@ -22,6 +22,10 @@ final class PhoneScreen extends Screen {
     /** What the finger is doing since it came down. */
     private enum Finger {
         NONE,
+        /** The picture of the screen in the corner. */
+        SNAP,
+        /** Makes the flashlight in the island stronger, weaker, wider or narrower. */
+        TORCH,
         /** Pushes the lock screen up, looks through what's on it, or holds it to change it. */
         LOCK,
         /** One of the things on the lock screen, to the side to get rid of it. */
@@ -108,6 +112,7 @@ final class PhoneScreen extends Screen {
     /** Before every picture. */
     void draws() {
         phone.stopped = finger == Finger.LINE && rests();
+        if (Util.getMeasuringTimeMs() - rightAt > WAITS) goesBack();
     }
 
     /** Whether the finger is down. */
@@ -131,6 +136,7 @@ final class PhoneScreen extends Screen {
     /** The finger is gone, whatever it was doing. */
     void leave() {
         cancel();
+        waits = false;
         if (looks != null) looks.look(Web.Touch.UP, new Vector2f(Canvas.MIDDLE, Canvas.Y + Canvas.HEIGHT / 2F));
         looks = null;
     }
@@ -149,12 +155,22 @@ final class PhoneScreen extends Screen {
             if (click.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) close();
             return true;
         }
+        long now = Util.getMeasuringTimeMs();
+        if (phone.look().snaps && both(click.button(), at, now)) {
+            leave();
+            phone.snaps.take();
+            return true;
+        }
+        if (click.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) leftAt = now;
+        if (click.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT) rightAt = now;
         if (click.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT && phone.page() instanceof SitePage site && !phone.locked() && site.looks(at)) {
             looks = site;
             site.look(Web.Touch.DOWN, at);
             return true;
         }
-        if (click.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT || click.button() == GLFW.GLFW_MOUSE_BUTTON_4) phone.back();
+        // The left one could still come, and then it's both.
+        if (click.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT && phone.look().snaps) waits = true;
+        else if (click.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT || click.button() == GLFW.GLFW_MOUSE_BUTTON_4) phone.back();
         if (click.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return true;
         start.set(at);
         last.set(at);
@@ -176,13 +192,34 @@ final class PhoneScreen extends Screen {
         return true;
     }
 
+    /** Nobody presses two buttons in the very same moment, so the second one has a little time, and the first one does nothing until then. */
+    private static final int WAITS = 110, TOGETHER = 240;
+    private long leftAt = -TOGETHER, rightAt = -TOGETHER;
+    private boolean waits;
+
+    /** Whether this is the second one of both. */
+    private boolean both(int button, Vector2f at, long now) {
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) return (waits || looks != null) && now - rightAt < WAITS * 2;
+        return button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && finger != Finger.NONE && now - leftAt < TOGETHER && at.distance(start) < TAP * 2;
+    }
+
+    private void goesBack() {
+        if (!waits) return;
+        waits = false;
+        phone.back();
+    }
+
     private Finger begin(Vector2f at) {
         Page page = phone.page();
         Shade shade = phone.shade;
         boolean glass = at.x >= Canvas.X && at.x < Canvas.RIGHT && at.y >= Canvas.Y && at.y < Canvas.BOTTOM;
         if (!glass) return pressed != null && (pressed.action() == phone.up || pressed.action() == phone.down) ? Finger.KEY : Finger.PRESS;
         if (phone.battery.dead()) return Finger.NONE;
+        if (phone.snaps.has(at.x, at.y)) return Finger.SNAP;
         if (phone.siri.on()) return Finger.PRESS;
+        if (phone.island.grabs(at.x, at.y)) return Finger.TORCH;
+        // Next to it, it's in nobody's way.
+        if (phone.island.free()) phone.island.shut();
         if (phone.island.isOpen()) return Finger.PRESS;
         if (phone.drops.covers()) return at.y >= Canvas.END && phone.drops.leaves() ? Finger.LINE : Finger.PRESS;
         if (phone.locked() && phone.front.editing()) return Finger.FRONT;
@@ -253,6 +290,10 @@ final class PhoneScreen extends Screen {
                     finger = phone.locked() ? Finger.LOCK : Finger.TOP;
                 }
             }
+            case TORCH -> {
+                if (at.distance(start) > TAP) phone.island.drag(at.x - last.x, at.y - last.y);
+            }
+            case SNAP -> phone.snaps.push(at.x - start.x);
             case PAGE -> phone.page().drag(at);
             case HOME -> phone.home.drag(at);
             case PRESS -> {
@@ -326,6 +367,10 @@ final class PhoneScreen extends Screen {
             looks = null;
             return true;
         }
+        if (click.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT && waits) {
+            goesBack();
+            return true;
+        }
         if (finger == Finger.NONE || click.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return false;
         Vector2f at = on(click.x(), click.y());
         up(at, at.distance(start) < TAP * 1.5F);
@@ -349,7 +394,8 @@ final class PhoneScreen extends Screen {
         if (was == Finger.HOME) phone.home.cancel();
         if (was == Finger.APPS) phone.shade.deck.let(new Vector2f());
         if (was == Finger.SHEET) sheet.let(0);
-        if (was == Finger.PAGE && phone.page() != null) phone.page().up(last);
+        if (was == Finger.PAGE && phone.page() != null) phone.page().lost();
+        if (was == Finger.SNAP) phone.snaps.let(false);
     }
 
     private boolean rests() {
@@ -388,6 +434,11 @@ final class PhoneScreen extends Screen {
                 boolean open = phone.island.isOpen();
                 phone.island.release();
                 if (!open && tap && pressed != null && pressed.has(at)) pressed.action().run();
+            }
+            case SNAP -> phone.snaps.let(tap);
+            case TORCH -> {
+                phone.island.release();
+                if (tap && pressed != null && pressed.has(at)) pressed.action().run();
             }
             case FRONT -> {
                 if (tap && pressed != null && pressed.has(at)) pressed.action().run();

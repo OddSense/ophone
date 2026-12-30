@@ -43,14 +43,15 @@ final class Glow {
         .withBlend(new BlendFunction(SourceFactor.ONE, DestFactor.ONE)).withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST).withDepthWrite(false).withCull(true).build();
     private static final BlockRenderLayer[] SOLID = {BlockRenderLayer.SOLID, BlockRenderLayer.CUTOUT}, CLEAR = {BlockRenderLayer.TRANSLUCENT, BlockRenderLayer.TRIPWIRE};
 
-    final Scenery scenery = new Scenery(Beam.FAR, 2);
+    final Scenery scenery = new Scenery(Beam.FAR, 3);
     private final RawProjectionMatrix lens = new RawProjectionMatrix("oPhone flashlight");
 
     /**
      * @param eye   where it's seen from
      * @param solid whether to light everything that nobody can look through, and clear for the rest
      */
-    void draw(ClientWorld world, Vec3d eye, Matrix4f turn, Matrix4f projection, GpuTextureView color, GpuTextureView depth, Vec3d from, Vector3f aim, float far, float strong, boolean solid, boolean clear) {
+    void draw(ClientWorld world, Vec3d eye, Matrix4f turn, Matrix4f projection, GpuTextureView color, GpuTextureView depth, Vec3d from, Vector3f aim, float far, float strong, float spot, float spill, boolean solid, boolean clear) {
+        scenery.reach = Math.min(Beam.FAR, far + 2);
         List<Scenery.Section> sections = scenery.seen(world, eye, new FrustumIntersection(new Matrix4f(projection).mul(turn)));
         // Only what the cone can touch.
         sections.removeIf(one -> {
@@ -64,6 +65,7 @@ final class Glow {
         Matrix4f how = new Matrix4f();
         how.setColumn(0, new Vector4f(aim, strong * 1.75F));
         how.setColumn(1, new Vector4f((float) (from.x - eye.x), (float) (from.y - eye.y), (float) (from.z - eye.z), far));
+        how.setColumn(2, new Vector4f(spot, spill, 0, 0));
         var places = new DynamicUniforms.TransformsValue[sections.size()];
         for (int i = 0; i < places.length; i++) {
             Scenery.Section one = sections.get(i);

@@ -83,6 +83,31 @@ class MapTest {
             if (shown == v) assertArrayEquals(at, under, "at " + at[0] + ", " + at[1]);
             else System.out.println("hidden: " + at[0] + ", " + at[1] + " at " + ground + ", shown at " + (at[1] - shown - 1));
         }
+        // Going up doesn't move anybody on the map.
+        var player = client.player;
+        double east = player.getX(), south = player.getZ();
+        int feet = Stage.ground((int) Math.floor(east), (int) Math.floor(south)) + 1;
+        ((Stage.Player) player).flies = true;
+        for (double up : new double[]{0.4, 1.3, 12, 60, 180}) {
+            stage.move(east, feet + up, south, player.getYaw());
+            for (int i = 0; i < 40; i++) {
+                MapsPage.down(player);
+                Thread.sleep(20);
+            }
+            assertEquals(south - feet, MapsPage.down(player), 0.02, "this high up: " + up);
+        }
+        draw("map-flying");
+        ((Stage.Player) player).flies = false;
+        // Nor does digging down, and in a cellar it's the floor.
+        for (int[] deep : new int[][]{{feet - 50, feet}, {feet - 5, feet - 5}}) {
+            stage.move(east, deep[0], south, player.getYaw());
+            for (int i = 0; i < 40; i++) {
+                MapsPage.down(player);
+                Thread.sleep(20);
+            }
+            assertEquals(south - deep[1], MapsPage.down(player), 0.02, "at " + deep[0]);
+        }
+        stage.move(east, feet, south, player.getYaw());
         for (float zoom : new float[]{4, 1, 0.4F, 0.125F}) {
             PictureTest.set(page, MapsPage.class, "zoom", zoom);
             draw("map-" + zoom);

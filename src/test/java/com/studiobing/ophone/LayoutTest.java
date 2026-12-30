@@ -109,6 +109,8 @@ class LayoutTest {
         Layout layout = Layout.fresh(List.of());
         Layout.Item photos = layout.with(App.PHOTOS), notes = layout.with(App.NOTES), maps = layout.with(App.MAPS), weather = layout.with(App.WEATHER);
         assertNotNull(photos);
+        // One page can be full, so this makes some room first.
+        layout.pages.getFirst().remove(layout.with(App.CUBIT));
         assertEquals("0,3 2,2 3,2 1,3", at(maps) + " " + at(photos) + " " + at(weather) + " " + at(notes));
         // To the front, and the others close the gap.
         layout.put(notes, 0, 0, 2, notes.x, notes.y);

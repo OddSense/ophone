@@ -725,7 +725,9 @@ public final class Web {
     // ---------------------------------------------------------------- the finger
 
     public enum Touch {
-        DOWN("touchStart", "mousePressed"), MOVE("touchMove", "mouseMoved"), UP("touchEnd", "mouseReleased");
+        DOWN("touchStart", "mousePressed"), MOVE("touchMove", "mouseMoved"), UP("touchEnd", "mouseReleased"),
+        /** Gone without a press, somewhere that nothing is. */
+        LOST("touchCancel", "mouseReleased");
 
         private final String finger, mouse;
 
@@ -750,11 +752,11 @@ public final class Web {
 
     private static void touch(Tab tab, Touch what, double x, double y) {
         if (tab.computer) {
-            tab.send("Input.dispatchMouseEvent", "type", what.mouse, "x", x, "y", y, "button", "left", "buttons", what == Touch.UP ? 0 : 1, "clickCount", 1);
+            tab.send("Input.dispatchMouseEvent", "type", what.mouse, "x", x, "y", y, "button", "left", "buttons", what == Touch.UP || what == Touch.LOST ? 0 : 1, "clickCount", 1);
             return;
         }
         var points = new com.google.gson.JsonArray();
-        if (what != Touch.UP) points.add(Tab.json("x", x, "y", y));
+        if (what != Touch.UP && what != Touch.LOST) points.add(Tab.json("x", x, "y", y));
         tab.send("Input.dispatchTouchEvent", "type", what.finger, "touchPoints", points);
     }
 
@@ -887,6 +889,11 @@ public final class Web {
     /** Something to call with, which has nothing to do with the websites and stays until it's closed. */
     public Telephone telephone(Telephone.Ear ear) {
         return new Telephone(folder, more, servers, ear);
+    }
+
+    /** Something for a live, which has nothing to do with the websites either. */
+    public Broadcast broadcast(Broadcast.Ear ear) {
+        return new Broadcast(folder, more, ear);
     }
 
     /** Tests stay on this computer. */

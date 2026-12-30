@@ -56,6 +56,8 @@ import java.util.UUID;
 /** A player on a server with others, in a little world of the game's own blocks. None of it runs, but the phone can look at all of it. */
 final class Stage {
     static final class Player extends ClientPlayerEntity {
+        boolean flies;
+
         private Player() {
             super(null, null, null, null, null, null, false);
         }
@@ -67,7 +69,7 @@ final class Stage {
 
         @Override
         public boolean isOnGround() {
-            return true;
+            return !flies;
         }
 
         @Override

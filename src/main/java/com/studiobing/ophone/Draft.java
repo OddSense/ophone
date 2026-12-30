@@ -11,7 +11,7 @@ import java.util.List;
 
 /** What's being written in a conversation, with photos that go along and the message it answers. It stays there until it's sent. */
 final class Draft {
-    private static final float SIZE = Bubbles.SIZE, LINE = Bubbles.LINE, ONE = 11, THUMB = 17, REPLY = 9;
+    private static final float SIZE = Bubbles.SIZE, LINE = Bubbles.LINE, ONE = 11, THUMB = 17, MAP = 29, REPLY = 9;
     private static final float BOTTOM = Canvas.END - 1.5F, FACE = 6;
     private static final int ROWS = 5, MOST_PHOTOS = 10;
 
@@ -21,12 +21,19 @@ final class Draft {
     private final float left, room;
     final List<Path> photos = new ArrayList<>();
     Chats.@Nullable Line about;
+    /** Where the player was when they've put it in here. */
+    @Nullable Pin pin;
     /** What the rows were broken for. */
     private String broken = "";
     private List<int[]> rows = List.of(new int[]{0, 0});
     /** The first row that's in sight, and how far the photos have been moved. */
     private int first;
     private float aside;
+    /** The color of the button to send, or 0 for the usual one, and whether there isn't one because there's a larger one somewhere else. */
+    int color;
+    /** What the hint is written in, or 0 for the usual one. */
+    int soft;
+    boolean bare;
     /** How far it's up, because something else is below it, and how far the button for emoji has made room for the one to send. */
     float lift;
     private float makes;
@@ -41,7 +48,7 @@ final class Draft {
     }
 
     boolean empty() {
-        return field.text.isBlank() && photos.isEmpty();
+        return field.text.isBlank() && photos.isEmpty() && pin == null;
     }
 
     void add(Path photo) {
@@ -54,6 +61,7 @@ final class Draft {
         field.set("", false);
         photos.clear();
         about = null;
+        pin = null;
         first = 0;
         aside = 0;
     }
@@ -67,7 +75,12 @@ final class Draft {
     }
 
     private float high() {
-        return Math.min(ROWS, rows().size()) * LINE + ONE - LINE + (photos.isEmpty() ? 0 : THUMB + 3) + (about == null ? 0 : REPLY);
+        return Math.min(ROWS, rows().size()) * LINE + ONE - LINE + (strip() ? THUMB + 3 : 0) + (about == null ? 0 : REPLY);
+    }
+
+    /** Whether something is above the words. */
+    private boolean strip() {
+        return !photos.isEmpty() || pin != null;
     }
 
     private float bottom() {
@@ -85,7 +98,7 @@ final class Draft {
 
     boolean onPhotos(Vector2f at) {
         float top = top() + (about == null ? 0 : REPLY);
-        return !photos.isEmpty() && at.x >= left && at.y >= top && at.y < top + THUMB + 3;
+        return strip() && at.x >= left && at.y >= top && at.y < top + THUMB + 3;
     }
 
     void push(float by) {
@@ -146,17 +159,17 @@ final class Draft {
             c.rect(left + 4, top + REPLY - 0.1F, wide - 8, 0.2F, Canvas.LINE);
             cross(c, left + wide - 5.5F, top + 4.6F, () -> about = null);
         }
-        if (!photos.isEmpty()) photos(c, phone, left, top + (about == null ? 0 : REPLY), wide);
+        if (strip()) photos(c, phone, left, top + (about == null ? 0 : REPLY), wide);
         text(c, left + 4, hint);
         long now = Util.getMeasuringTimeMs();
-        makes = Phone.toward(makes, empty() ? 0 : 1, Math.clamp((now - frame) / 1000F, 0, 0.1F) * 18);
+        makes = Phone.toward(makes, empty() || bare ? 0 : 1, Math.clamp((now - frame) / 1000F, 0, 0.1F) * 18);
         frame = now;
         float middleX = Canvas.RIGHT - 3 - ONE / 2, middleY = bottom() - ONE / 2, face = middleX - 0.3F - 8 * makes;
         boolean over = c.lit(c.spot(face - 4, middleY - ONE / 2, 8, ONE, faces));
-        c.mark(Canvas.Mark.EMOJI, face - 2.7F, middleY - 2.7F, 5.4F, open ? Canvas.BLUE : over ? Canvas.INK : Canvas.SOFT);
-        if (empty()) return;
+        c.mark(Canvas.Mark.EMOJI, face - 2.7F, middleY - 2.7F, 5.4F, open ? Canvas.BLUE : over ? Canvas.INK : soft != 0 ? soft : Canvas.SOFT);
+        if (empty() || bare) return;
         boolean lit = c.lit(c.spot(middleX - ONE / 2, middleY - ONE / 2, ONE, ONE, send));
-        int color = green ? Canvas.GREEN : Canvas.BLUE;
+        int color = this.color != 0 ? this.color : green ? Canvas.GREEN : Canvas.BLUE;
         c.disc(middleX, middleY, 4.2F, lit ? Canvas.mix(color, Canvas.WHITE, 0.2F) : color);
         c.mark(Canvas.Mark.SEND, middleX - 3.9F, middleY - 3.9F, 7.8F, Canvas.WHITE);
     }
@@ -168,7 +181,7 @@ final class Draft {
     }
 
     private void photos(Canvas c, Phone phone, float left, float top, float wide) {
-        float all = 0;
+        float all = pin == null ? 0 : MAP + 1.5F;
         float[] wides = new float[photos.size()];
         for (int i = 0; i < wides.length; i++) {
             Photos.Shown small = phone.photos.small(photos.get(i));
@@ -178,6 +191,13 @@ final class Draft {
         aside = Math.clamp(aside, 0, Math.max(0, all + 2.5F - wide));
         c.sides(left + 1, left + wide - 1);
         float x = left + 2 - aside;
+        if (pin != null) {
+            Glimpse.draw(c, phone.atlas, pin, x, top + 2, MAP, THUMB, 3.4F, 0.6F);
+            c.mark(Canvas.Mark.PIN, x + MAP / 2 - 3.4F, top + 2 + THUMB / 2 - 6.4F, 6.8F, Canvas.WHITE);
+            c.mark(Canvas.Mark.PIN, x + MAP / 2 - 3, top + 2 + THUMB / 2 - 6, 6, Canvas.RED);
+            if (x + MAP - 3 > left && x + MAP - 3 < left + wide) cross(c, x + MAP - 3.4F, top + 5.4F, () -> pin = null);
+            x += MAP + 1.5F;
+        }
         for (int i = 0; i < wides.length; i++) {
             Path photo = photos.get(i);
             Photos.Shown small = phone.photos.small(photo);
@@ -197,7 +217,7 @@ final class Draft {
         first = Math.clamp(first, Math.max(0, caret - shown + 1), caret);
         first = Math.min(first, rows.size() - shown);
         float top = textTop();
-        if (field.text.isEmpty()) c.text(hint, x, top + 0.75F, SIZE, Canvas.SOFT);
+        if (field.text.isEmpty()) c.text(hint, x, top + 0.75F, SIZE, soft != 0 ? soft : Canvas.SOFT);
         for (int i = 0; i < shown; i++) {
             int[] row = rows.get(first + i);
             String text = field.text.substring(row[0], row[1]);

@@ -1,11 +1,19 @@
 package com.studiobing.ophone;
 
+import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.textures.GpuTexture;
 import com.mojang.blaze3d.textures.GpuTextureView;
+import com.studiobing.ophone.far.Bit;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.texture.NativeImage;
+import net.minecraft.client.util.ScreenshotRecorder;
 import org.jspecify.annotations.Nullable;
+import org.lwjgl.system.MemoryUtil;
+
+import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * What the camera app sees. The game has drawn the world by the time the phone is drawn, and nothing on top of it yet, so with the phone held up it's a
@@ -22,7 +30,7 @@ final class Viewfinder {
     private @Nullable GpuTextureView copyView;
     private final Scenery scenery = new Scenery();
     private @Nullable Lens lens;
-    private boolean lensed;
+    private boolean lensed, front;
     /** From -1 to 1, for photos that should be darker or brighter. */
     float light;
 
@@ -60,6 +68,7 @@ final class Viewfinder {
         boolean up = phone.up();
         zoom = (float) Math.exp(Phone.toward((float) Math.log(zoom), (float) Math.log(wanted), seconds * 13));
         if (Math.abs(zoom - wanted) < 0.004F * wanted) zoom = wanted;
+        front = selfie;
         lensed = selfie && !up && MinecraftClient.getInstance().player != null;
         if (lensed) {
             if (lens == null) lens = new Lens(scenery);
@@ -89,6 +98,35 @@ final class Viewfinder {
         }
         // All of it, because the game stretches what it copies from anywhere but the corner.
         device.createCommandEncoder().copyTextureToTexture(from, copy, 0, 0, 0, 0, 0, width, height);
+    }
+
+    /** Who can be seen in as much of it as a photo or a video of this shape keeps. */
+    List<Bit.Tag> players(float shape) {
+        GpuTexture picture = lens == null ? null : lens.picture();
+        Sight sight = !lensed ? phone.beam.sight() : picture == null ? null : new Sight(lens.eye, lens.turned, lens.through, (float) picture.getWidth(0) / picture.getHeight(0));
+        return sight == null ? List.of() : sight.players(crop, shape, front);
+    }
+
+    /** Brings all of what it sees right now to whoever wants to keep it. */
+    void take(Consumer<NativeImage> to) {
+        GpuTexture picture = lensed && lens != null ? lens.picture() : null;
+        if (picture == null) {
+            ScreenshotRecorder.takeScreenshot(MinecraftClient.getInstance().getFramebuffer(), to);
+            return;
+        }
+        int width = picture.getWidth(0), height = picture.getHeight(0), row = width * 4;
+        var device = RenderSystem.getDevice();
+        GpuBuffer buffer = device.createBuffer(() -> "oPhone selfie", GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_MAP_READ, row * height);
+        device.createCommandEncoder().copyTextureToBuffer(picture, buffer, 0, () -> {
+            NativeImage image = new NativeImage(width, height, false);
+            try (buffer; var view = device.createCommandEncoder().mapBuffer(buffer, true, false)) {
+                long from = MemoryUtil.memAddress(view.data()), into = image.imageId();
+                // The graphics chip starts at the bottom, and nothing in a photo is clear.
+                for (int y = 0; y < height; y++) MemoryUtil.memCopy(from + (long) (height - 1 - y) * row, into + (long) y * row, row);
+                for (long at = into + 3, end = into + (long) row * height; at < end; at += 4) MemoryUtil.memPutByte(at, (byte) 255);
+            }
+            to.accept(image);
+        }, 0);
     }
 
     /** Draws as much of it as fits into this place. It's the same part that a photo or a video keeps, and never mirrored, so a selfie's arm is where the hand is. */

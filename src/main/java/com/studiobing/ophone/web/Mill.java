@@ -41,7 +41,7 @@ public final class Mill implements Chrome.Events, AutoCloseable {
     Mill(Chrome chrome) throws IOException {
         this.chrome = chrome;
         // In front it would push the site that's open aside, whose picture gets another shape then.
-        target = chrome.ask(null, "Target.createTarget", Tab.json("url", "about:blank", "background", true), 20).get("targetId").getAsString();
+        target = chrome.page(true, 20);
         session = chrome.ask(null, "Target.attachToTarget", Tab.json("targetId", target, "flatten", true), 20).get("sessionId").getAsString();
         chrome.listeners.add(this);
         try {

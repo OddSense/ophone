@@ -213,11 +213,15 @@ final class Groups {
 
     /** To one of them. Returns which way it went, or null if there's none. */
     private Chats.@Nullable Way send(Letter.Member to, Group group, String id, long time, Letter.Kind kind, String text, @Nullable String about) {
+        return send(to, group, id, time, kind, text, about, null);
+    }
+
+    private Chats.@Nullable Way send(Letter.Member to, Group group, String id, long time, Letter.Kind kind, String text, @Nullable String about, byte @Nullable [] view) {
         Chats.Way way = way(to);
         if (way == null) return null;
         Letter.Group what = whole(group);
         if (way == Chats.Way.FAR) {
-            chats.far.group(to.player(), id, time, kind, text, about, what);
+            chats.far.group(to.player(), id, time, kind, text, about, what, view);
             return way;
         }
         boolean told = way == Chats.Way.PHONE && kind != Letter.Kind.GROUP && !group.told.add(to.name());
@@ -225,6 +229,7 @@ final class Groups {
         byte[] packed = pack(new Letter(id, time, nobody, nobody, kind, text, null, about, List.of(), told ? new Letter.Group(group.id, "", group.stamp, List.of()) : what));
         if (way == Chats.Way.HERE) {
             chats.handoff.tell(to.name(), OVER, packed);
+            chats.show(to.name(), text, view);
             return way;
         }
         List<String> texts = slips.cut(packed);
@@ -250,7 +255,7 @@ final class Groups {
         line.id = Letter.newId();
         line.states = new LinkedHashMap<>();
         for (Letter.Member one : group.members) {
-            Chats.Way way = send(one, group, line.id, line.time, Letter.Kind.TEXT, line.text, line.about);
+            Chats.Way way = send(one, group, line.id, line.time, Letter.Kind.TEXT, line.text, line.about, line.map());
             line.states.put(key(one), way == null ? Far.State.LOST : way == Chats.Way.FAR ? Far.State.WAITING : Far.State.ARRIVED);
         }
         judge(talk, line);

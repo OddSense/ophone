@@ -3,7 +3,6 @@ package com.studiobing.ophone;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.network.PlayerListEntry;
-import net.minecraft.client.network.ServerInfo;
 import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
@@ -12,6 +11,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -34,6 +34,8 @@ final class Contacts {
         boolean favorite, blocked;
         /** What's behind them on their profile, or 0 for the color they get from their skin or their name. */
         int color;
+        /** The picture that somebody has chosen for them on this phone, by its name in the folder for that, or null for their skin. */
+        @Nullable String photo;
         /** Not in the address book, and only remembered because they're blocked. */
         boolean hidden;
         /** When they were last on the same server, or 0, and what that's called. */
@@ -65,6 +67,7 @@ final class Contacts {
             copy.day = day;
             copy.favorite = favorite;
             copy.color = color;
+            copy.photo = photo;
             copy.blocked = blocked;
             copy.hidden = hidden;
             copy.seen = seen;
@@ -78,6 +81,7 @@ final class Contacts {
             if (nickname == null) nickname = "";
             if (note == null) note = "";
             if (where == null) where = "";
+            if (photo != null && !Faces.FILE.matcher(photo).matches()) photo = null;
             if (month < 1 || month > 12 || day < 1 || day > ContactForm.days(month)) month = day = 0;
             return true;
         }
@@ -92,7 +96,7 @@ final class Contacts {
 
     /** Also the ones from other editions of the game, which some servers put a dot in front of. */
     static final Pattern PLAYER = Pattern.compile("[.*]?\\w{1,16}");
-    private static final Comparator<Contact> ORDER = Comparator.comparing(Contact::title, String.CASE_INSENSITIVE_ORDER).thenComparing(one -> one.name);
+    static final Comparator<Contact> ORDER = Comparator.comparing(Contact::title, String.CASE_INSENSITIVE_ORDER).thenComparing(one -> one.name);
     private static final int LOOK = 40, SAVE = 20 * 60 * 3;
     /** There's only one phone, and names are needed everywhere on it. */
     private static @Nullable Contacts book;
@@ -110,6 +114,7 @@ final class Contacts {
 
     Contacts(Path file) {
         this.file = file;
+        faces.folder = file.resolveSibling("contact photos");
         Saved read = Kept.read(file, Saved.class);
         saved = read == null ? new Saved() : read;
         if (saved.me == null) saved.me = new Contact();
@@ -161,6 +166,13 @@ final class Contacts {
         return null;
     }
 
+    /** Everybody whose account is known, also the ones who are only remembered because they're blocked. */
+    Map<UUID, Contact> accounts() {
+        Map<UUID, Contact> all = new java.util.HashMap<>();
+        for (Contact one : saved.contacts) if (one.uuid != null) all.put(one.uuid, one);
+        return all;
+    }
+
     /** The player, with a name and an account that are always the ones that are signed in. */
     Contact me() {
         MinecraftClient client = MinecraftClient.getInstance();
@@ -198,6 +210,14 @@ final class Contacts {
         return one;
     }
 
+    /** Shows them with another picture from now on, or with their skin again. */
+    void photo(Contact one, @Nullable String photo) {
+        if (java.util.Objects.equals(photo, one.photo)) return;
+        if (one.photo != null) faces.forget(one.photo);
+        one.photo = photo;
+        changed();
+    }
+
     /** Whoever's blocked stays that way. */
     void remove(Contact one) {
         if (!has(one)) return;
@@ -206,7 +226,9 @@ final class Contacts {
             one.favorite = false;
             one.nickname = one.note = "";
             one.month = one.day = 0;
+            photo(one, null);
         } else saved.contacts.remove(one);
+        photo(one, null);
         changed();
         for (BiConsumer<Contact, Boolean> listener : List.copyOf(listeners)) listener.accept(one, false);
     }
@@ -268,13 +290,9 @@ final class Contacts {
             Groups.face(c, player, x, y, size);
             return;
         }
-        PlayerListEntry here = Chats.player(player);
-        if (here != null || book == null) {
-            c.face(here, x, y, size);
-            return;
-        }
-        Contact one = book.names.get(player);
-        book.faces.draw(c, one == null ? null : one.uuid, player, one == null ? player : one.title(), x, y, size);
+        Contact one = book == null ? null : player.equals(book.saved.me.name) ? book.saved.me : book.names.get(player);
+        if (book == null) c.face(Chats.player(player), x, y, size);
+        else book.faces.portrait(c, one == null ? book.faces.stranger(player) : one, x, y, size);
     }
 
     /** A list of others on the server. */
@@ -286,7 +304,7 @@ final class Contacts {
         for (PlayerListEntry one : all) {
             String name = one.getProfile().name();
             c.row(Canvas.X, y, Canvas.WIDTH, row, () -> pick.accept(name));
-            c.face(one, Canvas.X + 4, y + 2.5F, 10);
+            face(c, name, Canvas.X + 4, y + 2.5F, 10);
             c.text(c.fit(name(name), size, Canvas.WIDTH - 22), Canvas.X + 18, y + 5.5F, size, Canvas.INK);
             c.rect(Canvas.X + 18, y + row - 0.25F, Canvas.WIDTH - 18, 0.25F, Canvas.LINE);
             y += row;
@@ -320,7 +338,7 @@ final class Contacts {
             changed();
         }
         one.seen = System.currentTimeMillis();
-        one.where = place();
+        one.where = Objects.requireNonNullElse(Facts.home(), "");
         stale = true;
     }
 
@@ -337,14 +355,6 @@ final class Contacts {
     /** Whether it's the number of a real account, and not one that a server has made from a name. */
     static boolean real(UUID uuid) {
         return uuid.version() == 4;
-    }
-
-    /** What this world or server is called in the game's own lists. */
-    private static String place() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.getServer() != null) return client.getServer().getSaveProperties().getLevelName();
-        ServerInfo info = client.getCurrentServerEntry();
-        return info == null || info.name == null ? "" : info.name;
     }
 
     /** After joining: whoever was written to or called in here before is somebody the player knows. */

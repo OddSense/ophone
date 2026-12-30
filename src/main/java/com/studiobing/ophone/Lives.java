@@ -1,6 +1,6 @@
 package com.studiobing.ophone;
 
-/** What the phone itself keeps showing in its island: a call, a recording of the screen, a song, and the flashlight. Apps add their own. */
+/** What the phone itself keeps showing in its island: a call, a recording of the screen, and a song. The flashlight and apps add their own. */
 final class Lives {
     private Lives() {
     }
@@ -191,45 +191,6 @@ final class Lives {
         @Override
         public boolean seen(Page page) {
             return false;
-        }
-    }
-
-    static final class Light implements Island.Live {
-        private final Phone phone;
-
-        Light(Phone phone) {
-            this.phone = phone;
-        }
-
-        @Override
-        public boolean on() {
-            return phone.look().flashlight;
-        }
-
-        @Override
-        public App app() {
-            return App.SETTINGS;
-        }
-
-        @Override
-        public void lead(Canvas c, float x, float y, float size) {
-            c.mark(Canvas.Mark.FLASHLIGHT, x, y, size, 0xFF5EA8FF);
-        }
-
-        @Override
-        public void trail(Canvas c, float right, float y, float high) {
-            c.boldRight(Canvas.say("on"), right, y + 0.85F, 0.36F, 0xFF5EA8FF);
-        }
-
-        @Override
-        public boolean seen(Page page) {
-            return false;
-        }
-
-        /** The flashlight has no app. */
-        @Override
-        public void tap(Phone phone) {
-            phone.flashlight(false);
         }
     }
 }

@@ -3,11 +3,13 @@ package com.studiobing.ophone;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -223,9 +225,9 @@ class ContactsTest {
         finger.type("Stevie");
         finger.key(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER);
         // The colors are above it.
-        finger.click(30, 127);
+        finger.click(30, 135);
         finger.pause(200);
-        phone.page().slide(34);
+        phone.page().slide(42);
         finger.pause(200);
         shots.take("birthday");
         finger.click(Rows.LEFT + 3 + 2.5F * (Rows.WIDE - 6) / 7, 113);
@@ -272,6 +274,84 @@ class ContactsTest {
             finger.rightClick();
             finger.pause(300);
         }
+        shots.close();
+    }
+
+    /** Any picture of the phone's instead of somebody's skin, everywhere on it. */
+    @Test
+    @EnabledIfSystemProperty(named = "behind", matches = ".+")
+    void photos() throws Exception {
+        Shots shots = shots("contacts-photo");
+        Phone phone = shots.phone;
+        Finger finger = shots.finger;
+        fill(phone);
+        phone.contacts.enter(List.of());
+        phone.contacts.tick();
+        java.nio.file.Path folder = phone.settings.folder().resolve("contact photos");
+        Contacts.Contact kai = phone.contacts.of("Kai");
+        phone.contact("Kai");
+        finger.pause(400);
+        shots.take("before");
+        finger.click(Canvas.RIGHT - 9, Canvas.TOP + 5.5F);
+        finger.pause(500);
+        shots.take("edit");
+        // On the face, which is the same as the words below it.
+        finger.click(Canvas.MIDDLE, 48);
+        finger.pause(900);
+        shots.take("choose");
+        finger.click(39, 60);
+        finger.pause(900);
+        shots.take("frame");
+        finger.scroll(39, 75, 4);
+        finger.pull(39, 75, 30, 68);
+        finger.release(30, 68);
+        finger.pause(200);
+        shots.take("closer");
+        shots.large("frame");
+        finger.click(58, Canvas.END - 8);
+        finger.pause(1200);
+        shots.take("edit with it");
+        assertNull(kai.photo, "only once it's done");
+        assertEquals(1, Objects.requireNonNull(folder.toFile().list()).length);
+        finger.click(Canvas.RIGHT - 8.4F, 25);
+        finger.pause(500);
+        assertNotNull(kai.photo);
+        assertTrue(Files.isRegularFile(folder.resolve(kai.photo)));
+        shots.take("card");
+        shots.large("card");
+        finger.rightClick();
+        finger.pause(400);
+        shots.take("list");
+        phone.open(App.MESSAGES);
+        phone.talk("Kai");
+        finger.pause(500);
+        shots.take("messages");
+
+        // The same after starting again.
+        phone.contacts.save();
+        Chores.finish();
+        assertEquals(kai.photo, new Contacts(phone.settings.folder().resolve("contacts.json")).of("Kai").photo);
+
+        // One that's chosen and not wanted after all leaves nothing behind, and neither does the old one.
+        String was = kai.photo;
+        phone.contact("Kai");
+        finger.pause(400);
+        finger.click(Canvas.RIGHT - 9, Canvas.TOP + 5.5F);
+        finger.pause(500);
+        shots.take("edit again");
+        finger.click(Canvas.MIDDLE, 48);
+        finger.pause(500);
+        finger.click(50, 60);
+        finger.pause(500);
+        finger.click(58, Canvas.END - 8);
+        finger.pause(1000);
+        assertEquals(2, Objects.requireNonNull(folder.toFile().list()).length);
+        finger.click(Canvas.X + 8.4F, 25);
+        finger.until("only the first one", 5, () -> Objects.requireNonNull(folder.toFile().list()).length == 1);
+        assertEquals(was, kai.photo);
+        phone.contacts.photo(kai, null);
+        finger.until("none", 5, () -> Objects.requireNonNull(folder.toFile().list()).length == 0);
+        shots.take("skin again");
         shots.close();
     }
 

@@ -194,6 +194,12 @@ final class SitePage extends Page {
         web.hover(-5, -5);
     }
 
+    @Override
+    void lost() {
+        if (touching) web.touch(Web.Touch.LOST, -5, -5);
+        touching = false;
+    }
+
     /** Otherwise the site would wait for the finger to come up forever. */
     private void lift() {
         if (touching) web.touch(Web.Touch.UP, Web.WIDTH / 2.0, Web.HEIGHT / 2.0);

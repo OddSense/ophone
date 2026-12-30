@@ -32,6 +32,8 @@ final class Cameras {
     static final int CALL_WIDTH = 432, CALL_HEIGHT = CALL_WIDTH * Canvas.HEIGHT / Canvas.WIDTH / 2 * 2;
     /** With several of them, everybody only has a part of the glass, and that has many shapes. */
     static final int GROUP_WIDTH = 336, GROUP_HEIGHT = 448;
+    /** What everybody who watches a live gets, and how often, in milliseconds. */
+    static final int LIVE_WIDTH = 540, LIVE_HEIGHT = LIVE_WIDTH * Canvas.HEIGHT / Canvas.WIDTH / 2 * 2, LIVE_PACE = 50;
     /** How long it's dark while the phone turns to its other camera, and how close each of them gets. */
     private static final int TURNING = 260;
     private static final float WIDEST = 0.5F, BACK_MOST = 6, FRONT_MOST = 2;
@@ -40,12 +42,12 @@ final class Cameras {
 
     private final Phone phone;
     private final Scenery scenery = new Scenery();
-    private @Nullable Lens mine, web, call;
+    private @Nullable Lens mine, web, call, live;
     private final Map<String, Seen> theirs = new HashMap<>();
-    private long usedMine, usedWeb, usedCall, sent;
+    private long usedMine, usedWeb, usedCall, usedLive, sent;
     /** Whether one of the others can still be filmed for this picture on the screen. */
     private boolean room = true;
-    private volatile boolean sending, calling;
+    private volatile boolean sending, calling, casting;
     private boolean dark = true;
     /** What the website's camera does: which one it is, when that has changed, how close it is, and how close it's supposed to be. */
     private @Nullable Site filmed;
@@ -139,6 +141,29 @@ final class Cameras {
         if (picture == null) return;
         calling = true;
         send(picture, wide, high, talking::show, () -> calling = false);
+    }
+
+    // ---------------------------------------------------------------- lives
+
+    /** Once for every picture on the screen: films for the player's own live, and before that for them to see what it's going to look like. */
+    void live(OnAir air) {
+        AbstractClientPlayerEntity player = MinecraftClient.getInstance().player;
+        long now = Util.getMeasuringTimeMs();
+        if (player == null || !air.films() || casting || now - usedLive < LIVE_PACE) return;
+        if (live == null) live = new Lens(scenery);
+        // As even as it can be, whatever the game's own pace is.
+        usedLive = now - usedLive < 2 * LIVE_PACE ? usedLive + LIVE_PACE : now;
+        live.film(player, air.shows == Calls.Shows.FRONT, LIVE_WIDTH, LIVE_HEIGHT);
+        GpuTexture picture = live.picture();
+        if (picture == null || !air.casts()) return;
+        casting = true;
+        int time = air.time();
+        send(picture, LIVE_WIDTH, LIVE_HEIGHT, jpeg -> air.show(jpeg, time), () -> casting = false);
+    }
+
+    /** What that looks like right now. */
+    @Nullable GpuTextureView live() {
+        return live == null ? null : live.view();
     }
 
     private static @Nullable AbstractClientPlayerEntity near(String name) {
@@ -288,6 +313,10 @@ final class Cameras {
             call.away();
             call = null;
         }
-        if (mine == null && theirs.isEmpty() && web == null && call == null) scenery.forget();
+        if (live != null && now - usedLive > REST) {
+            live.away();
+            live = null;
+        }
+        if (mine == null && theirs.isEmpty() && web == null && call == null && live == null) scenery.forget();
     }
 }

@@ -91,7 +91,7 @@ class BeamTest {
                         // Without this the picture would only be made again after a while.
                         PictureTest.set(lens, Lens.class, "last", 0L);
                         lens.film(me, false, WIDTH, HEIGHT);
-                        glow.draw(stage.world, lens.eye, lens.turned, lens.through, lens.view(), lens.depth(), from, aim, Beam.FAR, 1, true, true);
+                        glow.draw(stage.world, lens.eye, lens.turned, lens.through, lens.view(), lens.depth(), from, aim, 30, 1, 0.3F, 0.8F, true, true);
                     } else {
                         lens.film(me, false, WIDTH, HEIGHT);
                     }
@@ -115,8 +115,43 @@ class BeamTest {
             if (off < 45) same++;
         }
         System.out.println("LIVE corner the same " + same + "/" + of);
+        // As somebody sets it in the island.
+        float[][] ways = {{0.75F, 0.6F}, {1, 0}, {1, 1}, {0.1F, 0.6F}};
+        BufferedImage four = new BufferedImage(2 * WIDTH, 2 * HEIGHT, BufferedImage.TYPE_INT_RGB);
+        Graphics2D pen = four.createGraphics();
+        var me = stage.visit("OddSense_", 18, 0, 180);
+        me.setPitch(6);
+        me.lastPitch = 6;
+        Vec3d hand = me.getEyePos().add(new Vec3d(0.3, -0.28, 0).rotateY((float) Math.toRadians(-me.getYaw()))), ahead = me.getRotationVec(1);
+        float[] far = new float[4], bright = new float[4];
+        for (int i = 0; i < ways.length; i++) {
+            phone.look().lightPower = ways[i][0];
+            phone.look().lightWidth = ways[i][1];
+            phone.beam.set();
+            far[i] = (float) LibraryTest.get(phone.beam, "far");
+            bright[i] = (float) LibraryTest.get(phone.beam, "bright");
+            float spot = (float) LibraryTest.get(phone.beam, "spot"), spill = (float) LibraryTest.get(phone.beam, "spill");
+            System.out.printf("LIVE power %.2f width %.2f: spot %.2f of %.2f, %.2f bright, %.0f blocks%n", ways[i][0], ways[i][1], spot, spill, bright[i], far[i]);
+            for (int j = 0; j < 260 && (j < 25 || !glow.scenery.done()); j++) {
+                PictureTest.set(lens, Lens.class, "last", 0L);
+                lens.film(me, false, WIDTH, HEIGHT);
+                glow.draw(stage.world, lens.eye, lens.turned, lens.through, lens.view(), lens.depth(), hand, new Vector3f((float) ahead.x, (float) ahead.y, (float) ahead.z), far[i], bright[i], spot, spill, true, true);
+                Thread.sleep(8);
+            }
+            pen.drawImage(Studio.read(lens.picture()), i % 2 * WIDTH, i / 2 * HEIGHT, null);
+        }
+        pen.dispose();
+        Studio.save(four, new File(folder, "beam-set.png"));
+        stage.world.everybody().remove(me);
+        assertEquals(1, bright[0], 0.03, "as it always was");
+        assertEquals(30, far[0], 0.5);
+        assertTrue(bright[1] > 1.8 && far[1] > 42 && bright[2] > 0.7 && bright[3] < 0.35);
+        phone.look().lightPower = 0.75F;
+        phone.look().lightWidth = 0.6F;
+        phone.beam.set();
+        PictureTest.set(phone.beam, Beam.class, "reach", 30F);
         long start = System.nanoTime();
-        for (int i = 0; i < 100; i++) glow.draw(stage.world, lens.eye, lens.turned, lens.through, lens.view(), lens.depth(), phone.beam.from(), new Vector3f(0, 0, 1), Beam.FAR, 1, true, true);
+        for (int i = 0; i < 100; i++) glow.draw(stage.world, lens.eye, lens.turned, lens.through, lens.view(), lens.depth(), phone.beam.from(), new Vector3f(0, 0, 1), Beam.FAR, 1, 0.3F, 0.8F, true, true);
         System.out.printf("LIVE one picture of light: %.2f ms%n", (System.nanoTime() - start) / 1e6 / 100);
         // How light others are in it.
         PictureTest.set(phone.beam, Beam.class, "from", Vec3d.ZERO);

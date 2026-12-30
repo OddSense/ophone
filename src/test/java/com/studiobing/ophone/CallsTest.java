@@ -52,7 +52,7 @@ class CallsTest {
         private final List<byte[]> sent = new ArrayList<>();
         private Calls.Way way = Calls.Way.WHISPER;
         /** Whether what it sends gets lost, and whether nobody can get through directly. */
-        private boolean gone, walls, near = true, outside, mute, strangers;
+        private boolean gone, walls, near = true, outside, mute, strangers, hushes;
         /** Everybody in the group, whichever group it is, or nobody. */
         List<String> group = List.of();
         private String trouble;
@@ -123,6 +123,11 @@ class CallsTest {
         @Override
         public boolean hides(String player) {
             return strangers;
+        }
+
+        @Override
+        public boolean hushes(String player) {
+            return hushes;
         }
 
         @Override
@@ -444,6 +449,33 @@ class CallsTest {
         world.ticks(15);
         assertEquals(Calls.State.TALKING, kai.calls.state(), "and nobody has to wait for that");
         assertTrue(kai.wire.detoured && noor.wire.detoured);
+    }
+
+    /** Somebody unknown, on a phone that doesn't want to hear of them. */
+    @Test
+    void hushed() {
+        noor.hushes = true;
+        kai.calls.call("Noor");
+        world.ticks(100);
+        assertEquals(Calls.State.CALLING, kai.calls.state(), "it just goes on ringing for Kai");
+        assertEquals(Calls.State.NONE, noor.calls.state());
+        assertEquals(0, noor.rings);
+        assertTrue(noor.missed.isEmpty() && noor.sent.isEmpty() && noor.calls.missed() == 0, "nothing tells anybody");
+        assertEquals(1, noor.calls.past().size());
+        assertTrue(noor.calls.past().getFirst().missed(), "but it's in the list of calls");
+        kai.calls.hangUp();
+        world.ticks(100);
+        assertEquals(1, noor.calls.past().size());
+        assertFalse(noor.calls.called("Kai"));
+        noor.hushes = false;
+        kai.calls.call("Noor");
+        world.ticks(20);
+        assertEquals(Calls.State.RINGING, noor.calls.state());
+        noor.calls.accept();
+        world.ticks(20);
+        kai.calls.hangUp();
+        world.ticks(60);
+        assertTrue(noor.calls.called("Kai"), "they've talked");
     }
 
     @Test

@@ -101,7 +101,9 @@ class MessagesTest {
         }
 
         void on() {
-            phone.look().anywhere = phone.look().invited = true;
+            // Nobody's in the list of all players unless a test is about that.
+            phone.look().anywhere = phone.look().invited = phone.look().toldListed = true;
+            phone.look().listed = false;
             chats.meet();
         }
 
@@ -224,6 +226,118 @@ class MessagesTest {
         }
     }
 
+    /** Where somebody is: a card with a map, and a button that makes a waypoint out of it. */
+    @Test
+    @EnabledIfSystemProperty(named = "behind", matches = ".+")
+    void places() throws Exception {
+        assertEquals(new Pin(12, 64, -33, Pin.OVERWORLD), Pin.read("X 12, Y 64, Z -33"));
+        for (String world : List.of(Pin.OVERWORLD, Pin.NETHER, Pin.END, "some_mod:deep/dark")) {
+            Pin pin = new Pin(-120, 11, 30_000_000, world);
+            assertEquals(pin, Pin.read(pin.text()));
+        }
+        for (String not : List.of("X 12, Y 64", "I'm at X 12, Y 64, Z -33", "X 12, Y 64, Z -33 come here", "X 999999999999, Y 1, Z 1", "")) assertNull(Pin.read(not), not);
+
+        try (Scene scene = new Scene("location"); Side milo = scene.friend("Milo")) {
+            Phone phone = scene.phone;
+            Finger finger = scene.finger;
+            Chats chats = scene.chats;
+            scene.on();
+            Chats.Talk talk = chats.talk("Milo");
+            phone.talk("Milo");
+            finger.pause(1500);
+            // From here, with more words.
+            finger.click(Canvas.X + 8, Canvas.END - 7);
+            finger.pause(400);
+            scene.shots.take("more");
+            finger.click(Canvas.X + 18, Canvas.END - 23);
+            finger.pause(500);
+            Pin here = Pin.here();
+            finger.type("the base is here");
+            scene.shots.take("writes");
+            finger.key(GLFW.GLFW_KEY_ENTER);
+            finger.pause(300);
+            scene.until("both are there", () -> milo.letters.size() == 2);
+            Letter came = milo.letters.stream().filter(one -> one.view() != null).findFirst().orElseThrow();
+            assertEquals(here, Pin.read(came.text()));
+            assertTrue(came.view().length > 2000 && came.view().length <= 8000, came.view().length + " bytes");
+            Files.write(scene.shots.folder.resolve("map.jpg"), came.view());
+            // Smaller where there's more to see on it, or it would take too long.
+            assertTrue(Prints.read(came.view(), 2000).getWidth() >= 300);
+            assertTrue(milo.texts().contains("the base is here"));
+            scene.shots.take("sent");
+            assertEquals("Location", Chats.words(talk.lines.getFirst()));
+
+            // From somebody who's somewhere this phone has never been, once with their map and once without.
+            Pin there = new Pin(-4210, 71, 880, Pin.OVERWORLD);
+            milo.far.text(scene.account.id(), there.text(), null, came.view());
+            scene.until("theirs", () -> talk.lines.size() == 3);
+            assertNotNull(talk.lines.getLast().map());
+            finger.pause(500);
+            scene.shots.take("theirs");
+            scene.shots.large("location");
+            milo.far.text(scene.account.id(), new Pin(301, 40, -99, Pin.NETHER).text(), null);
+            scene.until("another one", () -> talk.lines.size() == 4);
+            finger.pause(500);
+            scene.shots.take("no map");
+
+            // The button asks for a name.
+            int before = phone.places.all().size();
+            finger.click(Canvas.X + 28, Canvas.END - 17);
+            finger.pause(600);
+            scene.shots.take("asks");
+            scene.shots.large("waypoint");
+            assertTrue(phone.page().typing());
+            finger.type("Milo's Fortress");
+            scene.shots.take("named");
+            finger.key(GLFW.GLFW_KEY_ENTER);
+            finger.pause(500);
+            assertEquals(before + 1, phone.places.all().size());
+            assertEquals(new Places.Place("Milo's Fortress", Pin.NETHER, 301, -99, 40), phone.places.all().getLast());
+            scene.shots.take("saved");
+            assertEquals(4, talk.lines.size());
+
+            // Now it leads to the map.
+            finger.click(Canvas.X + 28, Canvas.END - 17);
+            finger.pause(700);
+            assertEquals(App.MAPS, finger.app());
+            scene.shots.take("on the map");
+            phone.look().dark = true;
+            phone.place(here.place("Base"));
+            finger.pause(700);
+            scene.shots.take("here");
+            phone.talk("Milo");
+            finger.pause(600);
+            scene.shots.take("dark");
+        }
+    }
+
+    /** On the same server, the words go as a private message and the picture of the map over the server's own way. */
+    @Test
+    void placesHere() throws Exception {
+        try (Scene scene = new Scene("location-here")) {
+            Chats chats = scene.chats;
+            Chats.Talk talk = chats.talk("Kai");
+            Pin there = new Pin(5, 70, 9, Pin.OVERWORLD);
+            byte[] map = {1, 2, 3};
+            Handoff[] theirs = {null};
+            byte[] sent;
+            chats.show("Kai", there.text(), map);
+            assertTrue(scene.server.passed.isEmpty(), "there's no way for it");
+            scene.server.relays = true;
+            chats.show("Kai", there.text(), map);
+            sent = scene.server.passed.getLast();
+            // First the words, and then the picture, and the other way around.
+            chats.add(talk, new Chats.Line(false, "Kai", there.text(), System.currentTimeMillis()));
+            chats.handoff.hear("Kai", sent);
+            assertEquals(3, talk.lines.getLast().map().length);
+            chats.handoff.hear("Kai", sent);
+            chats.add(talk, new Chats.Line(false, "Kai", there.text(), System.currentTimeMillis()));
+            assertEquals(3, talk.lines.getLast().map().length);
+            chats.add(talk, new Chats.Line(false, "Kai", there.text(), System.currentTimeMillis()));
+            assertNull(talk.lines.getLast().map(), "only once");
+        }
+    }
+
     /** Somebody who isn't a contact. */
     @Test
     void unknown() throws Exception {
@@ -238,9 +352,16 @@ class MessagesTest {
             ava.far.parcel(scene.account.id(), file, Letter.Parcel.Sort.PHOTO, 800, 800, 0, Files.readAllBytes(photo(scene.shots.folder, "look.jpg", 90, 90)));
             scene.until("both are there", () -> scene.relay.events.size() >= 2);
             scene.until("it's there", () -> chats.strangers().size() == 1 && chats.strangers().getFirst().lines.size() == 2);
-            assertEquals(0, chats.unread(), "doesn't count");
-            assertTrue(phone.notices.all().isEmpty(), "and doesn't say anything");
+            assertEquals(2, chats.unread());
+            assertEquals(2, phone.notices.all().size(), "it says so, like for anybody else");
+            assertTrue(chats.all().stream().anyMatch(talk -> talk.stranger()));
+            phone.look().unknownMessages = false;
+            assertEquals(0, chats.unread(), "doesn't count anymore");
             assertTrue(chats.all().stream().noneMatch(talk -> talk.stranger()));
+            phone.notices.clear();
+            ava.far.text(scene.account.id(), "the old ones", null);
+            scene.until("one more", () -> chats.strangers().getFirst().lines.size() == 3);
+            assertTrue(phone.notices.all().isEmpty(), "and doesn't say anything");
             phone.open(App.MESSAGES);
             finger.pause(500);
             scene.shots.take("a dot");
@@ -253,16 +374,28 @@ class MessagesTest {
             finger.click(Canvas.MIDDLE, Canvas.LARGE + 9);
             finger.pause(500);
             scene.shots.take("hidden");
-            assertNull(chats.strangers().getFirst().lines.getLast().shot.file, "nothing's fetched by itself");
-            finger.click(Canvas.MIDDLE, Canvas.END - 18);
-            finger.pause(400);
+            Chats.Line sent = chats.strangers().getFirst().lines.stream().filter(line -> line.shot != null).findFirst().orElseThrow();
+            assertNull(sent.shot.file, "nothing's fetched by itself");
+            // Without making a contact of her.
+            finger.click(Canvas.MIDDLE, Canvas.END - 7);
+            finger.type("sure, come by");
+            finger.pause(200);
+            scene.shots.take("writing back");
+            finger.key(GLFW.GLFW_KEY_ENTER);
             assertTrue(chats.strangers().isEmpty());
             Chats.Talk talk = chats.talk("Ava");
-            scene.until("the photo comes", () -> talk.lines.getLast().shot.file != null);
-            finger.type("sure, come by");
-            finger.key(GLFW.GLFW_KEY_ENTER);
+            assertNull(chats.contacts.of("Ava"), "nobody's added by themselves");
             scene.until("she gets it", () -> ava.texts().contains("sure, come by"));
-            scene.shots.take("a contact now");
+            scene.until("the photo comes", () -> sent.shot.file != null);
+            scene.shots.take("answered");
+            finger.click(Canvas.MIDDLE, 4);
+            phone.home();
+            ava.far.text(scene.account.id(), "see you at eight", null);
+            scene.until("she may answer", () -> talk.lines.getLast().text.equals("see you at eight"));
+            assertEquals(1, phone.notices.all().size(), "and that's no message from anybody unknown");
+            assertEquals(1, chats.unread());
+            phone.talk("Ava");
+            finger.pause(400);
             chats.block(talk);
             assertFalse(chats.all().contains(talk));
             ava.far.text(scene.account.id(), "hello?", null);
@@ -273,6 +406,113 @@ class MessagesTest {
             assertTrue(chats.strangers().isEmpty() && chats.all().size() == 1);
         }
     }
+
+    /** Everybody with a phone, wherever they are. */
+    @Test
+    void players() throws Exception {
+        String[] names = {"BlockBuilder99", "Ari", "Creeper_Carl", "DiamondDana", "Fern", "GoldenGus", "Hazel_", "Ivo", "Luma", "Mushroom_Max", "Otis", "PixelPia", "RedstoneRita", "Soren", "Tilda", "Vex_Vera", "WarpedWill", "Yuna"};
+        try (Scene scene = new Scene("players"); Side ava = new Side(new TestAccount("Ava"), scene.relay)) {
+            Phone phone = scene.phone;
+            Finger finger = scene.finger;
+            Chats chats = scene.chats;
+            List<Side> all = new java.util.ArrayList<>();
+            for (String name : names) all.add(new Side(new TestAccount(name), scene.relay));
+            all.add(ava);
+            all.forEach(side -> side.far.listed(true));
+            finger.until("they're all in the list", 25, () -> all.stream().allMatch(side -> scene.relay.events.toString().contains(side.id().toString())));
+
+            // Somebody who had said yes to messages from anywhere before there was a list.
+            phone.look().anywhere = phone.look().invited = true;
+            chats.meet();
+            scene.until("it's connected", () -> chats.far.connected());
+            phone.open(App.MESSAGES);
+            finger.pause(900);
+            scene.shots.take("asks about the list");
+            assertFalse(scene.relay.events.toString().contains(scene.account.id().toString()), "not in it before that's answered");
+            finger.click(Canvas.MIDDLE, Canvas.BOTTOM - 23);
+            assertTrue(phone.look().toldListed && phone.look().listed);
+            scene.until("in it now", () -> scene.relay.events.toString().contains(scene.account.id().toString()));
+            scene.until("all of them", () -> phone.roster.all().size() == all.size());
+            finger.pause(500);
+            scene.shots.take("the way there");
+            finger.click(Canvas.MIDDLE, Canvas.LARGE + ROW / 2);
+            finger.pause(600);
+            scene.shots.take("everybody");
+            phone.page().wheel(new org.joml.Vector2f(Canvas.MIDDLE, 90), 6);
+            finger.pause(300);
+            scene.shots.take("farther down");
+            phone.page().wheel(new org.joml.Vector2f(Canvas.MIDDLE, 90), -20);
+            finger.click(Canvas.MIDDLE, Canvas.END - 7);
+            finger.type("ava");
+            finger.pause(300);
+            scene.shots.take("looked for");
+            finger.click(Canvas.MIDDLE, Canvas.LIST + 7);
+            finger.pause(600);
+            scene.shots.take("her card");
+            assertNull(chats.contacts.of("Ava"));
+
+            // The first of the three buttons on it.
+            finger.click(Canvas.X + 14, 72);
+            finger.pause(600);
+            finger.type("hey, found you in the list");
+            finger.key(GLFW.GLFW_KEY_ENTER);
+            scene.until("she gets it", () -> ava.texts().contains("hey, found you in the list"));
+            finger.pause(400);
+            scene.shots.take("written to");
+            assertNull(chats.contacts.of("Ava"), "that doesn't make a contact of her");
+            assertEquals(ava.id(), chats.talk("Ava").uuid);
+            assertFalse(chats.taken(ava.id(), "Ava"));
+            assertTrue(chats.taken(UUID.randomUUID(), "Ava"), "somebody else who says they're Ava isn't shown before Mojang says so");
+            ava.far.text(scene.account.id(), "oh hi", null);
+            scene.until("she answers", () -> chats.talk("Ava").lines.getLast().text.equals("oh hi"));
+            assertTrue(chats.strangers().isEmpty());
+            finger.rightClick();
+            finger.pause(600);
+            scene.shots.take("back at her card");
+            finger.rightClick();
+            finger.pause(600);
+            finger.rightClick();
+            finger.pause(300);
+            finger.rightClick();
+            finger.pause(600);
+            scene.shots.take("back at the list");
+
+            // Two who aren't contacts write by themselves.
+            phone.home();
+            all.get(0).far.text(scene.account.id(), "wanna trade?", null);
+            scene.until("a notification", () -> phone.notices.banner() != null);
+            assertEquals("BlockBuilder99", phone.notices.banner().title());
+            finger.pause(400);
+            scene.shots.take("somebody unknown");
+            phone.look().unknownMessages = false;
+            all.get(1).far.text(scene.account.id(), "psst", null);
+            scene.until("without one", () -> chats.strangers().size() == 2);
+            assertEquals("BlockBuilder99", phone.notices.all().getFirst().title());
+
+            phone.look().unknownMessages = true;
+            scene.until("the notification goes away", () -> phone.notices.banner() == null);
+            phone.open(App.SETTINGS, "messages");
+            finger.pause(600);
+            scene.shots.take("settings for messages");
+            var type = Class.forName("com.studiobing.ophone.SettingsPage$Part");
+            @SuppressWarnings({"unchecked", "rawtypes"}) Object which = Enum.valueOf((Class) type, "NOTICES");
+            var jump = SettingsPage.class.getDeclaredMethod("jump", type);
+            jump.setAccessible(true);
+            jump.invoke(phone.page(), which);
+            finger.pause(600);
+            phone.page().wheel(new org.joml.Vector2f(Canvas.MIDDLE, 90), 40);
+            finger.pause(300);
+            scene.shots.take("settings for notifications");
+
+            // Out of the list again.
+            phone.look().listed = false;
+            scene.until("gone", () -> !scene.relay.events.toString().contains(scene.account.id().toString()));
+            for (Side side : all) if (side != ava) side.close();
+        }
+    }
+
+    /** What the way to all players takes up above the conversations. */
+    private static final int ROW = 14;
 
     /** A lot of conversations, and everything that can be done with them. */
     @Test
@@ -298,23 +538,23 @@ class MessagesTest {
             phone.open(App.MESSAGES);
             finger.pause(500);
             scene.shots.take("list");
-            finger.drag(Canvas.MIDDLE + 20, Canvas.LARGE + 30, Canvas.MIDDLE - 12, Canvas.LARGE + 30, 0);
+            finger.drag(Canvas.MIDDLE + 20, Canvas.LARGE + ROW + 30, Canvas.MIDDLE - 12, Canvas.LARGE + ROW + 30, 0);
             finger.pause(300);
             scene.shots.take("swiped left");
-            finger.click(Canvas.RIGHT - 20, Canvas.LARGE + 30);
+            finger.click(Canvas.RIGHT - 20, Canvas.LARGE + ROW + 30);
             assertTrue(chats.talk("Kai").muted);
-            finger.drag(Canvas.MIDDLE - 20, Canvas.LARGE + 30, Canvas.MIDDLE + 12, Canvas.LARGE + 30, 0);
+            finger.drag(Canvas.MIDDLE - 20, Canvas.LARGE + ROW + 30, Canvas.MIDDLE + 12, Canvas.LARGE + ROW + 30, 0);
             finger.pause(300);
             scene.shots.take("swiped right");
-            finger.click(Canvas.X + 20, Canvas.LARGE + 30);
+            finger.click(Canvas.X + 20, Canvas.LARGE + ROW + 30);
             assertTrue(chats.talk("Kai").pinned);
             chats.pin(chats.talk("Noor"));
             finger.pause(200);
             scene.shots.take("pinned");
             scene.shots.large("list");
-            finger.pull(Canvas.MIDDLE + 20, Canvas.LARGE + 80, Canvas.MIDDLE + 20, Canvas.LARGE + 80);
+            finger.pull(Canvas.MIDDLE + 20, Canvas.LARGE + ROW + 80, Canvas.MIDDLE + 20, Canvas.LARGE + ROW + 80);
             finger.pause(600);
-            finger.release(Canvas.MIDDLE + 20, Canvas.LARGE + 80);
+            finger.release(Canvas.MIDDLE + 20, Canvas.LARGE + ROW + 80);
             finger.pause(200);
             scene.shots.take("held");
             finger.rightClick();

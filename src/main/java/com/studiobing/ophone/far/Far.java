@@ -70,7 +70,11 @@ public final class Far {
         void write(String name, Object what);
     }
 
-    /** Who's a contact, who's not to get through at all, and who else is in a group with this player. */
+    /** Somebody in the list of all players with a phone. As long as Mojang hasn't confirmed what they're called, it's only what their phone says. */
+    public record Listed(UUID player, String name, boolean sure) {
+    }
+
+    /** Whoever this player knows, who's not to get through at all, and who else is in a group with them. */
     public record Friends(Set<UUID> all, Set<UUID> blocked, Set<UUID> fellows) {
         public Friends(Set<UUID> all, Set<UUID> blocked) {
             this(all, blocked, Set.of());
@@ -176,10 +180,41 @@ public final class Far {
         long oldest = Long.MAX_VALUE;
     }
 
+    private static final class Entry {
+        String name = "";
+        long time;
+        /** When Mojang was last asked what they're called, or 0 while it's only what their phone says. */
+        long named;
+    }
+
+    /** Everybody with a phone who can be found. */
+    private static final class Roll {
+        /** When all of it was last there. */
+        long read;
+        Map<UUID, Entry> players = new HashMap<>();
+    }
+
+    /** All of the list, on its way from the relays. */
+    private static final class Tour {
+        final Map<UUID, Entry> found = new HashMap<>();
+        final Map<Link, Page> pages = new HashMap<>();
+        final Set<Link> left = new HashSet<>();
+        final long since = System.currentTimeMillis();
+        boolean whole;
+    }
+
+    /** What a relay has about this player. */
+    private record Shown(Claim claim, boolean listed) {
+    }
+
     static final int LETTERS = 1059;
     private static final long DAY = TimeUnit.DAYS.toMillis(1), KEPT = 30 * DAY, CLAIMED = 120 * DAY, SHOWN = 7 * DAY, FRESH = TimeUnit.HOURS.toMillis(6), MINUTE = 60_000;
-    private static final int SEEN = 8000, PAGE = 90, PAGES = 40, WAITING = 300, STRANGERS = 20, FRIENDS = 400, PATIENCE = 6000, TRIES = 3;
-    private static final String IN = "in", MORE = "more", ME = "me", WHO = "who";
+    private static final int SEEN = 8000, PAGE = 90, PAGES = 40, WAITING = 300, STRANGERS = 20, NOBODIES = 200, FRIENDS = 400, PATIENCE = 6000, TRIES = 3;
+    /** How old the list may get while somebody looks at it, how long it's kept up to date after that, and how long a name is good for. */
+    private static final long READ = 15 * MINUTE, WATCHED = 5 * MINUTE, NAMED = 7 * DAY;
+    /** How long relays get for the whole list, and the most players that are in it. */
+    private static final int LONG = 20_000, PLAYERS = 20_000;
+    private static final String IN = "in", MORE = "more", ME = "me", WHO = "who", ROLL = "roll", REST = "rest";
 
     private final Account account;
     private final Shelf shelf;
@@ -188,10 +223,15 @@ public final class Far {
     private final ScheduledExecutorService work = Executors.newSingleThreadScheduledExecutor(thread("oPhone messages"));
     /** Photos take longer, and no letter should have to wait for them. */
     private final ExecutorService carry = Executors.newSingleThreadExecutor(thread("oPhone parcels"));
+    /** Mojang sometimes takes long too, and somebody who calls can't wait for a photo. */
+    private final ExecutorService names = Executors.newSingleThreadExecutor(thread("oPhone names"));
 
     /** What the game's own thread sees of it. */
     private volatile Friends friends = new Friends(Set.of(), Set.of());
-    private volatile boolean wanted, able = true, connected;
+    private volatile boolean wanted, able = true, connected, listed, reads;
+    private volatile List<Listed> everybody = List.of();
+    private volatile long browsed;
+    private final Set<UUID> checked = ConcurrentHashMap.newKeySet();
     private final Set<UUID> phones = ConcurrentHashMap.newKeySet(), both = ConcurrentHashMap.newKeySet();
     private final Map<String, Float> parts = new ConcurrentHashMap<>();
 
@@ -211,7 +251,14 @@ public final class Far {
     private Map<String, UUID> asked = Map.of();
     private int question;
     /** The newest keys that each relay knows of this player. */
-    private final Map<Link, Claim> shown = new HashMap<>();
+    private final Map<Link, Shown> shown = new HashMap<>();
+    private Roll roll = new Roll();
+    private boolean rollChanged, leaves;
+    private @Nullable Tour tour;
+    /** What was already checked of it, by the names relays have for it. */
+    private final Set<String> read = new HashSet<>();
+    /** What Mojang has said in this session. */
+    private final Map<UUID, String> called = new ConcurrentHashMap<>();
     private final Map<Link, Page> pages = new HashMap<>();
     /** What has come in this session, by the names relays have for it. */
     private final Set<String> events = new HashSet<>();
@@ -249,6 +296,51 @@ public final class Far {
         friends = now;
     }
 
+    /** Whether everybody with a phone may come across this player, as long as it's on. */
+    public void listed(boolean on) {
+        if (on == listed) return;
+        listed = on;
+        run(() -> {
+            for (Link link : links) if (link.up()) ask(link);
+        });
+    }
+
+    /** Everybody else in the list, as far as this phone knows. It's another list whenever something about it is different. */
+    public List<Listed> everybody() {
+        return everybody;
+    }
+
+    /** Whether the list is on its way. */
+    public boolean reads() {
+        return reads;
+    }
+
+    /** Somebody looks at the list. Can be said again and again. */
+    public void browse() {
+        long now = System.currentTimeMillis();
+        if (now - browsed < 1000) return;
+        browsed = now;
+        run(this::roll);
+    }
+
+    /** Makes sure that somebody in the list really has that name. Can be said again and again too. */
+    public void check(UUID player) {
+        if (!checked.add(player)) return;
+        run(() -> {
+            Entry one = roll.players.get(player);
+            if (one == null || one.named > System.currentTimeMillis() - NAMED) return;
+            named(player, name -> {
+                Entry now = roll.players.get(player);
+                if (now == null || name == null) return;
+                boolean other = now.named == 0 || !now.name.equals(name);
+                now.named = System.currentTimeMillis();
+                now.name = name;
+                rollChanged = true;
+                if (other) roster();
+            });
+        });
+    }
+
     /** False once it's clear that this account can't prove who it is. */
     public boolean able() {
         return able && account.able();
@@ -282,7 +374,12 @@ public final class Far {
     }
 
     public Letter text(UUID to, String text, @Nullable String about) {
-        return send(letter(to, Letter.Kind.TEXT, Letter.clean(text), null, about, List.of()), null);
+        return text(to, text, about, null);
+    }
+
+    /** @param view what a place in it looks like on a map */
+    public Letter text(UUID to, String text, @Nullable String about, byte @Nullable [] view) {
+        return send(new Letter(Letter.newId(), System.currentTimeMillis(), account.id(), to, Letter.Kind.TEXT, Letter.clean(text), null, about, List.of(), null, view), null);
     }
 
     /** @param with what it's called, or nothing to take it back */
@@ -302,21 +399,40 @@ public final class Far {
 
     /** What an account is called, or null. Says so on the game's own thread. */
     public void name(UUID player, Consumer<@Nullable String> then) {
-        carry(() -> {
-            String found = null;
-            try {
-                found = account.name(player);
-            } catch (RuntimeException ignored) {
-                // Then nobody knows right now.
-            }
-            String name = found;
-            game.execute(() -> then.accept(name));
-        });
+        named(player, name -> game.execute(() -> then.accept(name)));
+    }
+
+    /** The same, but it says so on the thread of all of this. */
+    private void named(UUID player, Consumer<@Nullable String> then) {
+        String known = called.get(player);
+        if (known != null) {
+            run(() -> then.accept(known));
+            return;
+        }
+        try {
+            names.execute(() -> {
+                String found = called.get(player);
+                try {
+                    if (found == null) found = account.name(player);
+                } catch (RuntimeException ignored) {
+                    // Then nobody knows right now.
+                }
+                if (found != null) called.put(player, found);
+                String name = found;
+                run(() -> then.accept(name));
+            });
+        } catch (RejectedExecutionException ignored) {
+            // The game is closing.
+        }
     }
 
     /** To somebody in a group. All of them get the same one with the same number, each from this phone and closed for them. */
     public void group(UUID to, String id, long time, Letter.Kind kind, String text, @Nullable String about, Letter.Group group) {
-        send(new Letter(id, time, account.id(), to, kind, text, null, about, List.of(), group), null);
+        group(to, id, time, kind, text, about, group, null);
+    }
+
+    public void group(UUID to, String id, long time, Letter.Kind kind, String text, @Nullable String about, Letter.Group group, byte @Nullable [] view) {
+        send(new Letter(id, time, account.id(), to, kind, text, null, about, List.of(), group, view), null);
     }
 
     /** A photo for some of a group, which only has to be brought somewhere once. */
@@ -448,6 +564,7 @@ public final class Far {
         run(this::stop);
         work.shutdown();
         carry.shutdownNow();
+        names.shutdownNow();
         try {
             if (!work.awaitTermination(400, TimeUnit.MILLISECONDS)) work.shutdownNow();
         } catch (InterruptedException e) {
@@ -522,6 +639,11 @@ public final class Far {
         saved.out.removeIf(out -> out == null || out.letter == null || (out.read = Letter.read(out.letter)) == null);
         saved.left.removeIf(left -> left == null || left.places == null || left.hash == null || left.secret == null);
         saved.seen.values().removeIf(time -> time == null || time < System.currentTimeMillis() - KEPT - 3 * DAY);
+        Roll was = shelf.read("players", Roll.class);
+        if (was == null || was.players == null) return;
+        was.players.entrySet().removeIf(one -> one.getKey() == null || one.getValue() == null || one.getValue().name == null);
+        roll = was;
+        roster();
     }
 
     private void start() {
@@ -546,6 +668,16 @@ public final class Far {
     }
 
     private void stop() {
+        // Whoever can't be reached anymore shouldn't be in the list, and that has to be said before it's off.
+        if (!listed && ready && !leaves && shown.values().stream().anyMatch(Shown::listed)) {
+            leaves = true;
+            for (Link link : links) if (link.up()) show(link);
+            later(() -> {
+                if (!wanted) stop();
+                leaves = false;
+            }, 2500);
+            return;
+        }
         links.forEach(Link::close);
         links.clear();
         ready = connected = false;
@@ -553,6 +685,8 @@ public final class Far {
         looks.clear();
         pages.clear();
         shown.clear();
+        tour = null;
+        reads = false;
         asked = Map.of();
         for (Out out : saved.out) out.busy = false;
         if (timer != null) timer.cancel(false);
@@ -569,6 +703,8 @@ public final class Far {
         connected = links.stream().anyMatch(Link::up);
         if (connected) saved.last = now;
         if (++ticks % 2 == 0 && connected) answer();
+        if (tour != null && now - tour.since > LONG) toured();
+        if (tour == null && ticks % 20 == 0 && now - browsed > WATCHED) links.forEach(link -> link.forget(ROLL));
         for (Map.Entry<UUID, Look> look : List.copyOf(looks.entrySet())) if (now - look.getValue().since > PATIENCE) over(look.getKey());
         for (Flight flight : List.copyOf(flights.values())) if (now - flight.since > 20_000) {
             flights.remove(flight.event.id());
@@ -586,6 +722,8 @@ public final class Far {
         if (ring == null) return;
         if (peopleChanged) shelf.write("people", people);
         peopleChanged = false;
+        if (rollChanged) shelf.write("players", roll);
+        rollChanged = false;
         if (!changed) return;
         changed = false;
         Iterator<String> seen = saved.seen.keySet().iterator();
@@ -624,10 +762,14 @@ public final class Far {
             connected = true;
             pages.put(link, new Page());
             link.ask(IN, letters());
-            link.ask(ME, filter(Claim.KIND, "#d", List.of(Claim.address(account.id())), 20));
+            ask(link);
             if (!asked.isEmpty()) {
                 link.ask(WHO + question, filter(Claim.KIND, "#d", asked.keySet(), 200));
                 for (UUID player : asked.values()) if (looks.containsKey(player)) looks.get(player).left.add(link);
+            }
+            if (link.asks(ROLL)) {
+                if (tour != null && tour.left.contains(link)) tour.pages.put(link, new Page());
+                link.ask(ROLL, rollFilter());
             }
             // Also what this relay was told right before the connection broke. It may never have heard it, and it doesn't mind hearing it twice.
             for (Flight flight : flights.values()) {
@@ -650,9 +792,13 @@ public final class Far {
                     if (events.add(event.id())) letter(event);
                 }
                 case ME -> {
-                    Claim claim = Claim.open(event, account.id(), account, System.currentTimeMillis()), before = shown.get(link);
-                    if (claim != null && (before == null || claim.time() > before.time())) shown.put(link, claim);
+                    Claim claim = Claim.open(event, account.id(), account, System.currentTimeMillis());
+                    Shown before = shown.get(link);
+                    if (claim == null || before != null && claim.time() < before.claim.time()) return;
+                    sent = Math.max(sent, event.time() * 1000);
+                    shown.put(link, new Shown(claim, Claim.listed(event) != null));
                 }
+                case ROLL, REST -> listed(link, event);
                 default -> {
                     UUID player = asked.get(event.tag("d"));
                     Claim claim = player == null ? null : Claim.open(event, player, account, System.currentTimeMillis());
@@ -666,6 +812,7 @@ public final class Far {
             switch (question) {
                 case IN, MORE -> more(link, question);
                 case ME -> show(link);
+                case ROLL, REST -> turn(link);
                 default -> {
                     if (!question.equals(WHO + Far.this.question)) return;
                     for (UUID player : asked.values()) {
@@ -707,38 +854,149 @@ public final class Far {
         link.ask(MORE, filter);
     }
 
+    /** What it has about this player. */
+    private void ask(Link link) {
+        link.ask(ME, filter(Claim.KIND, "#d", List.of(Claim.address(account.id())), 20));
+    }
+
     /** Puts this phone's keys where others look for them, unless they're there already. */
     private void show(Link link) {
         link.forget(ME);
         long now = System.currentTimeMillis();
-        Claim there = shown.get(link);
-        if (there != null && Arrays.equals(there.hand(), ring.hand().open()) && there.name().equals(account.name()) && now - there.time() < SHOWN) return;
-        if (mine == null || now - mine.time() > DAY) {
-            Account.Proof proof = account.proof();
-            if (proof == null) return;
-            try {
-                mine = Claim.make(ring, account.id(), account.name(), now, proof);
-                if (!mine.real(account, now)) {
-                    // Nobody would believe it, and that can only be the account.
-                    mine = null;
-                    able = false;
-                    return;
-                }
-                myEvent = mine.event(ring, CLAIMED);
-            } catch (GeneralSecurityException e) {
-                mine = null;
-                return;
+        boolean list = listed;
+        Shown there = shown.get(link);
+        boolean own = there != null && Arrays.equals(there.claim.hand(), ring.hand().open());
+        if (own && there.listed == list && there.claim.name().equals(account.name()) && now - there.claim.time() < SHOWN) return;
+        // Nobody should stay in the list only because the account can't prove itself right now.
+        if (!prove(now) && (mine = own ? there.claim : null) == null) return;
+        try {
+            if (myEvent == null || myListed != list || myClaim != mine) {
+                // Relays only take it for a newer one if it's from another second.
+                sent = Math.max(now, sent + 1000);
+                myEvent = mine.event(ring, sent, CLAIMED, list);
+                myClaim = mine;
+                myListed = list;
             }
+        } catch (GeneralSecurityException e) {
+            return;
         }
         link.publish(myEvent);
-        shown.put(link, mine);
+        shown.put(link, new Shown(mine, list));
         saved.shown = now;
         changed = true;
     }
 
-    /** What this phone says about itself in this session. */
-    private @Nullable Claim mine;
+    /** Whether there's something new enough to say about this phone. */
+    private boolean prove(long now) {
+        if (mine != null && now - mine.time() < DAY && mine.name().equals(account.name())) return true;
+        Account.Proof proof = account.proof();
+        if (proof == null) return false;
+        try {
+            Claim made = Claim.make(ring, account.id(), account.name(), now, proof);
+            if (made.real(account, now)) {
+                mine = made;
+                return true;
+            }
+            // Nobody would believe it, and that can only be the account.
+            able = false;
+        } catch (GeneralSecurityException ignored) {
+            // Then there's nothing to say.
+        }
+        return false;
+    }
+
+    /** What this phone says about itself in this session, how that went out, and when. */
+    private @Nullable Claim mine, myClaim;
     private @Nullable Event myEvent;
+    private boolean myListed;
+    private long sent;
+
+    // ---------------------------------------------------------------- everybody with a phone
+
+    private static JsonObject rollFilter() {
+        return filter(Claim.KIND, "#t", List.of(Claim.LIST), 500);
+    }
+
+    /** Asks for all of it, unless it isn't old. Whoever is new comes in by themselves for a while after that. */
+    private void roll() {
+        if (!wanted || !ready || tour != null || links.stream().noneMatch(Link::up)) return;
+        boolean asks = links.stream().anyMatch(link -> link.up() && link.asks(ROLL));
+        if (asks && System.currentTimeMillis() - roll.read < READ) return;
+        tour = new Tour();
+        reads = true;
+        read.clear();
+        for (Link link : links) if (link.up()) {
+            tour.pages.put(link, new Page());
+            tour.left.add(link);
+            link.ask(ROLL, rollFilter());
+        }
+    }
+
+    private void listed(Link link, Event event) {
+        Page page = tour == null ? null : tour.pages.get(link);
+        if (page != null) {
+            page.count++;
+            page.oldest = Math.min(page.oldest, event.time());
+        }
+        UUID player = Claim.listed(event);
+        if (player == null || player.equals(account.id())) return;
+        // The same one from another relay.
+        if (read.size() > 3 * PLAYERS) read.clear();
+        if (!read.add(event.id())) return;
+        long now = System.currentTimeMillis();
+        Claim claim = Claim.open(event, player, account, now);
+        if (claim == null || now - claim.time() > CLAIMED) return;
+        Map<UUID, Entry> to = tour == null ? roll.players : tour.found;
+        Entry there = to.get(player), known = roll.players.get(player);
+        if (there != null && there.time >= claim.time() || there == null && to.size() >= PLAYERS) return;
+        Entry one = new Entry();
+        one.time = claim.time();
+        // What Mojang has said counts more than what a phone says.
+        one.name = known != null && known.named > 0 ? known.name : claim.name();
+        one.named = known == null || !known.name.equals(claim.name()) ? 0 : known.named;
+        if (one.named == 0) checked.remove(player);
+        to.put(player, one);
+        phones.add(player);
+        if (tour == null) {
+            rollChanged = true;
+            roster();
+        }
+    }
+
+    /** Relays only hand over so many at once here too. */
+    private void turn(Link link) {
+        Page page = tour == null ? null : tour.pages.get(link);
+        if (page == null || !tour.left.contains(link)) return;
+        if (page.count >= PAGE && page.turned++ < PAGES) {
+            JsonObject filter = rollFilter();
+            filter.addProperty("until", page.oldest - (page.turned > 1 ? 1 : 0));
+            page.count = 0;
+            link.ask(REST, filter);
+            return;
+        }
+        link.forget(REST);
+        tour.whole = true;
+        tour.left.remove(link);
+        if (tour.left.isEmpty()) toured();
+    }
+
+    /** That's all of it. Whoever wasn't in there anymore has left. */
+    private void toured() {
+        for (Link link : tour.left) link.forget(REST);
+        if (tour.whole) {
+            roll.players = tour.found;
+            roll.read = System.currentTimeMillis();
+            rollChanged = true;
+            roster();
+        }
+        tour = null;
+        reads = false;
+    }
+
+    /** For the game's own thread. */
+    private void roster() {
+        everybody = roll.players.entrySet().stream().filter(one -> !one.getKey().equals(account.id())).map(one -> new Listed(one.getKey(), one.getValue().name, one.getValue().named > 0)).toList();
+    }
 
     // ---------------------------------------------------------------- finding somebody
 
@@ -808,7 +1066,7 @@ public final class Far {
     }
 
     private static Letter to(Letter letter, UUID to, Letter.@Nullable Parcel parcel) {
-        return new Letter(letter.id(), letter.time(), letter.from(), to, letter.kind(), letter.text(), parcel, letter.about(), letter.ids(), letter.group());
+        return new Letter(letter.id(), letter.time(), letter.from(), to, letter.kind(), letter.text(), parcel, letter.about(), letter.ids(), letter.group(), letter.view());
     }
 
     private void put(Letter letter, @Nullable Path file) {
@@ -1015,7 +1273,7 @@ public final class Far {
         // Whoever that is may have another phone now. But it can also be somebody else, so it's not asked again and again.
         Known known = people.get(from);
         if (!looks.containsKey(from) && known != null && now - known.asked < MINUTE) return;
-        if (!friends.knows(from) && counts.getOrDefault(NOBODY, 0) >= STRANGERS) return;
+        if (!friends.knows(from) && counts.getOrDefault(NOBODY, 0) >= NOBODIES) return;
         if (!friends.knows(from)) counts.merge(NOBODY, 1, Integer::sum);
         look(from, () -> {
             Claim now2 = claim(from);
@@ -1055,8 +1313,8 @@ public final class Far {
                 }
             }
             case CALL -> {
-                // Nobody's phone rings because of somebody they don't know, unless they're in a group with them.
                 if (knows) game.execute(() -> ear.letter(letter, null, friend));
+                else name(from, name -> ear.letter(letter, name, false));
             }
             default -> {
                 if (friend) {
@@ -1066,10 +1324,7 @@ public final class Far {
                 }
                 if (knows && letter.group() != null && letter.kind() != Letter.Kind.REACTION) note(from, Letter.Kind.ARRIVED, List.of(letter.id()));
                 // The keys prove which account it is, but not what it's called.
-                carry(() -> {
-                    String name = account.name(from);
-                    game.execute(() -> ear.letter(letter, name, false));
-                });
+                name(from, name -> ear.letter(letter, name, false));
             }
         }
     }

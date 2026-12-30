@@ -38,10 +38,23 @@ final class ContactForm {
     /** What's behind them, or 0 for the usual one. */
     private int color;
     private boolean picks;
+    /** The picture of them, which only counts once this is done. */
+    private @Nullable String photo;
+    private final FaceChoice choice;
 
     ContactForm(Phone phone, ContactsView view) {
         this.phone = phone;
         this.view = view;
+        choice = new FaceChoice(phone, face -> {
+            leave();
+            photo = phone.contacts.faces.keep(face);
+        });
+    }
+
+    /** One that was chosen here and isn't wanted after all. */
+    private void leave() {
+        if (photo != null && (of == null || !photo.equals(of.photo))) phone.contacts.faces.forget(photo);
+        photo = null;
     }
 
     static int days(int month) {
@@ -62,6 +75,8 @@ final class ContactForm {
         month = who == null ? 0 : who.month;
         day = who == null ? 0 : who.day;
         color = who == null ? 0 : who.color;
+        photo = who == null ? null : who.photo;
+        choice.shut();
         uuid = who == null ? null : who.uuid;
         found = Found.NOTHING;
         looked = "";
@@ -91,12 +106,19 @@ final class ContactForm {
     }
 
     void close() {
+        if (open) leave();
+        choice.shut();
         open = false;
         focus(null);
     }
 
+    /** Only what's on top of it. */
+    boolean back() {
+        return choice.close();
+    }
+
     boolean typing() {
-        return open && focused != null;
+        return open && focused != null && !choice.covers();
     }
 
     void type(String text) {
@@ -164,6 +186,8 @@ final class ContactForm {
         who.month = month;
         who.day = day;
         who.color = color;
+        phone.contacts.photo(who, photo);
+        photo = null;
         phone.contacts.changed();
         close();
         if (of == null) view.show(who);
@@ -175,11 +199,25 @@ final class ContactForm {
         return open || pull.part > 0;
     }
 
+    boolean touches() {
+        return choice.touches();
+    }
+
+    void down(Vector2f at) {
+        choice.down(at);
+    }
+
+    void drag(Vector2f at) {
+        choice.drag(at);
+    }
+
     void slide(float by) {
-        scroll.by(by);
+        if (choice.covers()) choice.slide(by);
+        else scroll.by(by);
     }
 
     Page.@Nullable Sheet sheet(Vector2f from, float down) {
+        if (choice.covers()) return choice.sheet(from, down);
         if (down < 0 || from.y < TOP || from.y > FROM && scroll.at > 0) return null;
         return Page.sheet(pull, Canvas.BOTTOM - TOP, stays -> {
             if (!stays) close();
@@ -199,6 +237,7 @@ final class ContactForm {
             c.clip();
             head(c);
         });
+        choice.draw(c, seconds);
     }
 
     private void head(Canvas c) {
@@ -218,9 +257,18 @@ final class ContactForm {
             shown = new Contacts.Contact(uuid, text);
             shown.nickname = found == Found.YES ? "" : text;
         }
-        if (of == null && found != Found.YES) c.face((net.minecraft.util.Identifier) null, Canvas.MIDDLE - face / 2, y, face);
-        else phone.contacts.faces.portrait(c, shown, Canvas.MIDDLE - face / 2, y, face, color == 0 ? phone.contacts.faces.usual(shown) : color);
-        y += face + 4;
+        c.spot(Canvas.MIDDLE - face / 2, y, face, face, choice::open);
+        if (photo == null || !phone.contacts.faces.photo(c, photo, Canvas.MIDDLE - face / 2, y, face)) {
+            if (of == null && found != Found.YES) c.face((net.minecraft.util.Identifier) null, Canvas.MIDDLE - face / 2, y, face);
+            else phone.contacts.faces.portrait(c, shown, Canvas.MIDDLE - face / 2, y, face, color == 0 ? phone.contacts.faces.usual(shown, photo) : color);
+        }
+        y += face + 2;
+        if (photo == null) link(c, "add_photo", Canvas.MIDDLE, y, choice::open);
+        else {
+            link(c, "change_photo", Canvas.MIDDLE - 15.5F, y, choice::open);
+            link(c, "remove_photo", Canvas.MIDDLE + 15.5F, y, this::leave);
+        }
+        y += 8;
         if (of != null) {
             c.centered(of.name, Canvas.MIDDLE, y - 1, 0.42F, Canvas.SOFT);
             y += 5.6F;
@@ -251,6 +299,13 @@ final class ContactForm {
             phone.contacts.remove(gone);
         }).end();
         return r.y;
+    }
+
+    private static void link(Canvas c, String key, float middle, float y, Runnable action) {
+        String text = Canvas.say(key);
+        float wide = c.boldWidth(text) * 0.4F + 4;
+        boolean lit = c.lit(c.spot(middle - wide / 2, y - 0.5F, wide, 6.4F, action));
+        c.boldCentered(text, middle, y + 1, 0.4F, lit ? Canvas.mix(Canvas.BLUE, Canvas.INK, 0.3F) : Canvas.BLUE);
     }
 
     private void write(Canvas c, Field field, String key, float y) {
@@ -289,7 +344,7 @@ final class ContactForm {
         r.tall(9 + (count + across - 1) / across * high + 1);
         c.text(Canvas.say("color"), Rows.LEFT + 3.6F, r.y + 3, 0.34F, Canvas.SOFT);
         for (int i = 0; i < count; i++) {
-            int one = i == 0 ? 0 : Faces.COLORS[i - 1], shown = i == 0 ? phone.contacts.faces.usual(who) : one;
+            int one = i == 0 ? 0 : Faces.COLORS[i - 1], shown = i == 0 ? phone.contacts.faces.usual(who, photo) : one;
             float x = Rows.LEFT + 2.5F + (i % across + 0.5F) * step, y = r.y + 9 + (i / across + 0.5F) * high;
             boolean lit = c.lit(c.spot(x - step / 2, y - high / 2, step, high, () -> color = one));
             if (one == color) {

@@ -188,6 +188,37 @@ final class Media {
         return Prints.jpeg(Prints.shrink(image, LOOK), LOOK_SIZE);
     }
 
+    /** A small picture of something that's ready to be sent, for wherever there are many. */
+    void small(Shot shot, Path to, int most, java.util.function.BiConsumer<Integer, Integer> then) {
+        run(() -> {
+            int wide = 0, high = 0;
+            try {
+                BufferedImage image = Prints.shrink(Prints.read(Files.readAllBytes(shot.video ? poster(shot) : file(shot.file)), LARGE), SMALL);
+                write(to, Prints.jpeg(image, most));
+                wide = image.getWidth();
+                high = image.getHeight();
+            } catch (IOException | RuntimeException e) {
+                OPhone.LOG.warn("oPhone couldn't make a photo small: {}", e.getClass().getSimpleName());
+            }
+            int w = wide, h = high;
+            game(() -> then.accept(w, h));
+        });
+    }
+
+    /** What it looks like in as few bytes as possible, for something that's in a public place. */
+    void blur(Shot shot, Consumer<byte[]> then) {
+        run(() -> {
+            byte[] look = new byte[0];
+            try {
+                look = Prints.jpeg(Prints.shrink(Prints.read(Files.readAllBytes(shot.video ? poster(shot) : file(shot.file)), LARGE), 40), 1500);
+            } catch (IOException | RuntimeException ignored) {
+                // Then there's nothing until the picture is there.
+            }
+            byte[] done = look;
+            game(() -> then.accept(done));
+        });
+    }
+
     private Ready video(Path video) throws IOException {
         VideoLink.Cover cover = VideoLink.cover(video);
         if (cover == null) throw new IOException("Not a video");
@@ -356,6 +387,12 @@ final class Media {
         Path from = shot.video ? poster(shot) : file(file);
         Photos.Shown best = get((large ? LARGE : SMALL) + "/" + file, null, from, large ? LARGE : SMALL);
         return best == null && large ? get(SMALL + "/" + file, null, from, SMALL) : best;
+    }
+
+    /** The small picture of a map in a message. */
+    Photos.@Nullable Shown map(Chats.Line line) {
+        byte[] map = line.map();
+        return map == null ? null : get("map/" + System.identityHashCode(line), map, null, SMALL);
     }
 
     private Photos.@Nullable Shown get(String key, byte @Nullable [] data, @Nullable Path from, int size) {

@@ -11,7 +11,10 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
-/** Everybody in the address book, and the way to somebody's card and back. It's the whole Contacts app, and one part of the Phone app. */
+/**
+ * Everybody in the address book, and the way to somebody's card and back. It's the whole Contacts app, and one part of the Phone app. In Messages it's the same for
+ * all players with a phone.
+ */
 final class ContactsView {
     private static final float ROW = 12.6F, HEAD = 6.4F, ME = 18, INDEX = 5, LEFT = Canvas.X + 4, FACE = 8.4F, NAME = LEFT + FACE + 3.4F, TEXT = 0.45F;
     private static final String LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#";
@@ -22,6 +25,8 @@ final class ContactsView {
     }
 
     private final Phone phone;
+    /** Or null for the address book. */
+    private final @Nullable Roster players;
     final Page.Scroll scroll = new Page.Scroll();
     final Field search = new Field(24);
     private final ContactCard card;
@@ -44,7 +49,12 @@ final class ContactsView {
     private long drawn;
 
     ContactsView(Phone phone) {
+        this(phone, null);
+    }
+
+    ContactsView(Phone phone, @Nullable Roster players) {
         this.phone = phone;
+        this.players = players;
         card = new ContactCard(phone, this);
         form = new ContactForm(phone, this);
     }
@@ -94,6 +104,7 @@ final class ContactsView {
     }
 
     boolean back() {
+        if (form.back()) return true;
         if (form.isOpen()) form.close();
         else if (open != null) {
             if (card.back()) return true;
@@ -115,6 +126,7 @@ final class ContactsView {
 
     /** Players who are on the same server, first the ones who are contacts. */
     List<String> here() {
+        if (players != null) return players.here();
         long now = Util.getMeasuringTimeMs();
         if (now - looked > LOOK) {
             looked = now;
@@ -147,12 +159,16 @@ final class ContactsView {
     }
 
     boolean touches(Vector2f at) {
-        if (form.covers()) return false;
+        if (form.covers()) return form.touches();
         if (open != null) return card.touches(at);
         return near.has(at) && at.x < Canvas.RIGHT - INDEX || at.x > Canvas.RIGHT - INDEX && at.y >= indexY && at.y < indexY + LETTERS.length() * indexStep;
     }
 
     void down(Vector2f at) {
+        if (form.covers()) {
+            form.down(at);
+            return;
+        }
         if (open != null) {
             card.down(at);
             return;
@@ -164,12 +180,14 @@ final class ContactsView {
     }
 
     void drag(Vector2f at) {
-        if (open != null) card.drag(at);
+        if (form.covers()) form.drag(at);
+        else if (open != null) card.drag(at);
         else if (pushes) near.drag(at);
         else if (jumps) jump(at);
     }
 
     void up(Vector2f at) {
+        if (form.covers()) return;
         if (open != null) card.up(at, open);
         else if (pushes) {
             String who = near.up(at);
@@ -217,7 +235,7 @@ final class ContactsView {
 
     private void make() {
         String text = search.text.strip().toLowerCase(Locale.ROOT);
-        List<Contacts.Contact> all = phone.contacts.all();
+        List<Contacts.Contact> all = players == null ? phone.contacts.all() : players.all();
         if (all == madeOf && text.equals(madeFor)) return;
         madeOf = all;
         madeFor = text;
@@ -250,11 +268,11 @@ final class ContactsView {
         make();
         boolean looks = !madeFor.isEmpty();
         // Something's written, so whoever isn't a contact but here can be meant too.
-        others = looks ? here().stream().filter(one -> phone.contacts.of(one) == null && one.toLowerCase(Locale.ROOT).contains(madeFor)).toList() : List.of();
+        others = looks && players == null ? here().stream().filter(one -> phone.contacts.of(one) == null && one.toLowerCase(Locale.ROOT).contains(madeFor)).toList() : List.of();
         c.clip(from, Canvas.BOTTOM);
         float y = from - scroll.at, first = y;
         if (!looks) {
-            y = me(c, y);
+            if (players == null) y = me(c, y);
             if (!here().isEmpty()) {
                 y += 3.4F;
                 c.bold(Canvas.say("here_now"), LEFT, y, 0.36F, Canvas.SOFT);
@@ -270,7 +288,7 @@ final class ContactsView {
             if (end > from && y < Canvas.BOTTOM) {
                 float line = y + top;
                 for (Contacts.Contact one : section.who) {
-                    if (line + ROW > from && line < Canvas.BOTTOM) row(c, one.name, one.title(), line, line > (looks ? first : y + top));
+                    if (line + ROW > from && line < Canvas.BOTTOM) row(c, one, line, line > (looks ? first : y + top));
                     line += ROW;
                 }
                 // Its letter stays at the top until the next one pushes it away.
@@ -292,14 +310,15 @@ final class ContactsView {
             c.bold(Canvas.say("here_now"), LEFT, y + 1.6F, 0.36F, Canvas.SOFT);
             y += HEAD;
             for (String one : others) {
-                row(c, one, one, y, one != others.getFirst());
+                row(c, phone.contacts.anybody(one), y, one != others.getFirst());
                 y += ROW;
             }
         }
-        if (sections.isEmpty() && others.isEmpty()) c.lines(Canvas.say(looks ? "no_results" : "no_contacts"), looks ? 74 : Math.max(y + 20, 84 - scroll.at), 0.5F, Canvas.SOFT);
+        if (sections.isEmpty() && others.isEmpty()) c.lines(Canvas.say(looks ? "no_results" : players == null ? "no_contacts" : players.seeks() ? "searching" : "no_other_players"), looks ? 74 : Math.max(y + 20, 84 - scroll.at), 0.5F, Canvas.SOFT);
         else if (!looks) {
-            int count = phone.contacts.all().size();
-            c.centered(count == 1 ? Canvas.say("one_contact") : Canvas.say("many_contacts", count), Canvas.MIDDLE, y + 4.5F, 0.42F, Canvas.SOFT);
+            int count = players == null ? phone.contacts.all().size() : players.all().size();
+            String what = players == null ? "contact" : "player";
+            c.centered(count == 1 ? Canvas.say("one_" + what) : Canvas.say("many_" + what + "s", count), Canvas.MIDDLE, y + 4.5F, 0.42F, Canvas.SOFT);
             y += 12;
         }
         scroll.fit(y - first + Canvas.BOTTOM - to + 3, Canvas.BOTTOM - from);
@@ -325,11 +344,13 @@ final class ContactsView {
         return y + ME;
     }
 
-    private void row(Canvas c, String player, String title, float y, boolean line) {
-        boolean lit = c.lit(c.spot(Canvas.X, y, Canvas.WIDTH - INDEX, ROW, () -> show(phone.contacts.anybody(player))));
+    private void row(Canvas c, Contacts.Contact who, float y, boolean line) {
+        // What somebody says they're called is only looked up once it can be seen.
+        if (players != null && who.uuid != null) phone.chats.far.check(who.uuid);
+        boolean lit = c.lit(c.spot(Canvas.X, y, Canvas.WIDTH - INDEX, ROW, () -> show(who)));
         if (lit) c.rect(Canvas.X, y, Canvas.WIDTH, ROW, Canvas.FILL);
         if (line) c.rect(NAME, y - 0.12F, Canvas.RIGHT - INDEX - NAME, 0.24F, Canvas.LINE);
-        Contacts.face(c, player, LEFT, y + (ROW - FACE) / 2, FACE);
-        c.text(c.fit(title, TEXT, Canvas.RIGHT - INDEX - 2 - NAME), NAME, y + ROW / 2 - 1.55F, TEXT, Canvas.INK);
+        phone.contacts.faces.portrait(c, who, LEFT, y + (ROW - FACE) / 2, FACE);
+        c.text(c.fit(who.title(), TEXT, Canvas.RIGHT - INDEX - 2 - NAME), NAME, y + ROW / 2 - 1.55F, TEXT, Canvas.INK);
     }
 }

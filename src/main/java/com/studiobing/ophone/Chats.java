@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,7 +45,7 @@ import java.util.stream.Stream;
 /**
  * The conversations. There are three ways for a message, and each one only ever goes one of them:
  * <ul>
- * <li>to a contact who has a phone, from anywhere, see {@link Far}. Somebody on the same server only gets it that way once it's sure that it gets
+ * <li>to anybody who has a phone, from anywhere, see {@link Far}. Somebody on the same server only gets it that way once it's sure that it gets
  * through, which is when their phone has answered before;
  * <li>to anybody else on the same server as one of the server's own private messages, so it also works with players who don't have the mod, and on every
  * server;
@@ -59,7 +60,7 @@ public final class Chats {
     static final String EVERYONE = "*";
     /** In front of the names of players who aren't contacts and write from somewhere else. */
     static final String STRANGER = "?";
-    static final int MOST_STRANGERS = 20;
+    static final int MOST_STRANGERS = 100;
     private static final int MOST = 500;
     /** The longest line the game's chat takes, and into how many of them a longer text is taken apart. */
     static final int LONGEST = 256 - 5 - 16, PARTS = 4;
@@ -114,12 +115,36 @@ public final class Chats {
         Media.@Nullable Shot shot;
         /** Not a message, but something the phone says about the conversation. */
         boolean note;
+        /** What the place in it looks like on the map of whoever has sent it, as a small picture. */
+        @Nullable String map;
+        private transient byte @Nullable [] seen;
 
         Line(boolean mine, String from, String text, long time) {
             this.mine = mine;
             this.from = from;
             this.text = text;
             this.time = time;
+        }
+
+        /** The place in it, if it's nothing but that. */
+        @Nullable Pin pin() {
+            return note || shot != null ? null : Pin.read(text);
+        }
+
+        byte @Nullable [] map() {
+            if (map != null && seen == null) {
+                try {
+                    seen = Base64.getDecoder().decode(map);
+                } catch (IllegalArgumentException e) {
+                    map = null;
+                }
+            }
+            return map == null ? null : seen;
+        }
+
+        void map(byte @Nullable [] picture) {
+            seen = picture == null || picture.length == 0 ? null : picture;
+            map = seen == null ? null : Base64.getEncoder().encodeToString(seen);
         }
 
         boolean failed() {
@@ -248,6 +273,10 @@ public final class Chats {
     /** Whether it was already asked, since the game started, if messages may go to somebody who isn't here. */
     boolean asked;
     private final Map<String, Talk> talks = new LinkedHashMap<>();
+    /** Players who aren't contacts and have been written to or called since the game was started, so they may answer. */
+    private final Set<UUID> reached = new HashSet<>();
+    /** What somebody is called who isn't a contact and has called, or was called. */
+    private final Map<UUID, String> callers = new HashMap<>();
     private Talk all = new Talk(EVERYONE);
     private @Nullable Path file;
     /** What came in while there was no world to show it in. */
@@ -286,7 +315,7 @@ public final class Chats {
     }
 
     /** Files that nobody else on the computer may read, one folder for each account. */
-    private static final class Shelf implements Far.Shelf {
+    static final class Shelf implements Far.Shelf {
         private final Path folder;
 
         Shelf(Path folder) {
@@ -337,8 +366,9 @@ public final class Chats {
     /** Tells the far side who may get through, once a second. */
     void meet() {
         Look look = phone.look();
+        far.listed(look.anywhere && look.listed && look.toldListed);
         far.on(look.anywhere && phone.online());
-        Set<UUID> friends = new HashSet<>(), blocked = new HashSet<>();
+        Set<UUID> friends = new HashSet<>(reached), blocked = new HashSet<>();
         for (ContactsLink.Person one : contacts.all()) {
             if (one.uuid() == null) continue;
             if (contacts.blocks(one.uuid())) {
@@ -353,11 +383,93 @@ public final class Chats {
         }
         Set<UUID> fellows = new HashSet<>();
         for (Talk talk : List.copyOf(talks.values())) {
-            if (talk.group == null) continue;
+            if (talk.group == null) {
+                // Whoever was written to may answer.
+                if (real(talk.uuid) && !talk.stranger() && !blocked.contains(talk.uuid) && wrote(talk)) friends.add(talk.uuid);
+                continue;
+            }
             if (talk.stranger() && talk.group.by != null && contacts.of(talk.group.by.name()) != null) accept(talk);
             else if (!talk.stranger() && !talk.group.left) for (Letter.Member one : talk.group.members) if (one.player() != null && !blocked.contains(one.player())) fellows.add(one.player());
         }
         far.friends(new Far.Friends(friends, blocked, fellows));
+    }
+
+    // ---------------------------------------------------------------- players who aren't contacts
+
+    /** Whether the player has said anything in there. */
+    private static boolean wrote(Talk talk) {
+        for (Line line : talk.lines.reversed()) if (line.mine && !line.note) return true;
+        return false;
+    }
+
+    /** Whether it's with somebody who's neither a contact nor anybody this player has written to or called. */
+    boolean unknown(Talk talk) {
+        if (talk.everyone()) return false;
+        if (talk.group != null) return talk.stranger();
+        if (contacts.of(talk.player()) != null || talk.uuid != null && (contacts.of(talk.uuid) != null || reached.contains(talk.uuid))) return false;
+        return talk.stranger() || !wrote(talk) && !phone.calls.called(talk.name);
+    }
+
+    boolean unknown(String player) {
+        if (player.equals(EVERYONE) || Groups.is(player) || contacts.of(player) != null) return false;
+        Talk talk = talks.get(player);
+        if (talk != null && !unknown(talk) || phone.calls.called(player)) return false;
+        UUID account = number(player);
+        return account == null || !reached.contains(account) && contacts.of(account) == null;
+    }
+
+    /** Whether somebody unknown gets a notification for that. */
+    private boolean tells(Talk talk) {
+        return phone.look().unknownMessages || !unknown(talk);
+    }
+
+    /** The account behind a name, if anything on this phone knows it. */
+    @Nullable UUID number(String player) {
+        ContactsLink.Person person = contacts.of(player);
+        if (person != null && real(person.uuid())) return person.uuid();
+        PlayerListEntry here = player(player);
+        if (here != null && real(here.getProfile().id())) return here.getProfile().id();
+        UUID fellow = Groups.account(this, player);
+        if (fellow != null) return fellow;
+        // On a server that doesn't check accounts it could be anybody.
+        if (here != null) return null;
+        for (Talk talk : talks.values()) if (talk.group == null && real(talk.uuid) && talk.player().equals(player)) return talk.uuid;
+        for (Map.Entry<UUID, String> one : callers.entrySet()) if (one.getValue().equals(player)) return one.getKey();
+        for (Far.Listed one : far.everybody()) if (one.name().equals(player)) return one.player();
+        return null;
+    }
+
+    /** And the other way around, for somebody who isn't a contact. */
+    private @Nullable String called(UUID player) {
+        String name = callers.get(player);
+        if (name != null) return name;
+        Talk talk = with(player);
+        return talk != null ? talk.player() : fellow(player);
+    }
+
+    /** The conversation with somebody, also if they've written first and aren't a contact. */
+    Talk talk(Contacts.Contact with) {
+        Talk there = with.uuid == null ? null : with(with.uuid);
+        if (there == null) there = talks.get(STRANGER + with.name);
+        if (there != null && (with.uuid == null || there.uuid == null || with.uuid.equals(there.uuid))) return there;
+        Talk talk = talk(with.name);
+        // Two players are never called the same, so it's from before somebody got another name.
+        if (real(with.uuid)) talk.uuid = with.uuid;
+        return talk;
+    }
+
+    /** Whether the name is already that of a contact or in a conversation, with another account. */
+    boolean taken(UUID player, String name) {
+        ContactsLink.Person person = contacts.of(name);
+        Talk talk = talks.get(name);
+        return person != null && !player.equals(person.uuid()) || talk != null && talk.uuid != null && !player.equals(talk.uuid);
+    }
+
+    /** The player writes back, so it's a conversation like any other. That doesn't make a contact of anybody. */
+    Talk answer(Talk talk) {
+        if (!talk.stranger() || talk.group != null) return talk;
+        if (talk.uuid != null) reached.add(talk.uuid);
+        return open(talk);
     }
 
     /** Whether it's the number of a real account. Servers that don't check accounts make their own ones from names. */
@@ -461,7 +573,7 @@ public final class Chats {
         touch(talk);
         if (phone.reading(talk.name)) return;
         talk.unread++;
-        if (talk.muted || talk.stranger()) return;
+        if (talk.muted || !tells(talk)) return;
         Runnable post = () -> phone.notices.post(App.MESSAGES, talk.name, title, text, () -> phone.talk(talk.name));
         if (MinecraftClient.getInstance().world != null) post.run();
         else late.add(post);
@@ -480,6 +592,8 @@ public final class Chats {
 
     void add(Talk talk, Line line) {
         line.sure = !line.mine;
+        byte[] map = line.mine || maps.isEmpty() ? null : maps.remove(line.from + " " + line.text);
+        if (map != null) line.map(map);
         // What was written while this phone was off comes in later, and the newest of it first.
         int at = talk.lines.size();
         while (at > 0 && talk.lines.get(at - 1).time > line.time) at--;
@@ -505,21 +619,33 @@ public final class Chats {
             if (contacts.blocks(letter.from()) || phone.airdrop.takes(letter)) return;
             ContactsLink.Person person = contacts.of(letter.from());
             if (letter.kind() == Letter.Kind.CALL) {
-                String fellow = person != null ? person.name() : fellow(letter.from());
-                if (fellow != null) called(fellow, letter, person != null);
+                String called = person != null ? person.name() : name != null ? name : called(letter.from());
+                if (called == null || !Contacts.PLAYER.matcher(called).matches()) return;
+                if (person == null) {
+                    if (callers.size() > 500) callers.clear();
+                    callers.put(letter.from(), called);
+                }
+                called(called, letter);
                 return;
             }
             if (letter.group() != null) {
-                String called = person != null ? person.name() : name != null ? name : fellow(letter.from());
+                String called = person != null ? person.name() : name != null ? name : called(letter.from());
                 if (called != null && Contacts.PLAYER.matcher(called).matches()) groups.hear(letter, new Letter.Member(letter.from(), called), person != null);
                 return;
             }
             Talk talk = with(letter.from());
+            // Only somebody's card was open, or their conversation, and nothing was written yet.
+            if (talk != null && person == null && !talk.stranger() && unknown(talk)) {
+                rename(talk, STRANGER + talk.name);
+                talk = with(letter.from());
+            }
             if (talk == null || person != null && talk.stranger()) {
                 if (person != null) talk = talk(person.name());
                 else {
-                    if (strangers().size() >= MOST_STRANGERS) return;
-                    talk = talk(STRANGER + (name == null ? letter.from().toString().substring(0, 8) : name));
+                    String called = name != null ? name : called(letter.from());
+                    if (called != null && reached.contains(letter.from())) talk = talk(called);
+                    else if (strangers().size() >= MOST_STRANGERS) return;
+                    else talk = talk(STRANGER + (called == null ? letter.from().toString().substring(0, 8) : called));
                 }
                 talk.uuid = letter.from();
             }
@@ -573,6 +699,7 @@ public final class Chats {
         line.way = Way.FAR;
         line.id = letter.id();
         line.about = letter.about();
+        if (line.pin() != null) line.map(letter.view());
         Letter.Parcel parcel = letter.parcel();
         if (parcel != null) {
             Media.Shot shot = line.shot = new Media.Shot();
@@ -604,7 +731,7 @@ public final class Chats {
         if (tap == null) line.taps.remove(from);
         else line.taps.put(from, tap);
         touch(talk);
-        if (tap == null || !line.mine || talk.stranger()) return;
+        if (tap == null || !line.mine) return;
         int before = talk.unread;
         String who = ContactsLink.title(from), what = Canvas.say("tap." + tap.id(), words(line));
         if (talk.group == null) news(talk, who, what);
@@ -614,7 +741,8 @@ public final class Chats {
 
     /** What a message is called where there's only room for words. */
     static String words(Line line) {
-        return line.shot == null ? line.text : Canvas.say(line.shot.video ? "a_video" : "a_photo");
+        String[] post = line.note || line.shot != null ? null : Feed.linked(line.text);
+        return post != null ? Canvas.say(post[2].equals("live") ? "cubit.live_by" : "cubit.post_by", post[0]) : line.pin() != null ? Canvas.say("location") : line.shot == null ? line.text : Canvas.say(line.shot.video ? "a_video" : "a_photo");
     }
 
     /** What comes over the server from phone to phone. */
@@ -653,6 +781,7 @@ public final class Chats {
             if (contacts.blocks(player) && !phone.calls.with(player)) return;
             if (text.equals(CALL)) phone.calls.hear(Calls.Way.HERE, player, look, 0);
             else if (text.equals(Groups.OVER)) groups.hear(player, look);
+            else if (text.startsWith(MAP)) shown(player, text.substring(MAP.length()), look);
             else if (!contacts.blocks(player)) phone.airdrop.signal(false, player, text, look);
         }
 
@@ -668,6 +797,59 @@ public final class Chats {
         }
     }
 
+    // ---------------------------------------------------------------- places
+
+    private static final String MAP = "[oPhone] Map ";
+    /** Pictures of the map that were here before the message they belong to. */
+    private final Map<String, byte[]> maps = new LinkedHashMap<>();
+
+    /** Shows somebody what a place looks like that they've just been told, if there's more room than in a message. */
+    void show(String player, String text, byte @Nullable [] map) {
+        if (map != null && handoff.reaches(player)) handoff.tell(player, MAP + text, map);
+    }
+
+    private void shown(String player, String text, byte[] map) {
+        if (contacts.blocks(player) || map.length == 0 || Pin.read(text) == null) return;
+        List<Talk> in = new ArrayList<>(talks.values());
+        in.add(all);
+        for (Talk talk : in) {
+            for (Line line : talk.lines.reversed()) {
+                if (System.currentTimeMillis() - line.time > 30_000) break;
+                if (line.mine || line.map != null || !line.from.equals(player) || !line.text.equals(text)) continue;
+                line.map(map);
+                touch(talk);
+                return;
+            }
+        }
+        if (maps.size() > 20) maps.clear();
+        maps.put(player + " " + text, map);
+    }
+
+    /** Sends where somebody is. It's in the conversation right away, and on its way once there's a picture of the map there. */
+    void send(Talk to, Pin pin) {
+        Talk talk = answer(to);
+        Line line = line(way(talk), pin.text());
+        if (talk.group == null) met(talk, line.way);
+        add(talk, line);
+        if (line.lost) return;
+        if (line.way == Way.FAR) line.state = Far.State.WAITING;
+        Glimpse.take(phone.atlas, pin, map -> {
+            line.map(map);
+            touch(talk);
+            if (talk.lines.contains(line)) place(talk, line);
+        });
+    }
+
+    private void place(Talk talk, Line line) {
+        if (talk.group != null) groups.send(talk, line);
+        else if (talk.everyone()) everyone.send(line);
+        else if (line.way == Way.FAR) write(talk, line);
+        else {
+            signal(talk.player(), line.text);
+            show(talk.player(), line.text, line.map());
+        }
+    }
+
     // ---------------------------------------------------------------- calls
 
     private static final String CALL = "[oPhone] Call";
@@ -676,8 +858,7 @@ public final class Chats {
     Calls.@Nullable Way line(String name) {
         PlayerListEntry here = player(name);
         if (handoff.reaches(name)) return Calls.Way.HERE;
-        ContactsLink.Person friend = contacts.of(name);
-        UUID account = friend == null ? Groups.account(this, name) : friend.uuid();
+        UUID account = number(name);
         boolean known = real(account) && far.reaches(account) && far.mutual(account);
         if (phone.look().anywhere && far.able() && (here == null || known)) return Calls.Way.FAR;
         return here == null ? null : Calls.Way.WHISPER;
@@ -698,26 +879,33 @@ public final class Chats {
             case WHISPER -> everyone.whisper(name, Calls.texts(signal), true);
             case FAR -> {
                 Runnable lost = () -> phone.calls.lost(signal);
-                // Somebody who's only in a group with the player doesn't become a contact because of that.
-                UUID fellow = contacts.of(name) == null ? Groups.account(this, name) : null;
-                if (fellow != null) far.call(fellow, signal, Calls.kept(signal), lost);
-                else account(null, name, player -> {
-                    if (player == null) lost.run();
-                    else far.call(player, signal, Calls.kept(signal), lost);
+                UUID known = number(name);
+                if (known != null) call(known, name, signal, lost);
+                else far.find(name, found -> {
+                    if (found == null) lost.run();
+                    else call(found, name, signal, lost);
                 });
             }
         }
     }
 
+    private void call(UUID player, String name, byte[] signal, Runnable lost) {
+        // Whoever is called or picked up may say something back. Saying no to somebody doesn't count.
+        if (contacts.of(player) == null) {
+            callers.put(player, name);
+            if (Calls.opens(signal) && reached.add(player)) meet();
+        }
+        far.call(player, signal, Calls.kept(signal), lost);
+    }
+
     /** From somebody who's somewhere else. While the player isn't in any world, it waits, and then it's one they've missed. */
-    private void called(String name, Letter letter, boolean friend) {
+    private void called(String name, Letter letter) {
         byte[] signal;
         try {
             signal = Base64.getDecoder().decode(letter.text());
         } catch (IllegalArgumentException e) {
             return;
         }
-        if (!friend && Calls.rings(signal) && !Calls.group(signal)) return;
         Runnable hear = () -> phone.calls.hear(Calls.Way.FAR, name, signal, System.currentTimeMillis() - letter.time());
         if (MinecraftClient.getInstance().world == null && Calls.rings(signal)) late.add(hear);
         else hear.run();
@@ -779,9 +967,10 @@ public final class Chats {
         send(talk(to), text, null);
     }
 
-    void send(Talk talk, String text, @Nullable Line about) {
+    void send(Talk to, String text, @Nullable Line about) {
         String clean = text.strip();
         if (clean.isEmpty()) return;
+        Talk talk = answer(to);
         Way way = way(talk);
         if (talk.group != null) {
             Line line = line(way, clean);
@@ -790,7 +979,7 @@ public final class Chats {
             if (!line.lost) groups.send(talk, line);
             return;
         }
-        contacts.met(talk.player());
+        met(talk, way);
         if (talk.everyone() || way != Way.TEXT && way != Way.PHONE) {
             Line line = line(way, clean);
             line.about = about == null ? null : about.id;
@@ -813,6 +1002,11 @@ public final class Chats {
         }
     }
 
+    /** Whoever is written to on the same server is in the address book from then on. Somebody from anywhere is only once the player adds them. */
+    private void met(Talk talk, @Nullable Way way) {
+        if (way != Way.FAR) contacts.met(talk.player());
+    }
+
     private Line line(@Nullable Way way, String text) {
         Line line = new Line(true, me(), text, System.currentTimeMillis());
         line.way = way;
@@ -825,7 +1019,7 @@ public final class Chats {
         return player == null ? "" : player.getGameProfile().name();
     }
 
-    /** Knows the account of somebody first, if there's only a name. Whoever is written to may answer, so they're a contact from then on. */
+    /** Knows the account of somebody first, if there's only a name. */
     private void account(Talk talk, Runnable then) {
         account(talk.uuid, talk.player(), found -> {
             talk.uuid = found;
@@ -843,19 +1037,21 @@ public final class Chats {
 
     private void account(@Nullable UUID player, String name, Consumer<@Nullable UUID> then) {
         if (player == null) {
-            PlayerListEntry here = player(name);
-            ContactsLink.Person person = contacts.of(name);
-            player = here != null && real(here.getProfile().id()) ? here.getProfile().id() : person != null && real(person.uuid()) ? person.uuid() : null;
+            player = number(name);
         }
-        if (player != null) befriend(player, name, then);
+        if (player != null) reach(player, name, then);
         else far.find(name, found -> {
             if (found == null) then.accept(null);
-            else befriend(found, name, then);
+            else reach(found, name, then);
         });
     }
 
-    private void befriend(UUID player, String name, Consumer<@Nullable UUID> then) {
-        if (contacts.of(player) == null) contacts.add(player, name);
+    /** Whoever is written to may answer. */
+    private void reach(UUID player, String name, Consumer<@Nullable UUID> then) {
+        ContactsLink.Person person = contacts.of(name);
+        // A contact whose account wasn't known before.
+        if (person != null && !player.equals(person.uuid())) contacts.add(player, name);
+        if (contacts.of(player) == null) reached.add(player);
         meet();
         then.accept(player);
     }
@@ -866,20 +1062,21 @@ public final class Chats {
         line.state = Far.State.WAITING;
         account(talk, () -> {
             if (talk.uuid == null) line.state = Far.State.LOST;
-            else line.id = far.text(talk.uuid, line.text, line.about).id();
+            else line.id = far.text(talk.uuid, line.text, line.about, line.map()).id();
             touch(talk);
         });
     }
 
     /** Sends a photo or a video. It's in the conversation right away, and on its way once it's small enough. */
-    void send(Talk talk, Path photo) {
+    void send(Talk to, Path photo) {
+        Talk talk = answer(to);
         Line line = line(way(talk), "");
         line.state = line.lost ? null : Far.State.SENDING;
         line.shot = new Media.Shot();
         line.shot.video = VideoLink.is(photo);
         line.shot.wide = 3;
         line.shot.high = 4;
-        if (talk.group == null) contacts.met(talk.player());
+        if (talk.group == null) met(talk, line.way);
         add(talk, line);
         media.prepare(photo, ready -> {
             if (!talk.lines.contains(line)) {
@@ -964,6 +1161,12 @@ public final class Chats {
             add(talk, line);
             if (from == null) line.lost = true;
             else carry(talk, line, from, line.shot.look());
+        } else if (line.pin() != null) {
+            line.way = way(talk);
+            line.lost = line.way == null;
+            line.state = null;
+            add(talk, line);
+            if (!line.lost) place(talk, line);
         } else {
             touch(talk);
             Line about = talk.line(line.about);
@@ -1058,6 +1261,7 @@ public final class Chats {
 
     private void rename(Talk talk, String name) {
         delete(file(talk));
+        phone.notices.remove(App.MESSAGES, talk.name);
         talks.remove(talk.name);
         Talk there = talks.get(name);
         if (there != null) {
@@ -1093,14 +1297,14 @@ public final class Chats {
 
     int unread() {
         int unread = all.unread;
-        for (Talk talk : talks.values()) if (!talk.stranger()) unread += talk.unread;
+        for (Talk talk : talks.values()) if (talk.unread > 0 && tells(talk)) unread += talk.unread;
         return unread;
     }
 
-    /** Everyone, and then everybody by who wrote last. */
+    /** Everyone, and then everybody by who wrote last. Unknown ones are only in here as long as the player wants to hear of them. */
     List<Talk> all() {
         List<Talk> all = new ArrayList<>(talks.values());
-        all.removeIf(talk -> talk.lines.isEmpty() || talk.stranger());
+        all.removeIf(talk -> talk.lines.isEmpty() || talk.stranger() && !phone.look().unknownMessages);
         all.sort(Comparator.comparingLong(talk -> -talk.last()));
         all.addFirst(this.all);
         return all;
@@ -1114,9 +1318,9 @@ public final class Chats {
         return all;
     }
 
-    /** Everybody the player has written to. */
+    /** Everybody the player has written to on a server. */
     List<String> written() {
-        return talks.values().stream().filter(talk -> !talk.stranger() && talk.group == null && talk.lines.stream().anyMatch(line -> line.mine)).map(talk -> talk.name).toList();
+        return talks.values().stream().filter(talk -> !talk.stranger() && talk.group == null && talk.lines.stream().anyMatch(line -> line.mine && line.way != Way.FAR)).map(talk -> talk.name).toList();
     }
 
     void pin(Talk talk) {
@@ -1154,6 +1358,11 @@ public final class Chats {
         Letter.Member by = talk.group == null ? null : talk.group.by;
         if (by != null) contacts.add(by.player(), by.name());
         else if (talk.group == null) contacts.add(talk.uuid, talk.player());
+        return open(talk);
+    }
+
+    /** Everything they've sent may be seen. */
+    private Talk open(Talk talk) {
         rename(talk, talk.player());
         Talk known = talk(talk.player());
         List<String> ids = new ArrayList<>();

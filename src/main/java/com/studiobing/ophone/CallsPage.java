@@ -2,7 +2,6 @@ package com.studiobing.ophone;
 
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.textures.GpuTextureView;
-import com.studiobing.ophone.web.Web;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.util.Util;
 import org.joml.Vector2f;
@@ -60,7 +59,7 @@ final class CallsPage extends Page {
         this.video = video;
         String trouble = phone.calls.trouble();
         if (trouble != null && !trouble.equals("no_connection")) waits = name;
-        else if (trouble == null && !phone.look().calls) consent.calls(() -> call(name, video));
+        else if (trouble == null && asks(name)) consent.calls(!phone.look().calls, strange(name), () -> call(name, video));
         else if (trouble == null && phone.chats.invites(name)) consent.ask(() -> call(name, video));
         else {
             phone.calls.call(name);
@@ -70,8 +69,19 @@ final class CallsPage extends Page {
 
     /** Picks up. The first time it says what that means. */
     void accept() {
-        if (phone.look().calls || phone.calls.trouble() != null) phone.calls.accept();
-        else consent.calls(phone.calls::accept);
+        String name = phone.calls.name();
+        if (!asks(name) || phone.calls.trouble() != null) phone.calls.accept();
+        else consent.calls(!phone.look().calls, strange(name), phone.calls::accept);
+    }
+
+    /** Whether something has to be said before they talk, the first time and once more for the first one who isn't a contact. */
+    boolean asks(String name) {
+        return !phone.look().calls || !phone.look().callsUnknown && strange(name);
+    }
+
+    /** Whether somebody who isn't a contact would get to know where this computer is. */
+    private boolean strange(String name) {
+        return !Groups.is(name) && phone.contacts.of(name) == null && !phone.carrier.reaches(name);
     }
 
     /** Nothing but the call can be used while there's one. */
@@ -184,27 +194,15 @@ final class CallsPage extends Page {
 
     /** Calls need the same browser as the websites. It calls by itself once that's there. */
     private void browser(Canvas c) {
-        Web web = phone.web;
-        boolean busy = web.state() == Web.State.DOWNLOADING;
-        c.back();
-        c.icon(app, Canvas.MIDDLE - 14, 34, 28);
-        if (web.ready() && !busy) {
-            String name = waits;
-            waits = null;
-            call(name, video);
+        if (!Needs.there(phone)) {
+            Needs.draw(c, phone, app, () -> waits = null);
             return;
         }
-        if (!Web.downloads()) c.lines(Canvas.say("no_chrome"), 70, 0.6F, Canvas.INK);
-        else {
-            c.lines(Canvas.say(busy ? "downloading" : web.state() == Web.State.FAILED ? "trouble" : "needs_download"), 70, 0.6F, Canvas.INK);
-            if (busy) {
-                float part = (float) web.progress();
-                c.box(Canvas.MIDDLE - 27, 122, 54, 4, 2, Canvas.GRAY);
-                c.box(Canvas.MIDDLE - 27, 122, Math.max(4, 54 * part), 4, 2, Canvas.BLUE);
-                c.centered(Math.round(part * 100) + "%", Canvas.MIDDLE, 130, 0.5F, Canvas.SOFT);
-            } else c.button(Canvas.say(web.state() == Web.State.FAILED ? "retry" : "download"), 118, Canvas.BLUE, web::download);
-        }
-        c.link(Canvas.say("not_now"), 139, () -> waits = null);
+        c.back();
+        c.icon(app, Canvas.MIDDLE - 14, 34, 28);
+        String name = waits;
+        waits = null;
+        call(name, video);
     }
 
     private void tabs(Canvas c) {
@@ -293,7 +291,7 @@ final class CallsPage extends Page {
         float x = Canvas.RIGHT - 1.5F - INFO;
         boolean lit = c.lit(c.spot(x, y, INFO + 1.5F, ROW, () -> {
             if (Groups.of(player) != null) phone.talk(player);
-            else if (!Groups.is(player)) view.show(phone.contacts.anybody(player));
+            else if (!Groups.is(player)) view.show(phone.somebody(player));
         }));
         c.mark(Canvas.Mark.INFO, x + INFO / 2 - 2.8F, y + ROW / 2 - 2.8F, 5.6F, lit ? Canvas.INK : Canvas.BLUE);
         c.rect(Canvas.X + 18, y + ROW - 0.25F, Canvas.WIDTH - 18, 0.25F, Canvas.LINE);
@@ -408,7 +406,7 @@ final class CallsPage extends Page {
     }
 
     /** A picture from another phone on all of its place, whatever its shape is. */
-    private static void fill(Canvas c, GpuTextureView picture, float x, float y, float wide, float high, float corner) {
+    static void fill(Canvas c, GpuTextureView picture, float x, float y, float wide, float high, float corner) {
         float width = picture.getWidth(0), height = picture.getHeight(0), shape = wide / high;
         float across = Math.min(1, height * shape / width) / 2, down = Math.min(1, width / shape / height) / 2;
         c.image(picture, FilterMode.LINEAR, x, y, wide, high, corner, 0.5F - across, 0.5F - down, 0.5F + across, 0.5F + down);

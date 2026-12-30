@@ -4,7 +4,6 @@ import com.mojang.blaze3d.textures.FilterMode;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.option.Perspective;
-import net.minecraft.client.util.ScreenshotRecorder;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.Util;
 import org.joml.Vector2f;
@@ -313,11 +312,11 @@ final class CameraPage extends Page {
         lit = Util.getMeasuringTimeMs() + GLOW;
         if (selfie || phone.look().flashlight) return;
         lamp = true;
-        phone.flashlight(true);
+        phone.lamp(true);
     }
 
     private void lampOff() {
-        if (lamp) phone.flashlight(false);
+        if (lamp) phone.lamp(false);
         lamp = false;
     }
 
@@ -327,7 +326,8 @@ final class CameraPage extends Page {
         Notices.sound(SoundEvents.BLOCK_NOTE_BLOCK_HAT.value(), 1.8F, 0.5F);
         Facts.Fact fact = Facts.here(selfie, finder.zoom());
         float crop = finder.crop(), light = finder.light;
-        ScreenshotRecorder.takeScreenshot(MinecraftClient.getInstance().getFramebuffer(), image -> phone.photos.save(image, crop, light, fact, file -> {
+        fact.seen.addAll(finder.players(Photos.SHAPE));
+        finder.take(image -> phone.photos.save(image, crop, light, fact, file -> {
         }));
     }
 
@@ -527,7 +527,7 @@ final class CameraPage extends Page {
             return;
         }
         if (mode == Mode.PHOTO) key(c, flash ? Canvas.Mark.BOLT : Canvas.Mark.FLASH_OFF, Canvas.X + 8, y, 7, flash, () -> flash = !flash);
-        else key(c, Canvas.Mark.BOLT, Canvas.X + 8, y, 7, phone.look().flashlight, () -> phone.flashlight(!phone.look().flashlight));
+        else key(c, Canvas.Mark.BOLT, Canvas.X + 8, y, 7, phone.look().flashlight, () -> phone.lamp(!phone.look().flashlight));
         key(c, Canvas.Mark.OPTIONS, Canvas.RIGHT - 8, y, 7, options, () -> options = !options);
     }
 

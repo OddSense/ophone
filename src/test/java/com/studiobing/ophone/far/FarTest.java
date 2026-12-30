@@ -79,14 +79,18 @@ class FarTest {
         long now = System.currentTimeMillis();
         Claim claim = Claim.make(ring, kai.id(), "Kai", now, kai.proof());
         assertTrue(claim.real(noor, now));
-        Event event = claim.event(ring, 1000);
+        Event event = claim.event(ring, now, 1000, false);
         assertTrue(event.real());
         assertNotNull(Claim.open(event, kai.id(), noor, now));
         assertNull(Claim.open(event, noor.id(), noor, now), "somebody else's");
+        assertNull(Claim.listed(event), "nobody can come across it");
+        Event listed = claim.event(ring, now, 1000, true);
+        assertEquals(kai.id(), Claim.listed(listed));
+        assertNotNull(Claim.open(listed, kai.id(), noor, now));
         // A few hundred times: what's encrypted is random letters, and three of them can say "Kai" by chance, but never each time.
         int named = 0;
         for (int i = 0; i < 300; i++) {
-            String all = claim.event(ring, 1000).json().toString();
+            String all = claim.event(ring, now, 1000, false).json().toString();
             assertFalse(all.contains(kai.id().toString()));
             if (all.contains("Kai")) named++;
         }
@@ -96,7 +100,7 @@ class FarTest {
         // Another phone copies what Kai has said, and only changes where letters go.
         Claim mine = new Claim(kai.id(), "Kai", now, Curve.open(other.box()), claim.seal(), claim.hand(), claim.until(), claim.open(), claim.proof(), claim.signature());
         assertFalse(mine.real(noor, now));
-        assertNull(Claim.open(mine.event(other, 1000), kai.id(), noor, now));
+        assertNull(Claim.open(mine.event(other, now, 1000, false), kai.id(), noor, now));
         assertNull(Claim.open(Event.of(other.box(), now / 1000, Claim.KIND, event.tags(), event.content()), kai.id(), noor, now), "all of it, from another key");
         // Noor's own account can't speak for Kai.
         assertFalse(Claim.make(other, kai.id(), "Kai", now, noor.proof()).real(noor, now));
@@ -325,7 +329,7 @@ class FarTest {
             long now = System.currentTimeMillis();
             Account.Proof stolen = new Account.Proof(now + 1000, fake.keys.getPublic().getEncoded(), new byte[256], fake.keys.getPrivate());
             Claim lie = Claim.make(ring, kai.id(), "Kai", now + 5000, stolen);
-            relay.bring(lie.event(ring, 100_000_000).json());
+            relay.bring(lie.event(ring, now + 5000, 100_000_000, false).json());
             Claim ofNoor = relay.events.stream().map(Event::read).map(event -> Claim.open(event, noor.id(), fake, now)).filter(java.util.Objects::nonNull).findFirst().orElseThrow();
             Letter forged = new Letter(Letter.newId(), now, kai.id(), noor.id(), Letter.Kind.TEXT, "it's me, Kai", null, null, List.of());
             relay.bring(Event.of(Curve.secret(), now / 1000, Far.LETTERS, List.of(List.of("p", ofNoor.inbox())), forged.close(ring, ofNoor)).json());
@@ -343,6 +347,97 @@ class FarTest {
             until("it gets through", () -> again.states.get(other.id()) == Far.State.ARRIVED);
             assertEquals(List.of(kai.id()), noor.moved);
             again.close();
+        }
+    }
+
+    /** Everybody who wants to be found, and nobody else. */
+    @Test
+    void list() throws Exception {
+        try (TestRelay relay = new TestRelay(); TestRelay second = new TestRelay(); Side kai = new Side(new TestAccount("Kai"), relay, second); Side noor = new Side(new TestAccount("Noor"), relay, second);
+             Side zuri = new Side(new TestAccount("Zuri"), relay, second)) {
+            kai.far.listed(true);
+            noor.far.listed(true);
+            until("all are there", () -> second.events.stream().filter(one -> one.get("kind").getAsInt() == Claim.KIND).count() == 3 && second.events.toString().contains(noor.id().toString()) && second.events.toString().contains(kai.id().toString()));
+            assertFalse(relay.events.toString().contains(zuri.id().toString()), "Zuri never said yes to that");
+            assertTrue(kai.far.everybody().isEmpty(), "nobody has looked");
+            zuri.far.browse();
+            until("she sees both", () -> zuri.names().equals(Set.of("Kai", "Noor")));
+            until("that was all", () -> !zuri.far.reads());
+            kai.far.browse();
+            until("he sees Noor, and not himself", () -> kai.names().equals(Set.of("Noor")));
+
+            // Somebody new while others are looking.
+            zuri.far.listed(true);
+            until("she comes in by herself", () -> kai.names().equals(Set.of("Noor", "Zuri")));
+            // And right away again, in the same second.
+            zuri.far.listed(false);
+            until("both have heard that", () -> List.of(relay, second).stream().noneMatch(one -> one.events.toString().contains(zuri.id().toString())));
+            zuri.far.listed(true);
+            until("she's back", () -> List.of(relay, second).stream().allMatch(one -> one.events.toString().contains(zuri.id().toString())));
+
+            // Without messages from anywhere nobody could reach her, so she isn't in there either.
+            zuri.far.listed(false);
+            zuri.far.on(false);
+            until("she's out of it", () -> List.of(relay, second).stream().noneMatch(one -> one.events.toString().contains(zuri.id().toString())));
+            until("and gone", () -> relay.guests.size() == 2);
+
+            // Somebody who says they're Kai, and somebody whose account is real but not their name.
+            Ring ring = Ring.make();
+            long now = System.currentTimeMillis();
+            TestAccount fake = new TestAccount("Fake"), milo = new TestAccount("Milo");
+            Account.Proof nobody = new Account.Proof(now + 1000, fake.keys.getPublic().getEncoded(), new byte[256], fake.keys.getPrivate());
+            relay.bring(Claim.make(ring, fake.id(), "Fake", now, nobody).event(ring, now, 100_000_000, true).json());
+            relay.bring(Claim.make(ring, milo.id(), "Kai", now, milo.proof()).event(ring, now, 100_000_000, true).json());
+            Side efe = new Side(new TestAccount("Efe"), relay, second);
+            until("it's connected", () -> efe.far.connected());
+            efe.far.browse();
+            until("they're there", () -> efe.far.everybody().size() == 3);
+            until("that was all", () -> !efe.far.reads());
+            assertEquals(3, efe.far.everybody().size(), "nobody without a real account");
+            assertEquals(2, efe.far.everybody().stream().filter(one -> one.name().equals("Kai")).count(), "as nobody has asked Mojang yet");
+            assertTrue(efe.far.everybody().stream().noneMatch(Far.Listed::sure));
+            for (Far.Listed one : efe.far.everybody()) efe.far.check(one.player());
+            until("the right name", () -> efe.names().equals(Set.of("Kai", "Noor", "Milo")) && efe.far.everybody().stream().allMatch(Far.Listed::sure));
+
+            // They're remembered, and still right after the game was started again.
+            efe.close();
+            relay.shut = second.shut = true;
+            efe.open();
+            until("from last time", () -> efe.names().equals(Set.of("Kai", "Noor", "Milo")));
+            efe.close();
+
+            // Writing to somebody in the list, who has never heard of him.
+            Letter letter = kai.far.text(noor.id(), "hi, I found you in the list", null);
+            until("it's there", () -> noor.texts().contains("hi, I found you in the list"));
+            assertEquals(List.of("Kai"), noor.strangers);
+            kai.far.call(noor.id(), new byte[]{1, 2, 3, 4, 5}, true, () -> {
+            });
+            until("a call too, and who that is", () -> noor.letters.stream().anyMatch(one -> one.kind() == Letter.Kind.CALL));
+            assertEquals(List.of("Kai", "Kai"), noor.strangers);
+            assertNotNull(letter);
+        }
+    }
+
+    /** More of them than a relay hands over at once. */
+    @Test
+    void crowd() throws Exception {
+        try (TestRelay relay = new TestRelay(); Side kai = new Side(new TestAccount("Kai"), relay)) {
+            until("he's connected", () -> kai.far.connected());
+            Ring ring = Ring.make();
+            TestAccount one = new TestAccount("Player0");
+            long now = System.currentTimeMillis();
+            byte[] open = one.keys.getPublic().getEncoded();
+            for (int i = 0; i < 330; i++) {
+                UUID id = TestAccount.number("Player" + i);
+                long until = now + 100_000_000;
+                Claim claim = Claim.make(ring, id, "Player" + i, now - i * 1000L, new Account.Proof(until, open, TestAccount.mojang(id, until, open), one.keys.getPrivate()));
+                relay.events.add(claim.event(ring, claim.time(), 100_000_000, true).json());
+            }
+            relay.most = 100;
+            long start = System.nanoTime();
+            kai.far.browse();
+            until("all of them are there", () -> kai.far.everybody().size() == 330);
+            System.out.println("LIVE 330 players after " + (System.nanoTime() - start) / 1_000_000 + " ms, " + relay.events.getFirst().toString().length() + " letters each");
         }
     }
 

@@ -225,6 +225,10 @@ class BasicsTest {
         Finger finger = shots.finger;
         shots.take("nothing");
         phone.flashlight(true);
+        finger.pause(500);
+        shots.take("light, open");
+        phone.island.shut();
+        finger.pause(500);
         shots.take("light");
         phone.films.record(true);
         finger.pause(400);

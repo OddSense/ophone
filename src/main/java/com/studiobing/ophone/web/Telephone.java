@@ -151,7 +151,7 @@ public final class Telephone {
                 may.add("permission", Tab.json("name", what));
                 chrome.ask(null, "Browser.setPermission", may, 10);
             }
-            String target = chrome.ask(null, "Target.createTarget", Tab.json("url", "about:blank"), 20).get("targetId").getAsString();
+            String target = chrome.page(false, 20);
             session = chrome.ask(null, "Target.attachToTarget", Tab.json("targetId", target, "flatten", true), 20).get("sessionId").getAsString();
             chrome.listeners.add(this);
             JsonArray all = new JsonArray();

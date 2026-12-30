@@ -26,8 +26,9 @@ import java.util.regex.Pattern;
  * @param about the letter it answers or reacts to
  * @param ids the letters that have arrived or that were read
  * @param group the conversation it belongs to, if there's more than one other player in it
+ * @param view what a place in the text looks like on a map, as a small picture
  */
-public record Letter(String id, long time, UUID from, UUID to, Kind kind, String text, @Nullable Parcel parcel, @Nullable String about, List<String> ids, @Nullable Group group) {
+public record Letter(String id, long time, UUID from, UUID to, Kind kind, String text, @Nullable Parcel parcel, @Nullable String about, List<String> ids, @Nullable Group group, byte @Nullable [] view) {
     public enum Kind {
         TEXT, PARCEL, REACTION,
         /** Its letters are there, somebody has looked at them, and its photo doesn't have to be kept for this phone anymore. */
@@ -65,6 +66,10 @@ public record Letter(String id, long time, UUID from, UUID to, Kind kind, String
     /** One that isn't for a group. */
     public Letter(String id, long time, UUID from, UUID to, Kind kind, String text, @Nullable Parcel parcel, @Nullable String about, List<String> ids) {
         this(id, time, from, to, kind, text, parcel, about, ids, null);
+    }
+
+    public Letter(String id, long time, UUID from, UUID to, Kind kind, String text, @Nullable Parcel parcel, @Nullable String about, List<String> ids, @Nullable Group group) {
+        this(id, time, from, to, kind, text, parcel, about, ids, group, null);
     }
 
     /**
@@ -171,6 +176,7 @@ public record Letter(String id, long time, UUID from, UUID to, Kind kind, String
             in.addProperty("look", to.encodeToString(parcel.look));
             json.add("parcel", in);
         }
+        if (view != null && view.length > 0 && view.length <= LOOK) json.addProperty("view", Base64.getEncoder().encodeToString(view));
         if (group != null) {
             JsonObject in = new JsonObject();
             in.addProperty("id", group.id);
@@ -228,10 +234,12 @@ public record Letter(String id, long time, UUID from, UUID to, Kind kind, String
                 if (parcel.key.length != 32 || parcel.nonce.length != 12 || !hex(parcel.hash, 64) || parcel.size < 16 || parcel.size > Depot.MOST || parcel.wide < 1 || parcel.high < 1 || parcel.wide > 8192 || parcel.high > 8192
                     || parcel.seconds < 0 || parcel.look.length > LOOK) return null;
             }
+            byte[] view = json.has("view") ? Base64.getDecoder().decode(json.get("view").getAsString()) : null;
+            if (view != null && view.length > LOOK) return null;
             Group group = json.has("group") ? group(json.getAsJsonObject("group")) : null;
             if ((kind == Kind.PARCEL) != (parcel != null) || group == null && (json.has("group") || kind == Kind.GROUP || kind == Kind.COMING)) return null;
             return new Letter(id, json.get("time").getAsLong(), UUID.fromString(json.get("from").getAsString()), UUID.fromString(json.get("to").getAsString()), kind,
-                json.has("text") ? clean(json.get("text").getAsString()) : "", parcel, about, list(json.get("ids"), IDS, 32), group);
+                json.has("text") ? clean(json.get("text").getAsString()) : "", parcel, about, list(json.get("ids"), IDS, 32), group, view);
         } catch (RuntimeException e) {
             return null;
         }

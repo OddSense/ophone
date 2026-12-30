@@ -115,9 +115,37 @@ final class Depot {
         return where;
     }
 
+    List<String> places() {
+        return places;
+    }
+
+    /**
+     * Something small that's only worth anything right now, at one place and without trying for long.
+     *
+     * @return where it is now
+     */
+    String leave(String place, byte[] what, String hash, byte[] secret) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(place + "/upload")).timeout(Duration.ofSeconds(10)).header("Authorization", allow(secret, "upload", hash))
+            .header("Content-Type", "application/octet-stream").header("X-SHA-256", hash).PUT(HttpRequest.BodyPublishers.ofByteArray(what)).build();
+        int status = http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+        if (status / 100 != 2) throw new IOException("Status " + status);
+        return place + "/" + hash;
+    }
+
     /** Only from the places this phone uses itself, so nobody can make it open just any address. */
     boolean trusts(String address) {
         return places.stream().anyMatch(place -> address.startsWith(place + "/") && address.length() == place.length() + 65);
+    }
+
+    /** Whether it's still there, as far as that place says. */
+    boolean has(String address) throws InterruptedException {
+        if (!trusts(address)) return false;
+        try {
+            return http.send(HttpRequest.newBuilder(URI.create(address)).timeout(Duration.ofSeconds(20)).method("HEAD", HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding()).statusCode() / 100 == 2;
+        } catch (IOException e) {
+            // Nobody knows, and then it isn't brought again just because of that.
+            return true;
+        }
     }
 
     byte[] fetch(List<String> from, String hash, int size, Progress progress) throws IOException, InterruptedException {

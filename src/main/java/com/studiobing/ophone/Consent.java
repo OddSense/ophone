@@ -4,13 +4,19 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Asks before something leaves this computer in a way that nobody would expect: whether messages may go to contacts who are somewhere else, over public
- * servers, and once before the first call, as the other player's computer has to know where this one is.
+ * servers, whether everybody can find this player there, and once before the first call, as the other player's computer has to know where this one is.
  */
 final class Consent {
     private static final float HIGH = 123;
     private final Phone phone;
     private final Pull pull = new Pull();
-    private boolean open, calls;
+    private boolean open;
+    private Kind kind = Kind.ANYWHERE;
+    /** Whether the call is with somebody who isn't a contact. */
+    private boolean strange;
+
+    private enum Kind { ANYWHERE, LIST, CALLS, UNKNOWN }
+
     private @Nullable Runnable then;
 
     Consent(Phone phone) {
@@ -19,34 +25,59 @@ final class Consent {
 
     /** @param then what waits for it to be turned on */
     void ask(@Nullable Runnable then) {
-        this.then = then;
-        open = true;
-        calls = false;
+        ask(Kind.ANYWHERE, then);
     }
 
-    /** Before the first call. */
-    void calls(Runnable then) {
-        ask(then);
-        calls = true;
+    private void ask(Kind kind, @Nullable Runnable then) {
+        this.kind = kind;
+        this.then = then;
+        open = true;
+    }
+
+    /** For whoever has said yes to messages from anywhere before there was a list of all players. */
+    void list() {
+        ask(Kind.LIST, null);
+    }
+
+    /**
+     * @param first   whether it's the first call of all
+     * @param strange whether it's with somebody who isn't a contact
+     */
+    void calls(boolean first, boolean strange, Runnable then) {
+        ask(first ? Kind.CALLS : Kind.UNKNOWN, then);
+        this.strange = strange;
     }
 
     boolean isOpen() {
         return open;
     }
 
-    /** Going away without an answer is no. */
+    /** Going away without an answer is no. Only the list asks again another time. */
     boolean close() {
         if (!open) return false;
-        answer(false);
+        if (kind == Kind.LIST) open = false;
+        else answer(false);
         return true;
     }
 
     private void answer(boolean on) {
         open = false;
-        if (calls) phone.look().calls = on;
-        else {
-            phone.look().invited = true;
-            phone.look().anywhere = on;
+        Look look = phone.look();
+        switch (kind) {
+            case ANYWHERE -> {
+                look.invited = true;
+                look.anywhere = on;
+                look.toldListed |= on;
+            }
+            case LIST -> {
+                look.toldListed = true;
+                look.listed = on;
+            }
+            case CALLS -> {
+                look.calls = on;
+                look.callsUnknown |= on && strange;
+            }
+            case UNKNOWN -> look.callsUnknown = on;
         }
         phone.settings.changed();
         phone.chats.meet();
@@ -70,14 +101,33 @@ final class Consent {
         c.lower((1 - pull.part) * HIGH, () -> {
             c.box(Canvas.X, top, Canvas.WIDTH, HIGH + 12, 8.5F, Canvas.isDark() ? 0xFF1C1C1E : Canvas.WHITE);
             c.box(Canvas.MIDDLE - 5, top + 1.8F, 10, 1, 0.5F, Canvas.FAINT);
+            boolean calls = kind == Kind.CALLS || kind == Kind.UNKNOWN;
             c.icon(calls ? App.CALLS : App.MESSAGES, Canvas.MIDDLE - 7, top + 7, 14);
-            float y = c.lines(Canvas.say(calls ? "calls_first" : "message_anywhere"), top + 25, 0.58F, Canvas.INK) + 5;
-            y = calls ? row(c, Canvas.Mark.LINK, "calls_direct", "calls_direct_info", y) : row(c, Canvas.Mark.GLOBE, "anywhere_reach", "anywhere_reach_info", y);
-            y = row(c, Canvas.Mark.LOCK, "anywhere_private", calls ? "calls_private_info" : "anywhere_private_info", y);
-            if (calls) row(c, Canvas.Mark.MIC, "microphone", "calls_microphone_info", y);
-            else row(c, Canvas.Mark.ADD_PERSON, "anywhere_known", "anywhere_known_info", y);
-            c.button(Canvas.say(calls ? "continue" : "turn_on"), Canvas.X + 6, Canvas.BOTTOM - 29, Canvas.WIDTH - 12, 12.5F, Canvas.BLUE, () -> answer(true));
-            c.link(Canvas.say("not_now"), Canvas.BOTTOM - 12.5F, () -> answer(false));
+            float y = c.lines(Canvas.say(switch (kind) {
+                case ANYWHERE -> "message_anywhere";
+                case LIST -> "player_list";
+                case CALLS -> "calls_first";
+                case UNKNOWN -> "not_contact";
+            }), top + 25, 0.58F, Canvas.INK) + 5;
+            switch (kind) {
+                case ANYWHERE -> {
+                    y = row(c, Canvas.Mark.GLOBE, "anywhere_reach", "anywhere_reach_info", y);
+                    y = row(c, Canvas.Mark.LOCK, "anywhere_private", "anywhere_private_info", y);
+                    row(c, Canvas.Mark.PEOPLE, "player_list", "player_list_info", y);
+                }
+                case LIST -> {
+                    y = row(c, Canvas.Mark.PEOPLE, "list_everyone", "list_everyone_info", y);
+                    y = row(c, Canvas.Mark.CHAT, "list_open", "list_open_info", y);
+                    row(c, Canvas.Mark.BELL, "app.settings", "list_settings_info", y);
+                }
+                default -> {
+                    y = row(c, Canvas.Mark.LINK, "calls_direct", "calls_direct_info", y);
+                    y = row(c, Canvas.Mark.LOCK, "anywhere_private", "calls_private_info", y);
+                    if (kind == Kind.CALLS) row(c, Canvas.Mark.MIC, "microphone", "calls_microphone_info", y);
+                }
+            }
+            c.button(Canvas.say(kind == Kind.ANYWHERE ? "turn_on" : "continue"), Canvas.X + 6, Canvas.BOTTOM - 29, Canvas.WIDTH - 12, 12.5F, Canvas.BLUE, () -> answer(true));
+            c.link(Canvas.say(kind == Kind.LIST ? "stay_hidden" : "not_now"), Canvas.BOTTOM - 12.5F, () -> answer(false));
         });
     }
 

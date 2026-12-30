@@ -59,7 +59,7 @@ final class Shots {
         }
         settings = new Settings(folder.resolve("ophone.json"));
         OPhone.key = new KeyBinding("key.ophone.open", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_Y, KeyBinding.Category.MISC);
-        phone = new Phone(settings, new Web(folder, settings, List.of()), new Photos(photos), new PictureTest.CallsPictures());
+        phone = new Phone(settings, new Web(folder, settings, List.of("--use-fake-device-for-media-stream", "--mute-audio")), new Photos(photos), new PictureTest.CallsPictures());
         // Nobody's voice, whatever a test films.
         phone.films.microphone = (rate, ear) -> () -> {
         };

@@ -49,7 +49,13 @@ public final class Phone {
     final Notices notices;
     final Contacts contacts;
     final Chats chats;
+    final Roster roster = new Roster(this);
+    final Feed feed;
     final Calls calls;
+    /** This player's own live, and the one of somebody else that's being watched. */
+    final OnAir air = new OnAir(this);
+    private final OnAir.Pill onAir = new OnAir.Pill(this);
+    private @Nullable Watching watching;
     final Atlas atlas = new Atlas();
     final Places places;
     final Home home;
@@ -68,12 +74,16 @@ public final class Phone {
     private final Lives.Call call = new Lives.Call(this);
     final Turner turner = new Turner(this);
     final Siri siri = new Siri(this);
+    final SoftwareUpdate update = new SoftwareUpdate(this);
     AirDrop airdrop = new AirDrop(this);
     final DropSheet drops = new DropSheet(this);
     final Battery battery;
     final Clock clock;
     final Calendar calendar;
     final Island island = new Island(this);
+    private final Torch torch = new Torch(this);
+    /** Pictures of what's on it. */
+    final Snaps snaps = new Snaps(this);
     final LockScreen front = new LockScreen(this);
     final Ringing ringing = new Ringing(this);
     /** The wallpaper and whatever's open, as they look through frosted glass. */
@@ -146,6 +156,7 @@ public final class Phone {
         contacts = new Contacts(settings.folder().resolve("contacts.json"));
         contacts.faces.online = this::online;
         chats = new Chats(this);
+        feed = new Feed(this);
         calls = new Calls(voice, new Ringer());
         places = new Places(this);
         home = new Home(this);
@@ -160,9 +171,10 @@ public final class Phone {
         calendar = new Calendar(this, settings.folder().resolve("calendar.json"));
         island.add(ringing);
         island.add(call);
+        island.add(onAir);
         island.add(new Lives.Recording(this));
         island.add(new Lives.Drop(this));
-        island.add(new Lives.Light(this));
+        island.add(torch);
         island.add(memo);
         island.add(new ClockLives.Timers(this));
         island.add(new ClockLives.Snooze(this));
@@ -233,6 +245,11 @@ public final class Phone {
         @Override
         public boolean hides(String player) {
             return chats.contacts.of(player) == null && carrier.reaches(player);
+        }
+
+        @Override
+        public boolean hushes(String player) {
+            return !look().unknownCalls && chats.unknown(player);
         }
 
         @Override
@@ -352,7 +369,17 @@ public final class Phone {
     }
 
     void flashlight(boolean on) {
-        look().flashlight = on;
+        Look look = look();
+        if (look.flashlight == on && !look.lamp) return;
+        look.flashlight = on;
+        look.lamp = false;
+        torch.turned(on);
+    }
+
+    /** The same light for the camera, always as the camera needs it. */
+    void lamp(boolean on) {
+        Look look = look();
+        look.flashlight = look.lamp = on;
     }
 
     void siri() {
@@ -368,7 +395,7 @@ public final class Phone {
 
     /** Whether somebody's listening to the microphone other than a website. */
     boolean hears() {
-        return siri.hears() || calls.listens() && !calls.muted() || films.hears();
+        return siri.hears() || calls.listens() && !calls.muted() || films.hears() || air.hears();
     }
 
     /** Whether websites and messages from far away can be reached. */
@@ -416,6 +443,7 @@ public final class Phone {
         shade.over = Shade.Over.NONE;
         front.rest();
         island.shut();
+        snaps.close();
         siri.stop();
         settings.keep();
         home.rest();
@@ -523,6 +551,10 @@ public final class Phone {
         memos.rest();
         chats.enter(world);
         calls.enter(world);
+        if (world == null) {
+            air.end(null);
+            tune(null);
+        }
         fitness.enter(world == null ? "" : world.getFileName().toString());
         contacts.enter(chats.written());
         contacts.enter(calls.past().stream().filter(Calls.Past::mine).map(Calls.Past::name).toList());
@@ -536,6 +568,7 @@ public final class Phone {
 
     void tick(MinecraftClient client) {
         stills.tick();
+        lives();
         while (OPhone.key.wasPressed()) if (client.player != null && client.currentScreen == null) press(client);
         music(client);
         if (client.player == null || client.world == null) {
@@ -575,7 +608,9 @@ public final class Phone {
             calendar.tick();
         }
         chats.tick(client);
+        feed.tick();
         airdrop.tick();
+        update.tick();
         contacts.tick();
         if (client.world != null) fitness.tick(client);
         atlas.tick(client);
@@ -653,6 +688,40 @@ public final class Phone {
         web.still();
     }
 
+    // ---------------------------------------------------------------- lives
+
+    @Nullable Watching watching() {
+        return watching;
+    }
+
+    /** Twenty times a second, wherever the phone is. */
+    void lives() {
+        air.tick();
+        if (watching != null && !watching.tick()) tune(null);
+    }
+
+    /** Watches somebody's live, or none anymore. */
+    @Nullable Watching tune(com.studiobing.ophone.far.@Nullable Bit live) {
+        if (watching != null) watching.close();
+        watching = live == null || air.on() ? null : new Watching(this, live);
+        if (watching != null) still();
+        return watching;
+    }
+
+    /** What has come from the relays about both of them. */
+    void airs(List<com.studiobing.ophone.far.Air> airs) {
+        for (com.studiobing.ophone.far.Air one : airs) {
+            air.take(one);
+            if (watching != null) watching.take(one);
+        }
+    }
+
+    /** The game closes. */
+    void cut() {
+        air.cut();
+        if (watching != null) watching.cut();
+    }
+
     // ---------------------------------------------------------------- what's on it
 
     @Nullable Page page() {
@@ -689,6 +758,7 @@ public final class Phone {
             case COMPASS -> new CompassPage(this);
             case BLOCKS -> new BlocksPage(this);
             case CLIPS -> new ClipsPage(this);
+            case CUBIT -> new CubitPage(this);
             default -> new SitePage(this, one);
         });
     }
@@ -697,6 +767,12 @@ public final class Phone {
     void open(App app, String how) {
         open(app);
         if (page != null && page.app == app) page.start(how);
+    }
+
+    /** Shows a place on the map. */
+    void place(Places.Place place) {
+        open(App.MAPS);
+        if (page instanceof MapsPage maps) maps.look(place);
     }
 
     void open(App app) {
@@ -910,6 +986,11 @@ public final class Phone {
         if (page instanceof MessagesPage in) in.show(name);
     }
 
+    /** The same for somebody whose account is known, and who may have written already without being a contact. */
+    void talk(Contacts.Contact who) {
+        talk(chats.talk(who).name);
+    }
+
     void call(String name) {
         call(name, true);
     }
@@ -918,13 +999,21 @@ public final class Phone {
     void call(String name, boolean video) {
         open(App.CALLS);
         if (page instanceof CallsPage in) in.call(name, video);
-        contacts.met(name);
+        if (Chats.player(name) != null) contacts.met(name);
     }
 
     /** Picks up. */
     void answer() {
-        if (!look().calls) open(App.CALLS);
-        ((CallsPage) make(App.CALLS)).accept();
+        CallsPage in = (CallsPage) make(App.CALLS);
+        if (in.asks(calls.name())) open(App.CALLS);
+        in.accept();
+    }
+
+    /** Somebody to show, with their account if anything on the phone knows it. */
+    Contacts.Contact somebody(String name) {
+        Contacts.Contact who = contacts.anybody(name);
+        if (who.uuid == null) who.uuid = chats.number(name);
+        return who;
     }
 
     /** Somebody's card. */
@@ -937,10 +1026,17 @@ public final class Phone {
         return used() && !locked && page instanceof MessagesPage in && in.reading(name);
     }
 
+    /** Whether somebody's looking at the page about newer versions, so nobody has to tell them. */
+    boolean updating() {
+        return used() && !locked && page instanceof SettingsPage in && in.updating();
+    }
+
     int unread(App app) {
         return switch (app) {
             case MESSAGES -> chats.unread();
             case CALLS -> calls.missed();
+            case SETTINGS -> update.waiting();
+            case CUBIT -> look().cubit ? feed.unread() : 0;
             case DISCORD -> Math.max(web.unread(Site.DISCORD), notices.count(app));
             default -> 0;
         };
@@ -1002,7 +1098,7 @@ public final class Phone {
         Shell.Holder holder = holder();
         if (holder == null || !holds(holder)) return;
         Paint paint = new Paint(context, pose);
-        Shell.arm(paint, holder, close, turn);
+        Shell.arm(paint, holder, close, turn, below());
         paint.finish();
     }
 
@@ -1045,6 +1141,7 @@ public final class Phone {
         if (holds != 0 && Util.getMeasuringTimeMs() - held > 330) louder(holds * seconds * 0.6F);
         cameras.feed(where == Where.AWAY || locked || page == null ? null : page.app.site);
         cameras.call(where != Where.AWAY);
+        cameras.live(air);
         if (where == Where.AWAY) banner.draw(context, seconds);
         else banner.hide();
         if (where == Where.AWAY && out == 0) {
@@ -1062,13 +1159,14 @@ public final class Phone {
         Shell.look(look().body, lagYaw, lagPitch);
         Shell.Holder holder = holder();
         Canvas canvas = new Canvas(new Paint(context, pose), mouseX < 0 ? null : pose.under(mouseX, mouseY));
-        if (hand && holder != null && holds(holder)) Shell.arm(canvas.paint, holder, close, turn);
+        if (hand && holder != null && holds(holder)) Shell.arm(canvas.paint, holder, close, turn, below());
         draw(canvas, holder, seconds);
         canvas.paint.finish();
         spots = canvas.spots;
         mirror.look();
         sign(context, client);
         films.drawn();
+        snaps.drawn();
     }
 
     /** Whatever the phone shows, or if it's away: nobody listens without a sign somewhere. */
@@ -1078,6 +1176,7 @@ public final class Phone {
             Island.alone(context, side, memo);
             memos.recorder.alone();
         } else if (where == Where.AWAY && out == 0 && calls.listens()) Island.alone(context, side, call);
+        else if (where == Where.AWAY && out == 0 && air.live()) Island.alone(context, side, onAir);
     }
 
     /** Only what's on the glass, for a recording of it. */
@@ -1131,6 +1230,7 @@ public final class Phone {
             island.draw(c, seconds, lock && shut() && !front.editing(), lock ? null : page);
             if ((page != null || lock && !front.editing()) && shade.over == Shade.Over.NONE) shade.line(c, holdsLine || holdsLock);
         }
+        snaps.draw(c, wide);
         if (Shade.recentlyShown(volumeShown, VOLUME_SHOWN)) shade.over(() -> shade.volume(c, seconds));
         float dim = (1 - look().brightness) * 0.72F;
         if (dim > 0.01F) c.box(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, Canvas.ROUND, Math.round(255 * dim) << 24);
@@ -1206,11 +1306,15 @@ public final class Phone {
         c.still(stills.live(moving, c.paint.scale()), x, y, Canvas.WIDTH * size, Canvas.HEIGHT * size, shown * size, round, Canvas.WHITE);
     }
 
+    /** How far it is from the middle of the phone to the lower edge of the window, in the phone's own pixels. */
+    private float below() {
+        return (MinecraftClient.getInstance().getWindow().getFramebufferHeight() - pose.y()) / pose.scale();
+    }
+
     private Pose pose(MinecraftClient client) {
         float width = client.getWindow().getFramebufferWidth(), height = client.getWindow().getFramebufferHeight();
         int side = client.options.getMainArm().getValue() == Arm.RIGHT ? -1 : 1;
-        Pose hand = Pose.hand(width, height, side).to(Pose.handWide(width, height, side), turn);
-        hand = Pose.away(width, height, side).to(hand, out);
+        Pose up = Pose.hand(width, height, side, look(), false), hand = up.below(height, side).to(up.to(Pose.hand(width, height, side, look(), true), turn), out);
         if (close < 1 && client.player != null) {
             // A little late when the player looks around, like everything the game puts into a hand. Walking never moves it.
             float much = (1 - close) * height / 1000 * 1.1F;
