@@ -309,6 +309,29 @@
 	const know = (member, visitor) => () => member() ? true : visitor() ? false : null;
 	const no = () => false;
 	const hide = (selector) => selector + '{display:none!important}';
+	const past = (e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > innerWidth + 1;
+	/** Makes a page fit that was made for a wide screen, with the cart still on it. */
+	const narrow = () => {
+		const set = (e, name, value) => e.style.setProperty(name, value, 'important');
+		for (const e of all('body *').filter((e) => e.getBoundingClientRect().width > innerWidth && parseFloat(getComputedStyle(e).minWidth) > innerWidth)) set(e, 'min-width', '0');
+		// What doesn't fit next to the address goes below it.
+		for (const input of all('main input,form input,input[placeholder*="address" i]')) {
+			for (let e = input.parentElement, i = 0; e && i < 7 && !e.matches('header,body'); e = e.parentElement, i++) {
+				if (getComputedStyle(e).display === 'flex' && [...e.children].some(past)) set(e, 'flex-wrap', 'wrap');
+			}
+		}
+		for (const bar of all('header')) {
+			// What it would search for hangs below it.
+			const things = () => all('a,button,input', bar).filter((e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().top < 70);
+			// Both of these are in the menu as well.
+			for (const part of [(e) => /^(log ?in|sign ?(up|in)|get a ride)$/i.test(text(e)), (e) => e.matches('a') && !text(e) && !!e.querySelector('[aria-label^="Uber Eats"],[alt^="Uber Eats"]')]) {
+				if (things().some(past)) things().filter(part).forEach((e) => set(e, 'display', 'none'));
+			}
+			const end = Math.max(0, ...things().map((e) => e.getBoundingClientRect().right));
+			// The cart comes later than the rest.
+			if (end > innerWidth + 1) bar.style.zoom = Math.max(0.6, (+bar.style.zoom || 1) * (innerWidth - 12) / end);
+		}
+	};
 	/** Whether Roblox knows by now how fast this browser is. */
 	const measured = () => {
 		try {
@@ -425,7 +448,10 @@
 		},
 		libby: {css: hide('.app-store-tout')},
 		// Whatever it asks for there, an order can always be finished in the player's own browser.
-		ubereats: {order: () => path(/^\/([a-z]{2}(-[a-z]{2})?\/)?checkout(\/|$)/)},
+		ubereats: {
+			order: () => path(/^\/([a-z]{2}(-[a-z]{2})?\/)?checkout(\/|$)/),
+			tidy: () => COMPUTER && !checks() && narrow(),
+		},
 	});
 	Object.assign(SITES, {
 		spotify: {
@@ -509,7 +535,9 @@
 	// Only the player can answer that. The phone just has to know, so it can offer their own browser for it.
 	const CHECKS = ['arkoselabs.com', 'funcaptcha.com', 'bframe', 'hcaptcha.com', 'challenges.cloudflare.com', 'captcha-delivery.com'].map((from) => `iframe[src*="${from}"]`).join() + ',#px-captcha,div:has(> [name="cf-turnstile-response"])';
 	// Cloudflare's own page has another title in every language, but always the same script.
-	const checks = () => /^just a moment/i.test(document.title) || !!document.querySelector('script[src*="/cdn-cgi/challenge-platform/"][src*="/orchestrate/"]') || all(CHECKS).some((e) => {
+	/** Whether nothing of the site is there before somebody has answered. */
+	const shut = () => /^just a moment/i.test(document.title) || !!document.querySelector('script[src*="/cdn-cgi/challenge-platform/"][src*="/orchestrate/"]');
+	const checks = () => shut() || all(CHECKS).some((e) => {
 		const at = e.getBoundingClientRect(), style = getComputedStyle(e);
 		return at.width > 150 && at.height > 50 && at.bottom > 0 && at.top < innerHeight && at.right > 0 && at.left < innerWidth && style.visibility !== 'hidden' && +style.opacity > 0.1;
 	});
@@ -527,7 +555,10 @@
 			tell('lost', String(e && e.stack || e).slice(0, 900));
 		}
 		focus();
-		tell('check', checks() || !!(site.order && site.order()));
+		const asks = checks();
+		tell('asks', asks);
+		tell('shut', shut());
+		tell('check', asks || !!(site.order && site.order()));
 		tell('feed', !!(site.feed && site.feed()));
 		tell('sideways', sideways());
 		tell('loud', awake && all('video,audio').some((media) => !media.paused && !media.muted && media.volume > 0 && media.readyState > 2));

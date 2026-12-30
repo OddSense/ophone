@@ -29,6 +29,8 @@ final class Tab implements Chrome.Events {
     final Site site;
     /** Pretends to be a computer. */
     final boolean computer;
+    /** Whether it says the same about itself as the window does. */
+    final boolean same;
     private final Chrome chrome;
     private final Frames frames;
     private final String target, session;
@@ -40,6 +42,10 @@ final class Tab implements Chrome.Events {
     volatile boolean typing, loud;
     /** The site asks whether somebody's really there. */
     volatile boolean check;
+    /** Whether that's a question the site asks, and not only a page where one may come. */
+    volatile boolean asks;
+    /** Whether nothing of the site is there before that. */
+    volatile boolean shut;
     /** When it did last. */
     private volatile long asked;
     /** Shows one video after the other, so the mouse wheel goes to the next one. */
@@ -90,11 +96,13 @@ final class Tab implements Chrome.Events {
     /** Gets told when the site wanted to go to an app store instead of doing what it was asked for. */
     volatile Runnable onStore;
 
-    Tab(Chrome chrome, Site site, boolean linked, float volume, boolean awake, boolean dark, Frames frames) throws IOException {
+    /** @param same whether it has to be the same browser as the window: {@link Web.Memory#answered} */
+    Tab(Chrome chrome, Site site, boolean linked, boolean same, float volume, boolean awake, boolean dark, Frames frames) throws IOException {
         this.chrome = chrome;
         this.site = site;
         this.frames = frames;
-        computer = site.computer(linked);
+        this.same = same;
+        computer = same || site.computer(linked);
         url = site.start(linked);
         sideways = site.sideways(url);
         target = chrome.page(false, 20);
@@ -107,7 +115,9 @@ final class Tab implements Chrome.Events {
         size();
         dark(dark);
         send("Page.setInterceptFileChooserDialog", "enabled", true);
-        pretend(chrome, session, computer);
+        JsonObject itself = same ? chrome.itself() : null;
+        if (itself == null) pretend(chrome, session, computer);
+        else chrome.send(session, "Emulation.setUserAgentOverride", itself);
         // They'd take room away from the page, which nothing on a phone does.
         if (computer) send("Emulation.setScrollbarsHidden", "hidden", true);
         String helper = HELPER.replace("__APP__", site.id).replace("__COMPUTER__", String.valueOf(computer)).replace("__GAME__", String.valueOf(site.game())).replace("__MUSIC__", String.valueOf(site.music())).replace("__VOLUME__", number(volume)).replace("__AWAKE__", String.valueOf(awake)).replace("__DARK__", String.valueOf(dark));
@@ -136,8 +146,13 @@ final class Tab implements Chrome.Events {
 
     private void size() {
         // As many pixels as the glass has, however much of the site is on it.
-        send("Emulation.setDeviceMetricsOverride", "width", Math.round(width() * site.zoom()), "height", Math.round(height() * site.zoom()),
-            "deviceScaleFactor", Chrome.SHARPNESS * finer() / site.zoom(), "mobile", !computer);
+        send("Emulation.setDeviceMetricsOverride", "width", Math.round(width() * zoom()), "height", Math.round(height() * zoom()),
+            "deviceScaleFactor", Chrome.SHARPNESS * finer() / zoom(), "mobile", !computer);
+    }
+
+    /** How much more of the site fits on the glass. As a computer Uber Eats needs the room. */
+    float zoom() {
+        return same && site == Site.UBEREATS ? 1.6F : site.zoom();
     }
 
     /** How many times more pixels than usual there are for something that fills the screen. */
@@ -286,7 +301,7 @@ final class Tab implements Chrome.Events {
                 // Roblox closes its tab when a game is over, and leaves this one empty because it can't.
                 if (url.equals("about:blank") && site == Site.ROBLOX && before.startsWith("http") && moved) back(() -> go(site.start(true)));
                 moved = true;
-                listening = filming = loud = video = held = check = false;
+                listening = filming = loud = video = held = check = asks = shut = false;
                 song = null;
                 turn();
             }
@@ -322,6 +337,8 @@ final class Tab implements Chrome.Events {
                 if (said.has("loud")) loud = said.get("loud").getAsBoolean();
                 if (said.has("song")) heard(said.getAsJsonObject("song"));
                 if (said.has("check")) check = said.get("check").getAsBoolean();
+                if (said.has("asks")) asks = said.get("asks").getAsBoolean();
+                if (said.has("shut")) shut = said.get("shut").getAsBoolean();
                 if (said.has("feed")) feed = said.get("feed").getAsBoolean();
                 if (said.has("sideways")) {
                     video = said.get("sideways").getAsBoolean();

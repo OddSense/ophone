@@ -356,7 +356,7 @@ final class SitePage extends Page {
                 else c.link(Canvas.say(linked ? "open" : "not_now"), 139, this::skip);
             }
             case SIGNING_IN -> {
-                c.lines(Canvas.say(web.verifying() ? "verifying" : "signing_in"), 70, 0.6F, Canvas.INK);
+                c.lines(Canvas.say(web.verifying() ? web.stuck() ? "only_browser" : "verifying" : "signing_in"), 70, 0.6F, Canvas.INK);
                 c.button(Canvas.say("done"), 118, Canvas.BLUE, () -> web.doneSigningIn(site));
             }
             case DOWNLOAD -> {

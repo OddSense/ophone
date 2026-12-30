@@ -30,6 +30,11 @@ class SettingsTest {
         assertEquals(0.25F, two.loudness(), "turning it up or down unmutes");
         two.linked(Site.GOOGLE, true);
         assertTrue(new Settings(file).linked(Site.YOUTUBE), "the same account");
+        assertFalse(two.answered(Site.UBEREATS), "somebody who had an older version");
+        two.answered(Site.UBEREATS, true);
+        assertTrue(new Settings(file).answered(Site.UBEREATS) && !new Settings(file).answered(Site.UBER));
+        two.answered(Site.UBEREATS, false);
+        assertFalse(new Settings(file).answered(Site.UBEREATS));
         two.wallpaper("a.png");
         two.quiet(true);
         two.discord(false);
@@ -46,7 +51,7 @@ class SettingsTest {
         assertTrue(four.fahrenheit());
         four.fahrenheit(false);
         assertFalse(new Settings(file).fahrenheit());
-        for (String broken : new String[]{"", "{", "[]", "{\"linked\":null,\"microphone\":null,\"camera\":{\"MYSPACE\":true}}", "{\"linked\":[\"MYSPACE\"],\"volume\":-4}"}) {
+        for (String broken : new String[]{"", "{", "[]", "{\"linked\":null,\"answered\":null,\"microphone\":null,\"camera\":{\"MYSPACE\":true}}", "{\"linked\":[\"MYSPACE\"],\"volume\":-4}"}) {
             Files.writeString(file, broken);
             Settings back = new Settings(file);
             assertFalse(back.linked(Site.TIKTOK));

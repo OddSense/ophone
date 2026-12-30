@@ -45,6 +45,14 @@ public final class Web {
         boolean linked(Site site);
 
         void linked(Site site, boolean linked);
+
+        /** Whether the player has answered the site in the window. That only counts for the browser it was done in, so the phone has to be the same one from then on. */
+        default boolean answered(Site site) {
+            return false;
+        }
+
+        default void answered(Site site, boolean answered) {
+        }
     }
 
     /** What a website has to ask for. The camera is never the computer's own, but the one in the game. */
@@ -139,6 +147,7 @@ public final class Web {
     private volatile float volume = 0.5F;
     private volatile Process window;
     private volatile boolean verifying;
+    private volatile boolean stuck, lasting;
     private volatile boolean awake = true, dark = true;
     private volatile Site walled;
     /** The music site that has been playing last. */
@@ -461,6 +470,11 @@ public final class Web {
         return tab != null && tab.site == site && tab.checks();
     }
 
+    /** Whether the site has asked again although it was answered in the window, so there's no point in coming back from there. */
+    public boolean stuck() {
+        return stuck;
+    }
+
     /** Whether the window is open for that, and not to sign in. */
     public boolean verifying() {
         return verifying;
@@ -470,6 +484,9 @@ public final class Web {
     public void verify(Site site) {
         Tab tab = open;
         if (tab == null || tab.site != site || !tab.url.startsWith("https://")) return;
+        stuck = tab.asks && memory.answered(site);
+        // Other questions are only about what's being done right then, and most sites look better on a phone.
+        lasting = tab.shut || site == Site.UBEREATS;
         window(site, tab.url, true);
     }
 
@@ -547,6 +564,7 @@ public final class Web {
         }
         // The site itself says whether that's true as soon as it's open.
         if (!verifying) memory.linked(site, true);
+        else if (lasting) memory.answered(site, true);
         verifying = false;
         state = State.FINE;
     }
@@ -566,9 +584,11 @@ public final class Web {
     /** Signs out on this phone. */
     public void unlink(Site site) {
         memory.linked(site, false);
+        // It forgets the answer as well.
+        memory.answered(site, false);
         run(() -> {
             Tab tab = tabs.get(site);
-            if (tab == null) tab = new Tab(chrome(), site, false, volume, false, dark, frames);
+            if (tab == null) tab = new Tab(chrome(), site, false, false, volume, false, dark, frames);
             tab.forget();
             // YouTube and Google are signed out together.
             for (Site other : Site.values()) {
@@ -660,7 +680,7 @@ public final class Web {
         Chrome in = chrome();
         Tab tab = tabs.get(site);
         boolean linked = memory.linked(site);
-        if (tab != null && tab.computer != site.computer(linked)) {
+        if (tab != null && (tab.same != memory.answered(site) || !tab.same && tab.computer != site.computer(linked))) {
             tab.close();
             tabs.remove(site);
             if (open == tab) open = null;
@@ -676,7 +696,7 @@ public final class Web {
     }
 
     private Tab make(Chrome in, Site site) throws IOException {
-        Tab tab = new Tab(in, site, memory.linked(site), volume, false, dark, frames);
+        Tab tab = new Tab(in, site, memory.linked(site), memory.answered(site), volume, false, dark, frames);
         tabs.put(site, tab);
         tab.onStore = () -> {
             if (site != Site.TIKTOK || wanted != site || memory.linked(site)) return;
@@ -773,7 +793,7 @@ public final class Web {
 
     /** At a place on the glass, as large as a phone's website is: {@link #WIDTH} from side to side. */
     public void touch(Touch what, double x, double y) {
-        finger(tab -> touch(tab, what, x * tab.site.zoom(), y * tab.site.zoom()));
+        finger(tab -> touch(tab, what, x * tab.zoom(), y * tab.zoom()));
     }
 
     private static void touch(Tab tab, Touch what, double x, double y) {
@@ -789,7 +809,7 @@ public final class Web {
     /** Moves the mouse on a site for computers. A phone doesn't know where a finger is before it touches. */
     public void hover(double x, double y) {
         Tab tab = open;
-        if (tab != null && tab.computer) finger(on -> on.send("Input.dispatchMouseEvent", "type", "mouseMoved", "x", x * on.site.zoom(), "y", y * on.site.zoom()));
+        if (tab != null && tab.computer) finger(on -> on.send("Input.dispatchMouseEvent", "type", "mouseMoved", "x", x * on.zoom(), "y", y * on.zoom()));
     }
 
     private static final long BETWEEN = TimeUnit.MILLISECONDS.toNanos(320);
@@ -803,7 +823,7 @@ public final class Web {
      */
     public void wheel(double glassX, double glassY, double amount) {
         finger(tab -> {
-            double x = glassX * tab.site.zoom(), y = glassY * tab.site.zoom();
+            double x = glassX * tab.zoom(), y = glassY * tab.zoom();
             if (!tab.feed) {
                 scroll(tab, x, y, amount);
                 return;

@@ -107,7 +107,7 @@ public enum Site {
     UBER("uber", "Uber", "https://m.uber.com/", "https://m.uber.com/", false,
         "https://m.uber.com/go/login-redirect/",
         List.of("https://m.uber.com", "https://www.uber.com", "https://auth.uber.com")),
-    /** Not as a computer: that page is too wide, and asks for a check right away. */
+    /** Not as a computer, whose page is too wide. Only after a check it has to be: {@link Tab#zoom}. */
     UBEREATS("ubereats", "Uber Eats", "https://www.ubereats.com/", "https://www.ubereats.com/feed", false,
         "https://www.ubereats.com/login-redirect/",
         List.of("https://www.ubereats.com", "https://auth.uber.com")),

@@ -50,6 +50,7 @@ final class Chrome {
     final List<Events> listeners = new CopyOnWriteArrayList<>();
     private final Wire wire;
     private volatile boolean gone;
+    private JsonObject itself;
     /** Such as 159, the number websites go by. */
     final String version;
 
@@ -124,6 +125,39 @@ final class Chrome {
         command.add("--new-window");
         command.add(url);
         return clean(new ProcessBuilder(command)).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+    }
+
+    /**
+     * What it says about itself in a window. An answer that a site got there only counts for the browser that gave it, so the phone may not call itself
+     * anything else afterwards. Null if it doesn't tell.
+     */
+    synchronized JsonObject itself() {
+        if (itself != null) return itself;
+        String target = null;
+        try {
+            target = page(true, 10);
+            String session = ask(null, "Target.attachToTarget", Tab.json("targetId", target, "flatten", true), 10).get("sessionId").getAsString();
+            // One of its own pages, as it only tells the ones that nobody else can read.
+            ask(session, "Page.navigate", Tab.json("url", "chrome://version/"), 10);
+            for (int i = 0; i < 40; i++) {
+                JsonObject result = ask(session, "Runtime.evaluate", Tab.json("awaitPromise", true, "returnByValue", true, "expression", """
+                    (async () => navigator.userAgentData ? JSON.stringify({userAgent: navigator.userAgent, platform: navigator.platform, userAgentMetadata:
+                        await navigator.userAgentData.getHighEntropyValues(['architecture', 'bitness', 'model', 'platformVersion', 'fullVersionList', 'wow64', 'formFactors'])}) : '')()"""), 10).getAsJsonObject("result");
+                String said = result.has("value") ? result.get("value").getAsString() : "";
+                if (!said.isEmpty()) {
+                    JsonObject is = JsonParser.parseString(said).getAsJsonObject();
+                    is.addProperty("userAgent", is.get("userAgent").getAsString().replace("HeadlessChrome", "Chrome"));
+                    return itself = is;
+                }
+                pause(50);
+            }
+            Web.LOG.warn("oPhone's browser doesn't say what it is");
+        } catch (IOException | RuntimeException e) {
+            Web.LOG.warn("oPhone's browser doesn't say what it is", e);
+        } finally {
+            if (target != null) send(null, "Target.closeTarget", Tab.json("targetId", target));
+        }
+        return null;
     }
 
     /** Otherwise macOS and Linux ask for a password before Chrome may remember anything. */

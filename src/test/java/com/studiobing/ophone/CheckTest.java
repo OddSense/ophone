@@ -89,6 +89,12 @@ class CheckTest {
             finger.pause(200);
             assertTrue(phone.web.verifying());
             shots.take("in the window");
+            shots.large("in the window");
+            PictureTest.set(phone.web, Web.class, "stuck", true);
+            finger.pause(200);
+            shots.take("only there");
+            shots.large("only there");
+            PictureTest.set(phone.web, Web.class, "stuck", false);
             PictureTest.set(phone.web, Web.class, "state", Web.State.FINE);
         } finally {
             shots.close();

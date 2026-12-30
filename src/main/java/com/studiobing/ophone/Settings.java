@@ -27,6 +27,8 @@ final class Settings implements Web.Memory {
         Set<Site> linked = EnumSet.noneOf(Site.class);
         /** The ones to use without an account, so it doesn't ask again. */
         Set<Site> skipped = EnumSet.noneOf(Site.class);
+        /** The ones that were answered in the window. */
+        Set<Site> answered = EnumSet.noneOf(Site.class);
         boolean quiet;
         /** Discord has to run all the time for its messages, which takes memory. */
         boolean discord = true;
@@ -60,6 +62,8 @@ final class Settings implements Web.Memory {
             if (read != null && read.linked != null && read.skipped != null) saved = read;
             saved.linked.remove(null);
             saved.skipped.remove(null);
+            if (saved.answered == null) saved.answered = EnumSet.noneOf(Site.class);
+            saved.answered.remove(null);
             if (saved.loudness == null || !Float.isFinite(saved.loudness)) saved.loudness = saved.volume / (float) LOUDEST;
             saved.loudness = Math.clamp(saved.loudness, 0F, 1F);
             saved.look = saved.look == null ? new Look() : saved.look.mended();
@@ -142,6 +146,16 @@ final class Settings implements Web.Memory {
     @Override
     public synchronized void linked(Site site, boolean linked) {
         if (linked ? saved.linked.add(site.account()) : saved.linked.remove(site.account())) save();
+    }
+
+    @Override
+    public synchronized boolean answered(Site site) {
+        return saved.answered.contains(site);
+    }
+
+    @Override
+    public synchronized void answered(Site site, boolean answered) {
+        if (answered ? saved.answered.add(site) : saved.answered.remove(site)) save();
     }
 
     synchronized boolean skipped(Site site) {

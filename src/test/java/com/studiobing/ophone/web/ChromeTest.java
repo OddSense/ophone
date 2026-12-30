@@ -42,7 +42,18 @@ class ChromeTest {
     private static Path profile;
 
     static final class Remembers implements Web.Memory {
-        final Set<Site> linked = EnumSet.noneOf(Site.class);
+        final Set<Site> linked = EnumSet.noneOf(Site.class), answered = EnumSet.noneOf(Site.class);
+
+        @Override
+        public boolean answered(Site site) {
+            return answered.contains(site);
+        }
+
+        @Override
+        public void answered(Site site, boolean is) {
+            if (is) answered.add(site);
+            else answered.remove(site);
+        }
 
         @Override
         public boolean linked(Site site) {
