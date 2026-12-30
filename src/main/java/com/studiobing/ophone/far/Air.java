@@ -1,5 +1,6 @@
 package com.studiobing.ophone.far;
 
+import com.studiobing.ophone.Within;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -85,7 +86,7 @@ public record Air(What what, String live, UUID player, String key, String text, 
         try {
             What what = What.valueOf(json.get("what").getAsString());
             String text = json.has("text") ? Letter.clean(json.get("text").getAsString()) : "";
-            int hearts = json.has("hearts") ? Math.clamp(json.get("hearts").getAsInt(), 0, HEARTS) : 0;
+            int hearts = json.has("hearts") ? Within.of(json.get("hearts").getAsInt(), 0, HEARTS) : 0;
             if (text.length() > Bit.WORDS || what == What.SAY && text.isEmpty()) return null;
             return new Air(what, live, by, event.from(), text, hearts, what == What.STATE ? state(json) : null);
         } catch (RuntimeException e) {

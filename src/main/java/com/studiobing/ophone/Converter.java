@@ -85,7 +85,7 @@ final class Converter {
             float y = FIRST + i * ROW;
             String text = i == edits ? sums.shown() : shown();
             float size = 1.3F, wide = 49;
-            size = Math.clamp(wide / Math.max(1, Script.width(c, text)), 0.6F, size);
+            size = Within.of(wide / Math.max(1, Script.width(c, text)), 0.6F, size);
             int color = i == edits ? Canvas.WHITE : SOFT;
             if (c.lit(c.spot(Canvas.X + 18, y, RIGHT - Canvas.X - 18, 12, () -> edit(one))) && i != edits) color = 0xFFC7C7CC;
             Script.right(c, Script.end(c, text, wide / size), RIGHT, y + 11.2F - 7 * size, size, color);
@@ -171,7 +171,7 @@ final class Converter {
         float x = Canvas.X + 4, each = (Canvas.WIDTH - 8) / all.length;
         c.box(x, CHIPS, Canvas.WIDTH - 8, 9.4F, 4.7F, Canvas.FILL);
         for (Units.Group group : all) {
-            boolean lit = c.lit(c.spot(x, CHIPS - 0.5F, each, 10.4F, () -> list.at = Math.clamp(place(group.units.getFirst()) - HEADING, 0, list.most)));
+            boolean lit = c.lit(c.spot(x, CHIPS - 0.5F, each, 10.4F, () -> list.at = Within.of(place(group.units.getFirst()) - HEADING, 0, list.most)));
             if (group == at) c.box(x + 0.4F, CHIPS + 0.6F, each - 0.8F, 8.2F, 3.8F, Canvas.GRAY);
             c.mark(group.mark, x + each / 2 - 2.3F, CHIPS + 2.4F, 4.6F, group == at ? Canvas.ORANGE : lit ? Canvas.INK : Canvas.SOFT);
             x += each;

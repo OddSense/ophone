@@ -61,7 +61,7 @@ final class Timeline {
     // ---------------------------------------------------------------- the finger
 
     void zoom(float times) {
-        scale = Math.clamp(scale * times, FARTHEST, CLOSEST);
+        scale = Within.of(scale * times, FARTHEST, CLOSEST);
     }
 
     private static boolean onClips(float y) {
@@ -174,10 +174,10 @@ final class Timeline {
     private void trim(Montage.Piece piece, double by) {
         double least = Math.min(Montage.SHORTEST * piece.speed, to - from), far = by * piece.speed;
         boolean first = grab == Grab.START;
-        if (piece.still()) piece.to = Math.clamp(to + (first ? -far : far), LEAST, LONGEST);
+        if (piece.still()) piece.to = Within.of(to + (first ? -far : far), LEAST, LONGEST);
         // Backwards, it starts with its end.
-        else if (first != piece.reversed) piece.from = Math.clamp(from + (first ? far : -far), 0, to - least);
-        else piece.to = Math.clamp(to + (first ? -far : far), from + least, piece.whole);
+        else if (first != piece.reversed) piece.from = Within.of(from + (first ? far : -far), 0, to - least);
+        else piece.to = Within.of(to + (first ? -far : far), from + least, piece.whole);
         double begins = cutting.montage.start(cutting.montage.pieces.indexOf(piece));
         if (first) {
             // What comes after it stays where it is on the glass, so the finger stays on the edge.
@@ -206,9 +206,9 @@ final class Timeline {
 
     private void trim(Montage.Over over, double by) {
         if (grab == Grab.START) {
-            over.from = Math.clamp(snap(from + by), over instanceof Montage.Song ? Math.max(0, from - startOf) : 0, to - LEAST);
+            over.from = Within.of(snap(from + by), over instanceof Montage.Song ? Math.max(0, from - startOf) : 0, to - LEAST);
             if (over instanceof Montage.Song song) song.start = startOf + over.from - from;
-        } else over.to = Math.clamp(snap(to + by), from + LEAST, over instanceof Montage.Song song ? from + Math.max(LEAST, song.whole - song.start) : from + LONGEST);
+        } else over.to = Within.of(snap(to + by), from + LEAST, over instanceof Montage.Song song ? from + Math.max(LEAST, song.whole - song.start) : from + LONGEST);
     }
 
     private void move(Montage.Over over, double by) {
@@ -507,7 +507,7 @@ final class Timeline {
         float edge = 9;
         if (last.x < Canvas.X + edge) base = Math.min(base + seconds * 45, Canvas.X + 4 + SQUARE / 2);
         if (last.x > Canvas.RIGHT - edge) base = Math.max(base - seconds * 45, Math.min(base, Canvas.RIGHT - 4 - SQUARE / 2 - (all.size() - 1) * STEP));
-        slot = Math.clamp(Math.round((last.x - base) / STEP), 0, all.size() - 1);
+        slot = Within.of(Math.round((last.x - base) / STEP), 0, all.size() - 1);
         int at = 0;
         float y = CLIPS + HIGH / 2;
         for (Montage.Piece piece : all) {

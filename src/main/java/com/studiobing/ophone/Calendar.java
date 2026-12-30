@@ -81,7 +81,7 @@ final class Calendar {
         }
 
         int ink() {
-            return COLORS[Math.clamp(color, 0, COLORS.length - 1)];
+            return COLORS[Within.of(color, 0, COLORS.length - 1)];
         }
     }
 

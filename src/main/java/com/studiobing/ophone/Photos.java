@@ -291,7 +291,7 @@ final class Photos {
 
     /** Which part of a window ends up on a photo: left, top, width and height. It's what the viewfinder shows, and rounding never takes it over an edge. */
     static int[] part(int window, int high, float zoom) {
-        int height = Math.clamp(Math.round(Math.min(high, window / SHAPE) / zoom), 1, high), width = Math.clamp(Math.round(height * SHAPE), 1, window);
+        int height = Within.of(Math.round(Math.min(high, window / SHAPE) / zoom), 1, high), width = Within.of(Math.round(height * SHAPE), 1, window);
         return new int[]{(window - width) / 2, (high - height) / 2, width, height};
     }
 
@@ -593,6 +593,7 @@ final class Photos {
                     else fact.shape = (float) from.width / from.height;
                     fact.selfie = from.selfie;
                     fact.screen = from.screen;
+                    fact.made = from.made;
                     fact.zoom = from.zoom;
                     fact.length = from.length;
                     fact.width = from.width;

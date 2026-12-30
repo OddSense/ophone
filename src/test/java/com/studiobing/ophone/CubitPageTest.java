@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -368,6 +369,92 @@ class CubitPageTest {
     }
 
     /** Three reports hide something, blocked players are gone, and the one who decides can take things away or give them back. */
+    /** What was put together in Clips can be a reel too, as long as all of it is from the game. */
+    @Test
+    void clips() throws Exception {
+        try (Scene scene = new Scene("cubit-clips", new TestAccount("Robin"))) {
+            Phone phone = scene.phone;
+            Feed feed = scene.feed;
+            Finger finger = scene.finger;
+            Photos photos = phone.photos;
+            phone.look().cubit = true;
+            CubitTest.Someone alex = scene.other("Alex");
+            finger.icon(App.CUBIT);
+            scene.until("connected", feed.cubit::connected);
+
+            List<Path> videos = photos.all().stream().filter(Photos::video).toList();
+            Path video = videos.get(0), other = videos.get(1), still = photos.all().stream().filter(one -> !Photos.video(one)).findFirst().orElseThrow();
+            assertTrue(feed.game(video) && feed.game(other) && feed.game(still));
+            Bit.Tag kai = new Bit.Tag(UUID.nameUUIDFromBytes("Kai".getBytes()), "Kai", -1, -1), zuri = new Bit.Tag(UUID.nameUUIDFromBytes("Zuri".getBytes()), "Zuri", 0.4F, 0.6F);
+            photos.facts.mine(video).seen = new ArrayList<>(List.of(kai));
+            photos.facts.mine(still).seen = new ArrayList<>(List.of(zuri, kai));
+            Montage montage = new Montage();
+            montage.id = montage.name = "one";
+            for (Path one : List.of(video, still)) montage.pieces.add(Cutting.piece(one));
+            for (Montage.Piece piece : montage.pieces) piece.to = Math.min(piece.to, 1.2);
+            Path made = made(scene, montage);
+            Facts.Fact fact = photos.facts.of(made);
+            assertTrue(feed.game(made));
+            assertEquals(List.of("Kai", "Zuri"), fact.tags().stream().map(Bit.Tag::name).toList());
+            assertTrue(fact.tags().stream().noneMatch(Bit.Tag::placed));
+            assertFalse(fact.placed(), "it isn't from one place");
+
+            // Something from outside in it, even if it's only what it sounds like.
+            photos.facts.mine(other).imported = true;
+            Montage mixed = montage.copy();
+            mixed.id = "two";
+            mixed.pieces.add(Cutting.piece(other));
+            mixed.pieces.getLast().to = 0.5;
+            assertFalse(feed.game(made(scene, mixed)));
+            Montage heard = montage.copy();
+            heard.id = "three";
+            Montage.Song song = new Montage.Song();
+            song.path = other.getFileName().toString();
+            song.video = true;
+            song.to = song.whole = 1;
+            heard.songs.add(song);
+            assertFalse(feed.game(made(scene, heard)));
+            photos.refresh();
+            scene.until("all of them", () -> photos.all().contains(made));
+
+            // The finished one is in the list like any other, and becomes a reel.
+            scene.tap(CubitPage.Tab.NEW);
+            scene.wait(600);
+            scene.shots.take("in the list");
+            scene.shots.large("list");
+            finger.click(Canvas.X + PostGrid.WIDE * 2.5 + 2 * PostGrid.GAP, Canvas.LARGE + 1 + PostGrid.TALL / 2);
+            scene.wait(600);
+            assertEquals(made, LibraryTest.get(scene.page().view(), "photo"));
+            finger.type("My first edit");
+            scene.wait(200);
+            scene.shots.take("a caption");
+            scene.shots.large("caption");
+            // That the video is done may just have been said, right above the button.
+            scene.phone.notices.hide();
+            scene.wait(500);
+            finger.click(Canvas.RIGHT - 9, Canvas.TOP + 5.6);
+            scene.until("it's out", () -> feed.sending().isEmpty() && feed.videos().size() == 1);
+            Bit post = feed.videos().getFirst();
+            assertEquals("My first edit", post.text());
+            until(alex, post.id());
+            assertTrue(alex.post(post.id()).shot().video());
+            assertEquals(2, alex.post(post.id()).shot().tags().size());
+            scene.until("the video", () -> feed.shot(post, true).file != null);
+            scene.tap(CubitPage.Tab.REELS);
+            scene.wait(900);
+            scene.shots.take("a reel");
+            scene.shots.large("reel");
+        }
+    }
+
+    private static Path made(Scene scene, Montage montage) throws Exception {
+        Exporter exporter = scene.phone.films.exporter;
+        exporter.start(montage);
+        scene.until("it's exported", () -> !exporter.works());
+        assertFalse(exporter.failed);
+        return java.util.Objects.requireNonNull(exporter.made);
+    }
+
     @Test
     void reports() throws Exception {
         try (Scene scene = new Scene("cubit-reports", CubitTest.BOSS)) {

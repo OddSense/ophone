@@ -195,7 +195,7 @@ final class Clock {
 
     void move(String city, int to) {
         if (!saved.cities.remove(city)) return;
-        saved.cities.add(Math.clamp(to, 0, saved.cities.size()), city);
+        saved.cities.add(Within.of(to, 0, saved.cities.size()), city);
         save();
     }
 

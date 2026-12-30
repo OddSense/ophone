@@ -177,8 +177,8 @@ final class Controls {
     private void lift() {
         for (Seat seat : seats()) if (seat.tile == touched) {
             held = touched;
-            grabX = Math.clamp(finger.x - seat.x, 0, seat.wide());
-            grabY = Math.clamp(finger.y - seat.y, 0, seat.high());
+            grabX = Within.of(finger.x - seat.x, 0, seat.wide());
+            grabY = Within.of(finger.y - seat.y, 0, seat.high());
         }
     }
 

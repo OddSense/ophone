@@ -84,7 +84,7 @@ final class FaceChoice {
         }
         Photos.Shown photo = phone.photos.large(picked);
         if (photo == null) return;
-        zoom = Math.clamp(zoom * (float) Math.pow(1.1, -by / 14), 1, CLOSEST);
+        zoom = Within.of(zoom * (float) Math.pow(1.1, -by / 14), 1, CLOSEST);
         inside(size(photo));
     }
 
@@ -101,8 +101,8 @@ final class FaceChoice {
 
     /** The circle is always full. */
     private void inside(float[] size) {
-        x = Math.clamp(x, ROUND / size[0], 1 - ROUND / size[0]);
-        y = Math.clamp(y, ROUND / size[1], 1 - ROUND / size[1]);
+        x = Within.of(x, ROUND / size[0], 1 - ROUND / size[0]);
+        y = Within.of(y, ROUND / size[1], 1 - ROUND / size[1]);
     }
 
     private void done() {
@@ -116,7 +116,7 @@ final class FaceChoice {
             try (image) {
                 int wide = image.getWidth(), high = image.getHeight(), side = Math.max(1, Math.round(Math.min(wide, high) / close));
                 NativeImage face = new NativeImage(Faces.PHOTO, Faces.PHOTO, false);
-                image.resizeSubRectTo(Math.clamp(Math.round(atX * wide - side / 2F), 0, wide - side), Math.clamp(Math.round(atY * high - side / 2F), 0, high - side), side, side, face);
+                image.resizeSubRectTo(Within.of(Math.round(atX * wide - side / 2F), 0, wide - side), Within.of(Math.round(atY * high - side / 2F), 0, high - side), side, side, face);
                 then.accept(face);
             }
             shut();

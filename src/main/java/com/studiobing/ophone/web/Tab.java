@@ -38,6 +38,10 @@ final class Tab implements Chrome.Events {
     /** Whether it has been anywhere yet, as every tab starts out empty. */
     private boolean moved;
     volatile boolean typing, loud;
+    /** The site asks whether somebody's really there. */
+    volatile boolean check;
+    /** When it did last. */
+    private volatile long asked;
     /** Shows one video after the other, so the mouse wheel goes to the next one. */
     volatile boolean feed;
     /** The phone lies on its side, for a wide video or for a site that's too wide otherwise. */
@@ -121,6 +125,13 @@ final class Tab implements Chrome.Events {
             send("Page.addScriptToEvaluateOnNewDocument", "source", NOTES);
         }
         send("Page.navigate", "url", site.start(linked));
+    }
+
+    /** Also for a moment after it, as some ask again and again. */
+    boolean checks() {
+        long now = System.nanoTime();
+        if (check) asked = now;
+        return check || asked != 0 && now - asked < 5_000_000_000L;
     }
 
     private void size() {
@@ -275,7 +286,7 @@ final class Tab implements Chrome.Events {
                 // Roblox closes its tab when a game is over, and leaves this one empty because it can't.
                 if (url.equals("about:blank") && site == Site.ROBLOX && before.startsWith("http") && moved) back(() -> go(site.start(true)));
                 moved = true;
-                listening = filming = loud = video = held = false;
+                listening = filming = loud = video = held = check = false;
                 song = null;
                 turn();
             }
@@ -310,6 +321,7 @@ final class Tab implements Chrome.Events {
                 }
                 if (said.has("loud")) loud = said.get("loud").getAsBoolean();
                 if (said.has("song")) heard(said.getAsJsonObject("song"));
+                if (said.has("check")) check = said.get("check").getAsBoolean();
                 if (said.has("feed")) feed = said.get("feed").getAsBoolean();
                 if (said.has("sideways")) {
                     video = said.get("sideways").getAsBoolean();

@@ -419,7 +419,7 @@ final class ContactForm {
             String line = note.text.substring(from, to);
             c.text(line, x, y + i * LINE, NOTE, Canvas.INK);
             boolean here = caret >= from && (i == lines.size() - 1 || caret < lines.get(i + 1)[0]);
-            if (note.focused && here && Util.getMeasuringTimeMs() / 500 % 2 == 0) c.rect(x + c.width(note.text.substring(from, Math.clamp(caret, from, to))) * NOTE, y + i * LINE - 0.5F, 0.5F, 8 * NOTE, Canvas.BLUE);
+            if (note.focused && here && Util.getMeasuringTimeMs() / 500 % 2 == 0) c.rect(x + c.width(note.text.substring(from, Within.of(caret, from, to))) * NOTE, y + i * LINE - 0.5F, 0.5F, 8 * NOTE, Canvas.BLUE);
         }
         r.end();
     }

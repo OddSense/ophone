@@ -250,7 +250,7 @@ final class MemosPage extends Page {
             case EDITOR -> editor.drag(at);
             case SPEED -> quick(slider.to(at));
             case WAVE -> seek(at);
-            case ROW -> slid = Math.clamp(slid + at.x - last.x, -Canvas.WIDTH, 0);
+            case ROW -> slid = Within.of(slid + at.x - last.x, -Canvas.WIDTH, 0);
             case LIST -> {
                 if (moved) slide(last.y - at.y);
             }
@@ -555,7 +555,7 @@ final class MemosPage extends Page {
         }
         c.cover();
         c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, () -> menu = false);
-        float wide = 47, line = 11.5F, high = 5 * line, x = RIGHT - wide, y = Math.clamp(row.y + 10, Canvas.LIST, Canvas.END - high - 2);
+        float wide = 47, line = 11.5F, high = 5 * line, x = RIGHT - wide, y = Within.of(row.y + 10, Canvas.LIST, Canvas.END - high - 2);
         c.glass(x, y, wide, high, 6, Canvas.sheet());
         choice(c, Canvas.Mark.PENCIL, "rename", x, y, wide, line, Canvas.INK, () -> rename(memo));
         choice(c, memo.favorite ? Canvas.Mark.HEART : Canvas.Mark.HEART_OUT, memo.favorite ? "unfavorite" : "favorite", x, y + line, wide, line, Canvas.INK, () -> memos.favorite(memo));

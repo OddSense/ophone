@@ -207,7 +207,7 @@ final class EmojiPanel {
     }
 
     private float skinsLeft() {
-        return Math.clamp(heldX - SKINS * SKIN / 2, Canvas.X + 2, Canvas.RIGHT - 2 - SKINS * SKIN);
+        return Within.of(heldX - SKINS * SKIN / 2, Canvas.X + 2, Canvas.RIGHT - 2 - SKINS * SKIN);
     }
 
     private Emoji.@Nullable One skin(Vector2f where) {
@@ -238,7 +238,7 @@ final class EmojiPanel {
                 speed *= (float) Math.exp(-3.2F * seconds);
             }
         }
-        at = Math.clamp(at, 0, most);
+        at = Within.of(at, 0, most);
         if (down && !moves && held == null && touched != null && touched.group() >= 0 && Emoji.skins(touched) != null && Util.getMeasuringTimeMs() - since > HOLD) hold();
         float top = Canvas.BOTTOM - HIGH;
         c.lower((1 - pull.part) * HIGH, () -> {

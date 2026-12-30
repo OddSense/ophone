@@ -16,6 +16,7 @@ import org.jspecify.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 /** While the phone is in front of the face: the mouse is the finger. The game goes on, and walking still works. */
 final class PhoneScreen extends Screen {
@@ -148,8 +149,23 @@ final class PhoneScreen extends Screen {
 
     // ---------------------------------------------------------------- the finger
 
+    /** Whatever goes wrong while an app is used ends the app and lets go of it. */
+    private boolean safely(BooleanSupplier what) {
+        boolean[] answer = {true};
+        if (phone.safely(() -> answer[0] = what.getAsBoolean())) return answer[0];
+        finger = Finger.NONE;
+        looks = null;
+        pressed = null;
+        waits = false;
+        return true;
+    }
+
     @Override
     public boolean mouseClicked(Click click, boolean doubled) {
+        return safely(() -> clicked(click, doubled));
+    }
+
+    private boolean clicked(Click click, boolean doubled) {
         Vector2f at = on(click.x(), click.y());
         if (at.x < -9 || at.x > Pose.WIDTH + 9 || at.y < -6 || at.y > Pose.HEIGHT + 6) {
             if (click.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) close();
@@ -247,6 +263,10 @@ final class PhoneScreen extends Screen {
 
     @Override
     public boolean mouseDragged(Click click, double byX, double byY) {
+        return safely(() -> dragged(click, byX, byY));
+    }
+
+    private boolean dragged(Click click, double byX, double byY) {
         if (looks != null) {
             looks.look(Web.Touch.MOVE, on(click.x(), click.y()));
             return true;
@@ -362,6 +382,10 @@ final class PhoneScreen extends Screen {
 
     @Override
     public boolean mouseReleased(Click click) {
+        return safely(() -> let(click));
+    }
+
+    private boolean let(Click click) {
         if (looks != null && click.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
             looks.look(Web.Touch.UP, on(click.x(), click.y()));
             looks = null;
@@ -500,6 +524,10 @@ final class PhoneScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double sideways, double up) {
+        return safely(() -> scrolled(x, y, sideways, up));
+    }
+
+    private boolean scrolled(double x, double y, double sideways, double up) {
         Vector2f at = on(x, y);
         Shade shade = phone.shade;
         if (at.x < Canvas.X && up != 0 && !phone.sideways()) phone.louder((float) up * Settings.STEP);
@@ -523,6 +551,10 @@ final class PhoneScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyInput input) {
+        return safely(() -> pressed(input));
+    }
+
+    private boolean pressed(KeyInput input) {
         if (input.isEscape()) {
             if (phone.siri.on()) phone.siri.stop();
             else if (phone.locked() && phone.front.back()) return true;
@@ -590,6 +622,10 @@ final class PhoneScreen extends Screen {
 
     @Override
     public boolean charTyped(CharInput input) {
+        return safely(() -> typed(input));
+    }
+
+    private boolean typed(CharInput input) {
         Page page = uses() ? phone.page() : null;
         if (names() && input.isValidChar()) {
             phone.home.type(input.asString());

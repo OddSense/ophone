@@ -49,7 +49,7 @@ final class Stills {
      * @param scale how many pixels one of the phone's has on the way to its full size
      */
     GpuTextureView live(Page page, float scale) {
-        int sharp = Math.clamp((int) Math.ceil(scale), SHARP, 2 * SHARP);
+        int sharp = Within.of((int) Math.ceil(scale), SHARP, 2 * SHARP);
         if (live == null || live.sharp != sharp) {
             drop(live);
             live = new Still(sharp);

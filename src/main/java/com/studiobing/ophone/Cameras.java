@@ -191,7 +191,7 @@ final class Cameras {
 
     /** Closer or farther away, by the notches of a mouse wheel. */
     void zoom(double in) {
-        zoomTo = Math.clamp(zoomTo * (float) Math.pow(1.12, in), back ? WIDEST : 1, back ? BACK_MOST : FRONT_MOST);
+        zoomTo = Within.of(zoomTo * (float) Math.pow(1.12, in), back ? WIDEST : 1, back ? BACK_MOST : FRONT_MOST);
         // Nobody finds the middle again by themselves.
         if (Math.abs(zoomTo - 1) < 0.04F) zoomTo = 1;
     }

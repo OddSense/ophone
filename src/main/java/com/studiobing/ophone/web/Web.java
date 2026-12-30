@@ -138,6 +138,7 @@ public final class Web {
     private volatile double progress;
     private volatile float volume = 0.5F;
     private volatile Process window;
+    private volatile boolean verifying;
     private volatile boolean awake = true, dark = true;
     private volatile Site walled;
     /** The music site that has been playing last. */
@@ -454,9 +455,33 @@ public final class Web {
         if (state == State.FAILED) state = State.FINE;
     }
 
-    /** Opens a window to sign in with. The hidden Chrome has to be closed for that, as only one can use the same folder. */
+    /** Whether the site asks for something that only a person can answer. */
+    public boolean checks(Site site) {
+        Tab tab = open;
+        return tab != null && tab.site == site && tab.checks();
+    }
+
+    /** Whether the window is open for that, and not to sign in. */
+    public boolean verifying() {
+        return verifying;
+    }
+
+    /** Opens the same page in a window, where the player can answer the site and finish what they were doing. */
+    public void verify(Site site) {
+        Tab tab = open;
+        if (tab == null || tab.site != site || !tab.url.startsWith("https://")) return;
+        window(site, tab.url, true);
+    }
+
+    /** Opens a window to sign in with. */
     public void signIn(Site site) {
+        window(site, site.signIn, false);
+    }
+
+    /** The hidden Chrome has to be closed for a window, as only one can use the same folder. */
+    private void window(Site site, String url, boolean verify) {
         if (state == State.SIGNING_IN) return;
+        verifying = verify;
         state = State.SIGNING_IN;
         wanted = null;
         walled = null;
@@ -467,9 +492,9 @@ public final class Web {
             if (MAC) {
                 // Only programs opened this way come to the front.
                 Path bundle = program.getParent().getParent().getParent();
-                window = Chrome.window(Path.of("/usr/bin/open"), profile(), site.signIn, List.of("-W", "-n", "-a", bundle.toString(), "--args"));
-            } else window = Chrome.window(program, profile(), site.signIn, List.of());
-            LOG.info("oPhone opened {} to sign in with {}", program.getFileName(), site.title);
+                window = Chrome.window(Path.of("/usr/bin/open"), profile(), url, List.of("-W", "-n", "-a", bundle.toString(), "--args"));
+            } else window = Chrome.window(program, profile(), url, List.of());
+            LOG.info("oPhone opened {} {} {}", program.getFileName(), verify ? "for a check of" : "to sign in with", site.title);
             watch(window, site);
         });
     }
@@ -521,7 +546,8 @@ public final class Web {
             }
         }
         // The site itself says whether that's true as soon as it's open.
-        memory.linked(site, true);
+        if (!verifying) memory.linked(site, true);
+        verifying = false;
         state = State.FINE;
     }
 

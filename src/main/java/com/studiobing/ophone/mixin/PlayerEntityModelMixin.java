@@ -1,5 +1,6 @@
 package com.studiobing.ophone.mixin;
 
+import com.studiobing.ophone.Within;
 import com.studiobing.ophone.Held;
 import com.studiobing.ophone.OPhone;
 import com.studiobing.ophone.Reach;
@@ -32,7 +33,7 @@ abstract class PlayerEntityModelMixin extends BipedEntityModel<PlayerEntityRende
             }
             var camera = client.gameRenderer.getCamera();
             float most = Reach.far(-state.pitch), far = camera == null ? most : (float) camera.getCameraPos().distanceTo(client.player.getCameraPosVec(camera.getLastTickProgress()));
-            reach = Reach.selfie(client.player.getMainArm().getOpposite(), state, Math.clamp(far, 0.3F, most), OPhone.phone().corner());
+            reach = Reach.selfie(client.player.getMainArm().getOpposite(), state, Within.of(far, 0.3F, most), OPhone.phone().corner());
         }
         reach.pose(state, leftArm, rightArm);
     }

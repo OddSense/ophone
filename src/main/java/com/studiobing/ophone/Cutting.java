@@ -109,7 +109,7 @@ final class Cutting {
     }
 
     void seek(double second) {
-        head.position = Math.clamp(second, 0, Math.max(0, montage.seconds()));
+        head.position = Within.of(second, 0, Math.max(0, montage.seconds()));
     }
 
     void play() {

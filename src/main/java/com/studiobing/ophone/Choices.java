@@ -44,7 +44,7 @@ final class Choices {
         if (open) c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, this::close);
         float wide = 34, high = all.size() * ROW + 2 * SIDE;
         for (Choice one : all) wide = Math.max(wide, c.width(one.text) * TEXT + 18);
-        float left = Math.clamp(right ? x + 5 - wide : x - 5, Canvas.X + 3, Canvas.RIGHT - 3 - wide), top = up ? y - high : y, size = 0.6F + 0.4F * pull.part, middle = right ? left + wide - 5 : left + 5, edge = up ? y : top;
+        float left = Within.of(right ? x + 5 - wide : x - 5, Canvas.X + 3, Canvas.RIGHT - 3 - wide), top = up ? y - high : y, size = 0.6F + 0.4F * pull.part, middle = right ? left + wide - 5 : left + 5, edge = up ? y : top;
         Paint.Shift was = c.paint.shift();
         c.paint.shift(new Paint.Shift(was.x() + middle * (1 - size), was.y() + edge * (1 - size), size));
         c.box(left - 0.6F, top - 0.2F, wide + 1.2F, high + 1.4F, 6.4F, Math.round(0x1E * pull.part) << 24);

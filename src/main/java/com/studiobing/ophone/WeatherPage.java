@@ -173,7 +173,7 @@ final class WeatherPage extends Page {
             c.box(from, at + 4.4F, wide, 1.6F, 0.8F, 0x40000000);
             c.across(low, at + 4.4F, Math.max(1.6F, high - low), 1.6F, 0.8F, heat(day.low()), heat(day.high()));
             if (i == 0) {
-                float now = Math.clamp(from + wide * (float) ((w.warm - least) / all), low + 0.8F, Math.max(low + 0.8F, high - 0.8F));
+                float now = Within.of(from + wide * (float) ((w.warm - least) / all), low + 0.8F, Math.max(low + 0.8F, high - 0.8F));
                 c.disc(now, at + 5.2F, 1.3F, Canvas.mix(glass | 0xFF000000, 0xFF000000, 0.2F));
                 c.disc(now, at + 5.2F, 0.85F, Canvas.WHITE);
             }
@@ -185,7 +185,7 @@ final class WeatherPage extends Page {
     private static final int[] HEAT = {0xFF4F7BFF, 0xFF5AC8FA, 0xFF7BE0B0, 0xFFC5E063, 0xFFFFD84A, 0xFFFF9F2E, 0xFFFF5A36};
 
     private static int heat(double degrees) {
-        double at = Math.clamp((degrees + 12) / 52 * (HEAT.length - 1), 0, HEAT.length - 1.001);
+        double at = Within.of((degrees + 12) / 52 * (HEAT.length - 1), 0, HEAT.length - 1.001);
         return Canvas.mix(HEAT[(int) at], HEAT[(int) at + 1], (float) (at - (int) at));
     }
 

@@ -188,8 +188,8 @@ final class Music implements Player {
             if (saved.queue != null && queue.isEmpty()) {
                 for (String path : saved.queue) if (song(path) instanceof Song song) queue.add(song);
                 tidy = new ArrayList<>(queue);
-                at = Math.clamp(saved.at, 0, Math.max(0, queue.size() - 1));
-                position = queue.isEmpty() ? 0 : Math.clamp(saved.seconds, 0, queue.get(at).seconds);
+                at = Within.of(saved.at, 0, Math.max(0, queue.size() - 1));
+                position = queue.isEmpty() ? 0 : Within.of(saved.seconds, 0, queue.get(at).seconds);
             }
         }
         return albums;
@@ -394,7 +394,7 @@ final class Music implements Player {
 
     void seek(double seconds) {
         Song song = song();
-        if (song != null) start(Math.clamp(seconds, 0, Math.max(0, song.seconds - 0.5)));
+        if (song != null) start(Within.of(seconds, 0, Math.max(0, song.seconds - 0.5)));
     }
 
     /** Somewhere else in the songs, but it only makes a sound if it did before. */

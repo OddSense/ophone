@@ -239,14 +239,20 @@ final class Atlas {
 
     /** The other way around: how far down the map the top of the ground is, or where it would be at the height of the sea. */
     int show(int x, int z) {
+        Integer top = top(x, z);
+        return z - (top == null ? LEVEL : top) - 1;
+    }
+
+    /** The highest block there that's on the map, or null where nobody has been yet. */
+    @Nullable Integer top(int x, int z) {
         for (int y = 319; y >= -64; y--) {
             int v = z - y - 1;
             Region region = regions.get(key(Math.floorDiv(x, SIZE), Math.floorDiv(v, SIZE)));
             if (region == null || !region.loaded) continue;
             int at = Math.floorMod(v, SIZE) * SIZE + Math.floorMod(x, SIZE);
-            if ((region.kinds[at] & (KNOWN | SIDE)) == KNOWN && region.heights[at] == y) return v;
+            if ((region.kinds[at] & (KNOWN | SIDE)) == KNOWN && region.heights[at] == y) return y;
         }
-        return z - LEVEL - 1;
+        return null;
     }
 
     /** What most of the ground is at, for what nobody knows better. */

@@ -46,7 +46,7 @@ final class HandView {
 
     /** As the window is shaped. */
     float high(float wide) {
-        return Math.clamp(wide * height() / width(), wide * 0.35F, wide * 0.8F);
+        return Within.of(wide * height() / width(), wide * 0.35F, wide * 0.8F);
     }
 
     void gone() {

@@ -98,13 +98,13 @@ final class Grid {
 
     int at(Vector2f place) {
         float step = cell(across) + GAP;
-        int row = (int) Math.floor((place.y - from + scroll.at) / step), at = row * across + Math.clamp((int) ((place.x - Canvas.X) / step), 0, across - 1);
+        int row = (int) Math.floor((place.y - from + scroll.at) / step), at = row * across + Within.of((int) ((place.x - Canvas.X) / step), 0, across - 1);
         return row < 0 || at >= all.size() ? -1 : at;
     }
 
     private int near(float y) {
         int row = Math.max(0, (int) Math.floor((y - from + scroll.at) / (cell(across) + GAP)));
-        return Math.clamp(row * across, 0, Math.max(0, all.size() - 1));
+        return Within.of(row * across, 0, Math.max(0, all.size() - 1));
     }
 
     @Nullable Path first() {
@@ -142,7 +142,7 @@ final class Grid {
     void resize(boolean larger, float around) {
         int now = 0;
         while (SIZES[now] != across) now++;
-        int next = Math.clamp(now + (larger ? 1 : -1), 0, SIZES.length - 1);
+        int next = Within.of(now + (larger ? 1 : -1), 0, SIZES.length - 1);
         if (next == now || all.isEmpty() || Util.getMeasuringTimeMs() - changed < LONG) return;
         int at = near(around);
         float where = y(at, across, scroll.at);

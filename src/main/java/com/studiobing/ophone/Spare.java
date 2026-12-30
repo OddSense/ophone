@@ -41,7 +41,7 @@ public class Spare {
         last = now;
         if (was) with += (took - with) * 0.3F;
         else without += (took - without) * 0.1F;
-        float wait = Math.clamp((with - without) * SHARE, LEAST, LONGEST);
+        float wait = Within.of((with - without) * SHARE, LEAST, LONGEST);
         GpuTexture to = MinecraftClient.getInstance().getFramebuffer().getColorAttachment();
         boolean fits = whole && kept != null && to != null && kept.getWidth(0) == to.getWidth(0) && kept.getHeight(0) == to.getHeight(0);
         if (!fits || (now - world) / 1e6F > wait) {

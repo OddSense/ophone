@@ -612,7 +612,7 @@ final class PhotosPage extends Page implements Viewer.Host {
             newest = false;
             for (int i = 0; i < months.size(); i++) if (months.get(i).photos().contains(oldest)) {
                 cards.fit(months.size() * (CARD + 3) + HIGH + 22, Canvas.BOTTOM - FIRST);
-                cards.at = Math.clamp((months.size() - 1 - i) * (CARD + 3), 0, cards.most);
+                cards.at = Within.of((months.size() - 1 - i) * (CARD + 3), 0, cards.most);
             }
         } else {
             to(Span.ALL);

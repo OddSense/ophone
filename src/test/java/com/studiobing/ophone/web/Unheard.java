@@ -19,6 +19,11 @@ public final class Unheard {
         return web;
     }
 
+    /** Asks the page that's open for something, as words. */
+    public static String run(Web web, String code) {
+        return ChromeTest.js(ChromeTest.tab(web), "String(" + code + ")").getAsString();
+    }
+
     public static JsonObject facts(Object talking) throws Exception {
         var phone = talking.getClass().getDeclaredField("phone");
         phone.setAccessible(true);

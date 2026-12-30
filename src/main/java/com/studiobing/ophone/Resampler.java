@@ -57,7 +57,7 @@ final class Resampler {
             float[] row = weights[(int) (next % to)];
             float sum = 0;
             for (int i = 0, first = at - reach + 1; i < row.length; i++) sum += kept[first + i] * row[i];
-            out[made++] = (short) Math.clamp(Math.round(sum), Short.MIN_VALUE, Short.MAX_VALUE);
+            out[made++] = (short) Within.of(Math.round(sum), Short.MIN_VALUE, Short.MAX_VALUE);
             next += from;
         }
         int gone = Math.min(size, Math.max(0, (int) (next / to) - reach + 1));

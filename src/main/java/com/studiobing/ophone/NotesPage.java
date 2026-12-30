@@ -159,7 +159,7 @@ final class NotesPage extends Page {
         if (selects) {
             open.put(at.x, at.y - paper(), true);
             open.moved = at.y < PAPER + 4 || at.y > BAR - 6;
-        } else if (across) slid = Math.clamp(slid + at.x - last.x, -Canvas.WIDTH, bin ? 0 : REVEAL * 1.4F);
+        } else if (across) slid = Within.of(slid + at.x - last.x, -Canvas.WIDTH, bin ? 0 : REVEAL * 1.4F);
         else if (along) slide(last.y - at.y);
         last.set(at);
     }

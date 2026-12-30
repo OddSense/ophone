@@ -24,16 +24,16 @@ final class Chimes {
     }
 
     static String title(int which) {
-        return Canvas.say("chime." + Math.clamp(which, 0, COUNT - 1));
+        return Canvas.say("chime." + Within.of(which, 0, COUNT - 1));
     }
 
     static int length(int which) {
-        return LONG[Math.clamp(which, 0, COUNT - 1)];
+        return LONG[Within.of(which, 0, COUNT - 1)];
     }
 
     /** Whatever comes in this tick of the tune. */
     static void play(int which, int tick) {
-        which = Math.clamp(which, 0, COUNT - 1);
+        which = Within.of(which, 0, COUNT - 1);
         int now = Math.floorMod(tick, LONG[which]);
         for (int[] note : NOTES[which]) if (note[0] == now) Notices.sound(sound(which), (float) Math.pow(2, note[1] / 12.0), 0.8F);
     }

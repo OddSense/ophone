@@ -96,7 +96,7 @@ final class Reel implements AutoCloseable {
     /** Which picture is there at some time. */
     int at(double seconds) {
         int found = Arrays.binarySearch(times, (int) Math.round(seconds * 1000));
-        return Math.clamp(found >= 0 ? found : -found - 2, 0, times.length - 1);
+        return Within.of(found >= 0 ? found : -found - 2, 0, times.length - 1);
     }
 
     /** One picture, still packed. From any thread. */

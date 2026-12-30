@@ -620,8 +620,7 @@ final class Feed implements Cubit.Ear {
 
     /** Whether it was made in the game: with the phone's camera, or out of what that has made. */
     boolean game(Path photo) {
-        Facts.Fact fact = phone.photos.facts.of(photo);
-        return fact.dimension != null && !fact.imported && !fact.screen;
+        return phone.photos.facts.of(photo).game();
     }
 
     /** Whether it was enough for today. */

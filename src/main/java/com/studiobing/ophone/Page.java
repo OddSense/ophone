@@ -21,13 +21,13 @@ abstract class Page {
         float at, most;
 
         void by(float amount) {
-            at = Math.clamp(at + amount, 0, most);
+            at = Within.of(at + amount, 0, most);
         }
 
         /** @param length how long everything is, and how much of it fits */
         void fit(float length, float room) {
             most = Math.max(0, length - room);
-            at = Math.clamp(at, 0, most);
+            at = Within.of(at, 0, most);
         }
     }
 
@@ -65,16 +65,19 @@ abstract class Page {
         var moved = Canvas.along;
         var shine = Canvas.shine;
         Canvas.shine = null;
-        Canvas.always(night() || Canvas.isDark(), () -> {
-            Canvas.behind = Canvas.bare || !glassy ? null : phone.under(this);
-            Canvas.along = c.paint.shift();
-            Canvas.glassy = false;
-            draw(c);
-        });
-        if (!Canvas.bare) glassy = Canvas.glassy;
-        Canvas.behind = was;
-        Canvas.along = moved;
-        Canvas.shine = shine;
+        try {
+            Canvas.always(night() || Canvas.isDark(), () -> {
+                Canvas.behind = Canvas.bare || !glassy ? null : phone.under(this);
+                Canvas.along = c.paint.shift();
+                Canvas.glassy = false;
+                draw(c);
+            });
+            if (!Canvas.bare) glassy = Canvas.glassy;
+        } finally {
+            Canvas.behind = was;
+            Canvas.along = moved;
+            Canvas.shine = shine;
+        }
     }
 
     /** Whether there's glass on it, so it has to be drawn once more for what's behind that. */

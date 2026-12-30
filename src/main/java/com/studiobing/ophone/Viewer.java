@@ -107,7 +107,7 @@ final class Viewer {
             since = 0;
             all.add(now);
             at = 0;
-        } else at = Math.clamp(all.indexOf(now) >= 0 ? all.indexOf(now) : at, 0, all.size() - 1);
+        } else at = Within.of(all.indexOf(now) >= 0 ? all.indexOf(now) : at, 0, all.size() - 1);
         rest();
     }
 
@@ -149,11 +149,11 @@ final class Viewer {
     }
 
     void go(int by) {
-        int to = Math.clamp(at + by, 0, all.size() - 1);
+        int to = Within.of(at + by, 0, all.size() - 1);
         if (to == at) return;
         off += (to - at) * (Canvas.WIDTH + GAP);
         // Far away ones aren't passed one by one.
-        off = Math.clamp(off, -Canvas.WIDTH - GAP, Canvas.WIDTH + GAP);
+        off = Within.of(off, -Canvas.WIDTH - GAP, Canvas.WIDTH + GAP);
         at = to;
         zoom = 1;
         rest();
@@ -185,8 +185,8 @@ final class Viewer {
     private void bound() {
         float[] whole = whole(photo());
         float right = Math.max(0, (whole[2] * wanted - Canvas.WIDTH) / 2), down = Math.max(0, (whole[3] * wanted - Canvas.HEIGHT) / 2);
-        panX = Math.clamp(panX, -right, right);
-        panY = Math.clamp(panY, -down, down);
+        panX = Within.of(panX, -right, right);
+        panY = Within.of(panY, -down, down);
     }
 
     // ---------------------------------------------------------------- the finger
@@ -315,7 +315,7 @@ final class Viewer {
 
     /** What's under the finger stays there. */
     private void closer(Vector2f at, float times) {
-        float to = Math.clamp(wanted * times, 1, MOST), grown = to / wanted;
+        float to = Within.of(wanted * times, 1, MOST), grown = to / wanted;
         float[] whole = whole(photo());
         float x = at.x - (whole[0] + whole[2] / 2), y = at.y - (whole[1] + whole[3] / 2);
         panX = x - (x - panX) * grown;

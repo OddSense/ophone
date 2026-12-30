@@ -1,7 +1,6 @@
 package com.studiobing.ophone;
 
 import com.studiobing.ophone.far.Far;
-import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.util.Util;
 import org.jspecify.annotations.Nullable;
 
@@ -13,14 +12,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Everybody else with a phone, as far as this one knows: whoever is in the list that all phones share, see {@link Far}, and whoever is on the same server. */
+/**
+ * Everybody else with a phone: whoever is in the list that all phones share, see {@link Far}. Each of them was put in there by their own phone, which has
+ * proven whose it is. The mark in a skin's settings, see {@link Everyone#MARK}, only looks like a phone, so nobody gets in here just for being on the
+ * same server.
+ */
 final class Roster {
     private static final int LOOK = 500;
     private final Phone phone;
     /** The ones who aren't contacts, always the same for the same account. */
     private final Map<UUID, Contacts.Contact> strangers = new HashMap<>();
     private List<Contacts.Contact> all = List.of();
-    private List<String> here = List.of();
     /** What all of them were made of. */
     private @Nullable Object listed, book;
     private long looked = -LOOK;
@@ -35,12 +37,6 @@ final class Roster {
         return all;
     }
 
-    /** Whoever is on the same server. */
-    List<String> here() {
-        look();
-        return here;
-    }
-
     /** Whether there may be somebody in a moment. */
     boolean seeks() {
         return phone.look().anywhere && phone.chats.far.reads();
@@ -53,28 +49,18 @@ final class Roster {
         boolean anywhere = phone.look().anywhere;
         if (anywhere) phone.chats.far.browse();
         List<Far.Listed> from = anywhere ? phone.chats.far.everybody() : List.of();
-        List<String> near = phone.chats.everyone.phones();
-        if (from == listed && phone.contacts.all() == book && near.equals(here)) return;
+        if (from == listed && phone.contacts.all() == book) return;
         listed = from;
         book = phone.contacts.all();
-        here = List.copyOf(near);
         Map<UUID, Contacts.Contact> known = phone.contacts.accounts();
         Collection<Contacts.Contact> found = new LinkedHashSet<>();
-        Map<String, Contacts.Contact> names = new HashMap<>();
         for (Far.Listed one : from) {
             if (!one.sure() && phone.chats.taken(one.player(), one.name())) {
                 // Anybody can say that they're called like a friend, so Mojang has to say it too.
                 phone.chats.far.check(one.player());
                 continue;
             }
-            Contacts.Contact who = who(known, one.player(), one.name());
-            found.add(who);
-            names.put(one.name(), who);
-        }
-        for (String name : near) {
-            PlayerListEntry one = Chats.player(name);
-            // A server that doesn't check accounts has numbers of its own for the same players.
-            if (one != null && (Contacts.real(one.getProfile().id()) || !names.containsKey(name))) found.add(who(known, one.getProfile().id(), name));
+            found.add(who(known, one.player(), one.name()));
         }
         List<Contacts.Contact> sorted = new ArrayList<>(found);
         sorted.sort(Contacts.ORDER);

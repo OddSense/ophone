@@ -79,7 +79,7 @@ record Pose(float x, float y, float scale, float yaw, float pitch, float roll) {
     private Pose moved(Look look, float width, float height, int side, boolean flat) {
         if (look.sideX == 0 && look.sideY == 0) return this;
         float half = scale * (flat ? HEIGHT : WIDTH) * 0.53F, tall = scale * (flat ? WIDTH : HEIGHT) * 0.515F;
-        float toX = Math.clamp(x - side * look.sideX * height, Math.min(half, width / 2), Math.max(width - half, width / 2)), toY = Math.clamp(y + look.sideY * height, Math.min(tall, height / 2), Math.max(height - tall, height / 2));
+        float toX = Within.of(x - side * look.sideX * height, Math.min(half, width / 2), Math.max(width - half, width / 2)), toY = Within.of(y + look.sideY * height, Math.min(tall, height / 2), Math.max(height - tall, height / 2));
         float edge = side < 0 ? x : width - x, now = side < 0 ? toX : width - toX, over = Math.clamp((now - edge) / Math.max(1, width - 2 * edge), 0, 1);
         return new Pose(toX, toY, scale, yaw * (1 - 2 * over), pitch, flat ? -90 + (roll + 90) * (1 - over) : roll * (1 - over));
     }

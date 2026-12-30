@@ -67,7 +67,7 @@ final class Montage {
         /** Which second of the video is there after so many seconds of the piece. */
         double source(double after) {
             double at = reversed ? to - after * speed : from + after * speed;
-            return Math.clamp(at, 0, Math.max(0, whole));
+            return Within.of(at, 0, Math.max(0, whole));
         }
 
         Piece copy() {
@@ -137,7 +137,7 @@ final class Montage {
     static final float CLOSEST = 8;
 
     private static float closer(float zoom) {
-        return Float.isFinite(zoom) ? Math.clamp(zoom, 1, CLOSEST) : 1;
+        return Float.isFinite(zoom) ? Within.of(zoom, 1, CLOSEST) : 1;
     }
 
     private static float place(float at) {

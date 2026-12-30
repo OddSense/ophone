@@ -136,7 +136,7 @@ final class Weather {
             for (int h = 0; h < 24; h++) {
                 long then = midnight + (long) i * DAY + h * HOUR;
                 int from = (int) Math.floorDiv(then - first, HOUR);
-                double part = wet[Math.clamp(from, 0, ahead)], here = warm(base, dry, then, part);
+                double part = wet[Within.of(from, 0, ahead)], here = warm(base, dry, then, part);
                 least = Math.min(least, here);
                 most = Math.max(most, here);
                 if (from < 0) continue;

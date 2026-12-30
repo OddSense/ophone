@@ -56,15 +56,15 @@ final class NameTags {
         List<Bit.Tag> all = tags.stream().filter(Bit.Tag::placed).sorted(Comparator.comparingDouble(Bit.Tag::y)).toList();
         List<Place> done = new ArrayList<>();
         for (Bit.Tag tag : all) {
-            float room = Math.min(width - 2 * EDGE, (float) wide.applyAsDouble(tag.name())), half = WIDE / 2 + ROUND, tipX = Math.clamp(x + tag.x() * width, x + EDGE + half, x + width - EDGE - half);
-            float tipY = Math.clamp(y + tag.y() * height, y + EDGE, y + height - EDGE);
+            float room = Math.min(width - 2 * EDGE, (float) wide.applyAsDouble(tag.name())), half = WIDE / 2 + ROUND, tipX = Within.of(x + tag.x() * width, x + EDGE + half, x + width - EDGE - half);
+            float tipY = Within.of(y + tag.y() * height, y + EDGE, y + height - EDGE);
             Place best = null;
             float least = Float.MAX_VALUE;
             for (boolean above : new boolean[]{false, true}) {
                 float top = above ? tipY - TIP - HIGH : tipY + TIP;
                 float bad = (above ? 3 : 0) + (top < y + EDGE || top + HIGH > y + height - EDGE ? 10_000 : 0);
                 for (float aside : ASIDE) {
-                    float left = Math.clamp(tipX - room / 2 + aside * (room / 2 - half), x + EDGE, x + width - EDGE - room);
+                    float left = Within.of(tipX - room / 2 + aside * (room / 2 - half), x + EDGE, x + width - EDGE - room);
                     Place one = new Place(tag, tipX, tipY, left, top, room, above);
                     float much = bad + Math.abs(aside) * 2;
                     for (Place other : done) {

@@ -124,9 +124,9 @@ final class ContactsView {
         card.rest();
     }
 
-    /** Players who are on the same server, first the ones who are contacts. */
+    /** Players who are on the same server, first the ones who are contacts. From the list of all players, a card can only go to other phones. */
     List<String> here() {
-        if (players != null) return players.here();
+        if (players != null) return phone.chats.everyone.phones();
         long now = Util.getMeasuringTimeMs();
         if (now - looked > LOOK) {
             looked = now;
@@ -197,8 +197,8 @@ final class ContactsView {
     }
 
     private void jump(Vector2f at) {
-        int i = Math.clamp((int) ((at.y - indexY) / indexStep), 0, LETTERS.length() - 1);
-        scroll.at = Math.clamp(places[i], 0, scroll.most);
+        int i = Within.of((int) ((at.y - indexY) / indexStep), 0, LETTERS.length() - 1);
+        scroll.at = Within.of(places[i], 0, scroll.most);
     }
 
     void across(Vector2f at, double right) {
@@ -273,7 +273,7 @@ final class ContactsView {
         float y = from - scroll.at, first = y;
         if (!looks) {
             if (players == null) y = me(c, y);
-            if (!here().isEmpty()) {
+            if (players == null && !here().isEmpty()) {
                 y += 3.4F;
                 c.bold(Canvas.say("here_now"), LEFT, y, 0.36F, Canvas.SOFT);
                 near.draw(c, here(), y + 5.4F, sections.isEmpty() ? Canvas.RIGHT : Canvas.RIGHT - INDEX, Canvas.BACK);

@@ -250,8 +250,8 @@ final class Retouch {
         shape = to;
         if (to.wide == 0) return;
         float want = wide(to) / whole(), wide = Math.min(1, want), high = wide / want, x = (edit.left + edit.right) / 2, y = (edit.top + edit.bottom) / 2;
-        x = Math.clamp(x, wide / 2, 1 - wide / 2);
-        y = Math.clamp(y, high / 2, 1 - high / 2);
+        x = Within.of(x, wide / 2, 1 - wide / 2);
+        y = Within.of(y, high / 2, 1 - high / 2);
         edit.left = Math.max(0, x - wide / 2);
         edit.right = Math.min(1, x + wide / 2);
         edit.top = Math.max(0, y - high / 2);
@@ -313,7 +313,7 @@ final class Retouch {
                 if (mode == Mode.CROP) edit.lean = Math.clamp(Math.round((from - right / TICK) * 2) / 2F, -45, 45);
                 else edit.grade.set(knob, Math.round((from - right / TICK * 0.05F) * 100) / 100F);
             }
-            case CHOICES -> row = Math.clamp(from - right / (mode == Mode.ADJUST ? KNOB : FILTER + 1.4F), -0.4F, most() + 0.4F);
+            case CHOICES -> row = Within.of(from - right / (mode == Mode.ADJUST ? KNOB : FILTER + 1.4F), -0.4F, most() + 0.4F);
             case FRAME -> move((at.x - start.x) / shown[2], (at.y - start.y) / shown[3]);
             default -> {
             }
@@ -324,8 +324,8 @@ final class Retouch {
     private void move(float right, float down) {
         float least = 0.08F;
         if (sideX == 0 && sideY == 0) {
-            right = Math.clamp(right, -frame[0], 1 - frame[2]);
-            down = Math.clamp(down, -frame[1], 1 - frame[3]);
+            right = Within.of(right, -frame[0], 1 - frame[2]);
+            down = Within.of(down, -frame[1], 1 - frame[3]);
             edit.left = frame[0] + right;
             edit.right = frame[2] + right;
             edit.top = frame[1] + down;
@@ -333,10 +333,10 @@ final class Retouch {
             return;
         }
         float left = frame[0], top = frame[1], to = frame[2], bottom = frame[3];
-        if (sideX < 0) left = Math.clamp(left + right, 0, to - least);
-        if (sideX > 0) to = Math.clamp(to + right, left + least, 1);
-        if (sideY < 0) top = Math.clamp(top + down, 0, bottom - least);
-        if (sideY > 0) bottom = Math.clamp(bottom + down, top + least, 1);
+        if (sideX < 0) left = Within.of(left + right, 0, to - least);
+        if (sideX > 0) to = Within.of(to + right, left + least, 1);
+        if (sideY < 0) top = Within.of(top + down, 0, bottom - least);
+        if (sideY > 0) bottom = Within.of(bottom + down, top + least, 1);
         if (shape.wide != 0) {
             // The side that wasn't taken follows, from the opposite corner on.
             float want = wide(shape) / whole(), wide = to - left, high = bottom - top;
@@ -374,7 +374,7 @@ final class Retouch {
     }
 
     private void choose(int at, boolean tapped) {
-        at = Math.clamp(at, 0, most());
+        at = Within.of(at, 0, most());
         if (mode == Mode.FILTERS) {
             edit.grade.filter = Grade.Filter.values()[at];
             done();

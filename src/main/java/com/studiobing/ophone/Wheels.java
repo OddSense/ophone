@@ -37,7 +37,7 @@ final class Wheels {
 
         int value() {
             int value = Math.round(goal);
-            return around ? Math.floorMod(value, count) : Math.clamp(value, 0, count - 1);
+            return around ? Math.floorMod(value, count) : Within.of(value, 0, count - 1);
         }
 
         void set(int value) {
@@ -53,7 +53,7 @@ final class Wheels {
         }
 
         private void go(float to) {
-            goal = around ? Math.round(to) : Math.clamp(Math.round(to), 0, count - 1);
+            goal = around ? Math.round(to) : Within.of(Math.round(to), 0, count - 1);
         }
     }
 
@@ -116,7 +116,7 @@ final class Wheels {
         }
         held.at += by;
         // Past the last one it only gives way a little.
-        if (!held.around) held.at = Math.clamp(held.at, -0.45F, held.count - 0.55F);
+        if (!held.around) held.at = Within.of(held.at, -0.45F, held.count - 0.55F);
         held.goal = held.at;
         last = at.y;
     }
@@ -124,7 +124,7 @@ final class Wheels {
     void up(Vector2f at) {
         if (held == null) return;
         if (!moved) held.go(Math.round(held.at) + Math.round((at.y - y - HIGH / 2) / ROW));
-        else held.go(held.at + (Util.getMeasuringTimeMs() - before > 90 ? 0 : Math.clamp(speed * 260, -count(held), count(held))));
+        else held.go(held.at + (Util.getMeasuringTimeMs() - before > 90 ? 0 : Within.of(speed * 260, -count(held), count(held))));
         held = null;
     }
 

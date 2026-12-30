@@ -170,12 +170,12 @@ final class Look {
         if (!Float.isFinite(sideX) || !Float.isFinite(sideY)) sideX = sideY = 0;
         sideX = Math.clamp(sideX, -4, 4);
         sideY = Math.clamp(sideY, -2, 2);
-        sideSize = Float.isFinite(sideSize) ? Math.clamp(sideSize, SMALLEST, LARGEST) : 1;
+        sideSize = Float.isFinite(sideSize) ? Within.of(sideSize, SMALLEST, LARGEST) : 1;
         lightPower = Float.isFinite(lightPower) ? Math.clamp(lightPower, 0, 1) : 0.75F;
         lightWidth = Float.isFinite(lightWidth) ? Math.clamp(lightWidth, 0, 1) : 0.6F;
         anywhere &= invited;
-        ringtone = Math.clamp(ringtone, 0, RINGTONES - 1);
-        font = Math.clamp(font, 0, FONTS - 1);
+        ringtone = Within.of(ringtone, 0, RINGTONES - 1);
+        font = Within.of(font, 0, FONTS - 1);
         brightness = Float.isFinite(brightness) ? Math.clamp(brightness, 0, 1) : 1;
         charge = Float.isFinite(charge) ? Math.clamp(charge, 0, 100) : 100;
         widgets = widgets == null ? new ArrayList<>() : new ArrayList<>(widgets.stream().filter(Objects::nonNull).distinct().limit(LockWidget.MOST).toList());

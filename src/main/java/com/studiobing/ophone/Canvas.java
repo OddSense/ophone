@@ -688,7 +688,7 @@ final class Canvas {
 
     /** A name that gets a little smaller before anything of it is left out. */
     void tight(String text, float x, float y, float size, float room, int color) {
-        float small = Math.clamp(room / Math.max(1, boldWidth(text)), size * 0.78F, size);
+        float small = Within.of(room / Math.max(1, boldWidth(text)), size * 0.78F, size);
         bold(boldFit(text, small, room + 0.1F), x, y + (size - small) * 4, small, color);
     }
 

@@ -79,6 +79,6 @@ public record Reach(Arm arm, Vector3f from, Vector3f ray) {
         part.pitch = -(float) Math.acos(Math.clamp(way.y, -1, 1));
         part.yaw = (float) Math.atan2(-way.x, -way.z);
         part.roll = 0;
-        part.yScale = Math.clamp(length, 0.75F * HAND, LONGEST) / HAND;
+        part.yScale = Within.of(length, 0.75F * HAND, LONGEST) / HAND;
     }
 }

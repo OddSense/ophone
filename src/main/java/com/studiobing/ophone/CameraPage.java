@@ -265,12 +265,12 @@ final class CameraPage extends Page {
 
     private void focus(Vector2f at) {
         float top = top(mode);
-        focus.set(Math.clamp(at.x, Canvas.X + 9, Canvas.RIGHT - 14), Math.clamp(at.y, top + 10, ZOOM - 14));
+        focus.set(Within.of(at.x, Canvas.X + 9, Canvas.RIGHT - 14), Within.of(at.y, top + 10, ZOOM - 14));
         focused = Util.getMeasuringTimeMs();
     }
 
     private void tapLens(float x) {
-        int at = Math.clamp((int) ((x - (Canvas.MIDDLE - STOPS.length * LENS / 2)) / LENS), 0, STOPS.length - 1);
+        int at = Within.of((int) ((x - (Canvas.MIDDLE - STOPS.length * LENS / 2)) / LENS), 0, STOPS.length - 1);
         finder.zoom(STOPS[at], false);
     }
 

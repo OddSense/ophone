@@ -66,6 +66,7 @@ public final class Studio {
     public static MinecraftClient client;
 
     public static void open() throws Exception {
+        Phone.strict = true;
         // From another test in the same program.
         behind = null;
         if (client != null) return;

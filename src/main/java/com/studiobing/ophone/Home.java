@@ -179,7 +179,7 @@ final class Home {
 
     /** A name under something. A long one gets smaller first, so it stays away from its neighbors. */
     private static void label(Canvas c, String text, float middleX, float y, float room) {
-        float size = Math.clamp(room * 0.99F / Math.max(1, c.width(text)), LABEL * 0.82F, LABEL);
+        float size = Within.of(room * 0.99F / Math.max(1, c.width(text)), LABEL * 0.82F, LABEL);
         c.clearCentered(Letters.REGULAR.of(c.fit(text, size, room)), middleX, y + (LABEL - size) * 4, size, Canvas.WHITE, 0.07F);
     }
 
@@ -358,7 +358,7 @@ final class Home {
 
     /** To another page, or back to this one. */
     private void flip(int by) {
-        page = Math.clamp(page + by, 0, layout.pages.size());
+        page = Within.of(page + by, 0, layout.pages.size());
         widget = null;
     }
 
@@ -494,10 +494,10 @@ final class Home {
         if (held.small() && y + ICON / 2 > DOCK_TOP) {
             for (int i = 0; i < layout.dock.size(); i++) if (onto(layout.dock.get(i), x, y, dockX(i, layout.dock.size()), DOCK)) return new Aim(layout.dock.get(i), -1, i, 0);
             int count = layout.dock.size() + (layout.dock.contains(held) ? 0 : 1);
-            return count > Layout.DOCK ? null : new Aim(null, -1, Math.clamp((int) ((x + ICON / 2 - dockX(0, count) + GAP / 2) / STEP), 0, count - 1), 0);
+            return count > Layout.DOCK ? null : new Aim(null, -1, Within.of((int) ((x + ICON / 2 - dockX(0, count) + GAP / 2) / STEP), 0, count - 1), 0);
         }
-        int cellX = Math.clamp(Math.round((x - LEFT) / STEP), 0, Layout.ACROSS - held.wide()), cellY = Math.clamp(Math.round((y - FIRST) / ROW), 0, Layout.DOWN - held.high());
-        if (!held.small()) cellX = Math.clamp(Math.round((x - LEFT) / STEP / 2) * 2, 0, Layout.ACROSS - held.wide());
+        int cellX = Within.of(Math.round((x - LEFT) / STEP), 0, Layout.ACROSS - held.wide()), cellY = Within.of(Math.round((y - FIRST) / ROW), 0, Layout.DOWN - held.high());
+        if (!held.small()) cellX = Within.of(Math.round((x - LEFT) / STEP / 2) * 2, 0, Layout.ACROSS - held.wide());
         Layout.Item there = layout.at(page, cellX, cellY);
         return new Aim(there != null && onto(there, x, y, cellX(cellX), cellY(cellY)) ? there : null, page, cellX, cellY);
     }
@@ -817,7 +817,7 @@ final class Home {
 
     /** Which page it is. The last one is the App Library. */
     private void dots(Canvas c, float shelf) {
-        int count = layout.pages.size() + 1, on = Math.clamp(Math.round(at), 0, count - 1);
+        int count = layout.pages.size() + 1, on = Within.of(Math.round(at), 0, count - 1);
         if (shelf >= 1) return;
         float step = 3, x = Canvas.MIDDLE - (count - 1) * step / 2, y = DOCK_TOP - 3.6F;
         for (int i = 0; i < count; i++) c.disc(x + i * step, y, 0.75F, Math.round((i == on ? 255 : 0x73) * (1 - shelf)) << 24 | 0xFFFFFF);

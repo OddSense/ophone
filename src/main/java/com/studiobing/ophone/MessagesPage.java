@@ -212,15 +212,15 @@ final class MessagesPage extends Page {
         go(true);
         photo = null;
         talk = null;
-        fresh = new NewMessage(this, file, false);
+        fresh = new NewMessage(this, new NewMessage.Along(file, null), false);
         fresh.field().focused = true;
     }
 
-    /** With somebody, and maybe with a photo that's been waiting for that. */
-    void choose(Chats.Talk to, @Nullable Path file) {
+    /** With somebody, and maybe with something that's been waiting for that. */
+    void choose(Chats.Talk to, NewMessage.@Nullable Along along) {
         show(to);
         if (talk == null) return;
-        if (file != null) talk.draft.add(file);
+        if (along != null) along.to(talk.draft);
         talk.draft.field.focused = true;
     }
 
@@ -248,12 +248,16 @@ final class MessagesPage extends Page {
     void start(String how) {
         if (!how.startsWith("send:")) return;
         Path file = phone.photos.named(how.substring(5));
-        if (file == null) return;
+        if (file != null) fresh(new NewMessage.Along(file, null));
+    }
+
+    /** Something from another app, and nobody's chosen yet. */
+    void fresh(NewMessage.Along along) {
         photo = null;
         talk = null;
         group = null;
         adds = null;
-        fresh = new NewMessage(this, file, false);
+        fresh = new NewMessage(this, along, false);
         fresh.field().focused = true;
         slide.stop();
     }
@@ -275,7 +279,7 @@ final class MessagesPage extends Page {
             if (taken[0]++ < 14) return;
             phone.chats.waits = null;
             phone.open(App.MESSAGES);
-            choose(phone.chats.talk(name), now);
+            choose(phone.chats.talk(name), new NewMessage.Along(now, null));
         };
     }
 

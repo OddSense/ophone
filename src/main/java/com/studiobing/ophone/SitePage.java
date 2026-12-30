@@ -154,13 +154,13 @@ final class SitePage extends Page {
     /** From the glass to the site's own measure. */
     private Vector2f site(Vector2f at) {
         float per = (float) Web.WIDTH / Canvas.WIDTH;
-        if (sideways()) return new Vector2f(Math.clamp((at.y - Canvas.Y) * per, 0, Web.LONG - 1), Math.clamp((Canvas.RIGHT - at.x) * per, 0, Web.WIDTH - 1));
-        return new Vector2f(Math.clamp((at.x - Canvas.X) * per, 0, Web.WIDTH - 1), Math.clamp((at.y - Canvas.TOP) * per, 0, (areaEnd() - Canvas.TOP) * per - 1));
+        if (sideways()) return new Vector2f(Within.of((at.y - Canvas.Y) * per, 0, Web.LONG - 1), Within.of((Canvas.RIGHT - at.x) * per, 0, Web.WIDTH - 1));
+        return new Vector2f(Within.of((at.x - Canvas.X) * per, 0, Web.WIDTH - 1), Within.of((at.y - Canvas.TOP) * per, 0, (areaEnd() - Canvas.TOP) * per - 1));
     }
 
     @Override
     boolean touches(Vector2f at) {
-        return onSite(at) && !onCamera(at);
+        return onSite(at) && !onCamera(at) && !onCheck(at);
     }
 
     @Override
@@ -219,7 +219,7 @@ final class SitePage extends Page {
     @Override
     void hover(Vector2f at) {
         long now = System.nanoTime();
-        if (touching || now - lastHover < 30_000_000 || !onSite(at) || onCamera(at)) return;
+        if (touching || now - lastHover < 30_000_000 || !onSite(at) || onCamera(at) || onCheck(at)) return;
         lastHover = mouse = now;
         Vector2f on = site(at);
         web.hover(on.x, on.y);
@@ -356,7 +356,7 @@ final class SitePage extends Page {
                 else c.link(Canvas.say(linked ? "open" : "not_now"), 139, this::skip);
             }
             case SIGNING_IN -> {
-                c.lines(Canvas.say("signing_in"), 70, 0.6F, Canvas.INK);
+                c.lines(Canvas.say(web.verifying() ? "verifying" : "signing_in"), 70, 0.6F, Canvas.INK);
                 c.button(Canvas.say("done"), 118, Canvas.BLUE, () -> web.doneSigningIn(site));
             }
             case DOWNLOAD -> {
@@ -403,6 +403,23 @@ final class SitePage extends Page {
         }
         if (address != null) bar(c, address);
         camera(c, false);
+        if (!checks()) return;
+        boolean lit = c.lit(c.spot(Canvas.X + CHECK, Canvas.TOP + 2, Canvas.WIDTH - 2 * CHECK, 10, () -> web.verify(site)));
+        c.glass(Canvas.X + CHECK, Canvas.TOP + 2, Canvas.WIDTH - 2 * CHECK, 10, 5, lit ? Canvas.GRAY : Canvas.sheet());
+        c.boldCentered(Canvas.say("open_in_browser"), Canvas.MIDDLE, Canvas.TOP + 7 - 3.5F * 0.44F, 0.44F, Canvas.BLUE);
+    }
+
+    // ---------------------------------------------------------------- when the site wants to know that somebody's there
+
+    /** How far the button for it is from the sides. */
+    private static final float CHECK = 9;
+
+    private boolean checks() {
+        return sheet() == Sheet.SITE && web.checks(site) && !sideways();
+    }
+
+    private boolean onCheck(Vector2f at) {
+        return checks() && at.y < Canvas.TOP + 13 && at.x > Canvas.X + CHECK && at.x < Canvas.RIGHT - CHECK;
     }
 
     // ---------------------------------------------------------------- the camera that the site gets

@@ -19,6 +19,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /** The world like a model on a table. Dragging moves it, the wheel zooms, and a tap picks a place. */
@@ -39,28 +40,32 @@ final class MapsPage extends Page {
     private boolean dragging;
     private @Nullable Vector2f last;
     private float moved;
-    private final Field name = new Field(24);
+    private final Field name = new Field(24), search = new Field(60);
     private long drawn;
+    private final PlaceSheet share;
 
     MapsPage(Phone phone) {
         super(phone, App.MAPS);
+        share = new PlaceSheet(phone);
     }
 
     @Override
     void closed() {
         name.focused = false;
+        share.close();
     }
 
     @Override
     boolean back() {
+        if (share.back()) return true;
         if (name.focused) name.focused = false;
-        else if (listing) listing = false;
+        else if (listing) shut();
         else if (picked != null) picked = null;
         else return false;
         return true;
     }
 
-    private static @Nullable String world() {
+    static @Nullable String world() {
         var world = MinecraftClient.getInstance().world;
         return world == null ? null : Atlas.name(world);
     }
@@ -79,7 +84,7 @@ final class MapsPage extends Page {
 
     @Override
     boolean touches(Vector2f at) {
-        return !listing && at.y >= Canvas.Y && at.y < Canvas.BOTTOM;
+        return !listing && !share.isOpen() && at.y >= Canvas.Y && at.y < Canvas.BOTTOM;
     }
 
     @Override
@@ -124,11 +129,12 @@ final class MapsPage extends Page {
 
     @Override
     void wheel(Vector2f at, double down) {
+        if (share.isOpen()) return;
         if (listing) {
             super.wheel(at, down);
             return;
         }
-        float to = Math.clamp(zoom * (float) Math.pow(1.25, -down), FARTHEST, CLOSEST);
+        float to = Within.of(zoom * (float) Math.pow(1.25, -down), FARTHEST, CLOSEST);
         if (!follows) {
             // What's under the mouse stays there.
             x += (at.x - Canvas.MIDDLE) * (1 / zoom - 1 / to);
@@ -139,16 +145,34 @@ final class MapsPage extends Page {
 
     @Override
     boolean typing() {
-        return name.focused;
+        return name.focused || searches();
+    }
+
+    private boolean searches() {
+        return listing && search.focused;
     }
 
     @Override
     void type(String text) {
-        name.type(text);
+        if (!searches()) {
+            name.type(text);
+            return;
+        }
+        search.type(text);
+        scroll.at = 0;
     }
 
     @Override
     boolean key(KeyInput input) {
+        if (searches()) {
+            if (!input.isEnter()) return search.key(input);
+            // The first one is what was meant.
+            Places.Place typed = typed();
+            List<Places.Place> all = found();
+            if (typed != null) look(typed);
+            else if (!search.text.isBlank() && !all.isEmpty()) look(all.getFirst());
+            return true;
+        }
         if (!name.focused) return false;
         if (!input.isEnter()) return name.key(input);
         name.focused = false;
@@ -238,6 +262,12 @@ final class MapsPage extends Page {
         return false;
     }
 
+    /** But what comes up from below is as light as everything else. */
+    @Override
+    boolean paleBelow() {
+        return super.pale() && (listing || picked != null || share.isOpen() || phone.places.target() != null);
+    }
+
     @Override
     void draw(Canvas c) {
         ClientPlayerEntity player = MinecraftClient.getInstance().player;
@@ -259,6 +289,12 @@ final class MapsPage extends Page {
         long now = System.nanoTime();
         float seconds = Math.min((now - drawn) / 1e9F, 0.1F);
         drawn = now;
+        over(c, player, target, seconds);
+        share.draw(c, seconds);
+    }
+
+    /** What's in front of the map. */
+    private void over(Canvas c, @Nullable ClientPlayerEntity player, Places.@Nullable Place target, float seconds) {
         list.go(listing, seconds * 15);
         card.go(picked != null, seconds * 16);
         if (picked != null) carded = picked;
@@ -274,18 +310,21 @@ final class MapsPage extends Page {
         if (card.part > 0 && carded != null) card(c, carded, player);
         else if (target != null) going(c, target, player);
         else {
-            // The search at the bottom, which here is the list of places.
+            // The search at the bottom, which comes up with all the places.
             float y = Canvas.END - 15;
-            Canvas.Spot spot = c.spot(Canvas.X + 3, y, Canvas.WIDTH - 6, 14, this::open);
+            Canvas.Spot spot = c.spot(Canvas.X + 3, y, Canvas.WIDTH - 6, 14, () -> {
+                open();
+                search.focused = true;
+            });
             c.glass(Canvas.X + 3, y, Canvas.WIDTH - 6, 14, 7, c.lit(spot) ? Canvas.GRAY : Canvas.sheet());
-            c.mark(Canvas.Mark.LIST, Canvas.X + 7, y + 3, 8, Canvas.SOFT);
-            float size = 0.5F;
-            c.text(Canvas.say("places"), Canvas.X + 18, y + 5, size, Canvas.INK);
+            c.mark(Canvas.Mark.SEARCH, Canvas.X + 7.5F, y + 4, 6, Canvas.SOFT);
+            c.text(c.fit(Canvas.say("search_maps"), 0.46F, Canvas.WIDTH - 24), Canvas.X + 16, y + 7 - 3.5F * 0.46F, 0.46F, Canvas.SOFT);
         }
     }
 
     @Override
     @Nullable Sheet sheet(Vector2f from, float down) {
+        if (share.isOpen()) return share.sheet(down);
         if (listing) return down > 0 && from.y >= LIST && (from.y < LIST + 14 || scroll.at == 0) ? sheet(list, Canvas.BOTTOM - LIST, open -> listing = open) : null;
         if (picked != null) return down > 0 && from.y >= Canvas.BOTTOM - CARD ? sheet(card, CARD, open -> {
             if (!open) picked = null;
@@ -298,8 +337,10 @@ final class MapsPage extends Page {
     /** Goes there. */
     void look(Places.Place place) {
         picked = place;
-        follows = listing = false;
+        follows = false;
+        shut();
         name.focused = false;
+        share.close();
         x = place.x() + 0.5;
         // Above the card that comes up.
         v = phone.atlas.show(place.x(), place.z()) + 0.5 + 15 / zoom / LOW;
@@ -308,6 +349,29 @@ final class MapsPage extends Page {
     private void open() {
         listing = true;
         scroll.at = 0;
+        search.set("", false);
+        search.focused = false;
+    }
+
+    private void shut() {
+        listing = search.focused = false;
+    }
+
+    /** What the numbers in the search lead to, which is a place that's there already if there's one. */
+    private Places.@Nullable Place typed() {
+        String world = world();
+        Places.Place typed = world == null ? null : Places.typed(search.text, world);
+        if (typed == null) return null;
+        for (Places.Place one : phone.places.all()) if (one.x() == typed.x() && one.z() == typed.z() && one.world().equals(typed.world()) && (typed.y() == null || typed.y().equals(one.y()))) return one;
+        return typed;
+    }
+
+    /** The places with what's in the search in their name. */
+    private List<Places.Place> found() {
+        String text = search.text.strip().toLowerCase(Locale.ROOT);
+        List<Places.Place> all = here();
+        if (!text.isEmpty()) all.removeIf(place -> !place.name().toLowerCase(Locale.ROOT).contains(text));
+        return all;
     }
 
     /** It's looked at a little more from above than the map is made, which makes room for the walls without making everything flat. */
@@ -371,9 +435,13 @@ final class MapsPage extends Page {
     }
 
     private void pin(Canvas c, Places.Place place, int color) {
-        float px = showX(place.x() + 0.5), py = showY(place);
-        c.mark(Canvas.Mark.PIN, px - 4.4F, py - 8.3F, 8.8F, Canvas.WHITE);
-        c.mark(Canvas.Mark.PIN, px - 4, py - 8, 8, color);
+        pin(c, showX(place.x() + 0.5), showY(place), 1, color);
+    }
+
+    /** @param y where its point is */
+    static void pin(Canvas c, float x, float y, float size, int color) {
+        c.mark(Canvas.Mark.PIN, x - 4.4F * size, y - 8.3F * size, 8.8F * size, Canvas.WHITE);
+        c.mark(Canvas.Mark.PIN, x - 4 * size, y - 8 * size, 8 * size, color);
     }
 
     private static void route(Canvas c, float x1, float y1, float x2, float y2) {
@@ -397,17 +465,25 @@ final class MapsPage extends Page {
         sheet(c, y);
         boolean saved = phone.places.all().contains(place), death = place.equals(Places.death());
         float size = 0.6F, small = 0.43F;
-        if (name.focused) name.draw(c, Canvas.X + 3, y + 4, Canvas.WIDTH - 18, 10, "", Canvas.GRAY);
+        if (name.focused) name.draw(c, Canvas.X + 3, y + 4, Canvas.WIDTH - 28, 10, "", Canvas.GRAY);
         else {
-            c.bold(c.boldFit(place.name(), size, Canvas.WIDTH - 24), Canvas.X + 5, y + 5, size, Canvas.INK);
-            if (saved) c.spot(Canvas.X, y + 2, Canvas.WIDTH - 16, 11, () -> {
+            c.bold(c.boldFit(place.name(), size, Canvas.WIDTH - 33), Canvas.X + 5, y + 5, size, Canvas.INK);
+            if (saved) c.spot(Canvas.X, y + 2, Canvas.WIDTH - 26, 11, () -> {
                 name.set(place.name(), true);
                 name.focused = true;
             });
         }
         String far = far(place, player);
-        c.text(place.at() + (far.isEmpty() ? "" : "  " + far), Canvas.X + 5, y + 14, small, Canvas.SOFT);
+        String at = place.at() + (far.isEmpty() ? "" : "  " + far);
+        c.text(at, Canvas.X + 5, y + 14, Math.min(small, (Canvas.WIDTH - 10) / c.width(at)), Canvas.SOFT);
         c.round(Canvas.Mark.CROSS, Canvas.RIGHT - 8, y + 4, 9, Canvas.GRAY, Canvas.SOFT, () -> picked = null);
+        float middle = Canvas.RIGHT - 18.5F;
+        boolean lit = c.lit(c.spot(middle - 5, y + 3, 10, 11, () -> {
+            name.focused = false;
+            share.open(Pin.of(place, phone.atlas));
+        }));
+        c.disc(middle, y + 8.5F, 4.5F, lit ? Canvas.mix(Canvas.GRAY, Canvas.WHITE, 0.2F) : Canvas.GRAY);
+        c.mark(Canvas.Mark.SHARE, middle - 3, y + 5.3F, 6, Canvas.SOFT);
         c.button(Canvas.say("directions"), Canvas.X + 3, y + 21, death ? Canvas.WIDTH - 6 : 41, 13, Canvas.BLUE, () -> {
             phone.places.go(place);
             picked = null;
@@ -453,29 +529,56 @@ final class MapsPage extends Page {
     }
 
     private void list(Canvas c, @Nullable ClientPlayerEntity player) {
-        float y = Canvas.BOTTOM - (Canvas.BOTTOM - LIST) * list.part, row = 15, from = y + 14;
-        c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, () -> listing = false);
+        float y = Canvas.BOTTOM - (Canvas.BOTTOM - LIST) * list.part, row = 15, from = y + 17;
+        c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, this::shut);
         c.spot(Canvas.X, y, Canvas.WIDTH, Canvas.BOTTOM - y, () -> {
         });
         sheet(c, y);
-        List<Places.Place> all = here();
-        scroll.fit(all.size() * row + Pose.HOME, Canvas.BOTTOM - from);
+        Places.Place typed = typed();
+        List<Places.Place> all = found();
+        all.remove(typed);
+        scroll.fit((all.size() + (typed == null ? 0 : 1)) * row + Pose.HOME, Canvas.BOTTOM - from);
         c.clip(from, Canvas.BOTTOM);
         float at = from - scroll.at, size = 0.5F, small = 0.42F;
+        if (typed != null) {
+            boolean there = phone.places.all().contains(typed);
+            c.row(Canvas.X, at, Canvas.WIDTH, row, () -> look(typed));
+            c.disc(Canvas.X + 9, at + row / 2, 5, there ? Canvas.RED : Canvas.BLUE);
+            c.mark(Canvas.Mark.PIN, Canvas.X + 5, at + row / 2 - 4, 8, Canvas.WHITE);
+            String title = there ? typed.name() : typed.at();
+            // Numbers are never cut, or they'd be other ones.
+            c.bold(title, Canvas.X + 17, at + 3, Math.min(size, (Canvas.WIDTH - 20) / c.boldWidth(title)), Canvas.INK);
+            String far = far(typed, player);
+            c.text(c.fit(there ? typed.at() : far.isEmpty() ? typed.name() : far, small, Canvas.WIDTH - 20), Canvas.X + 17, at + 8.6F, small, Canvas.SOFT);
+            c.rect(Canvas.X + 17, at + row - 0.25F, Canvas.WIDTH - 17, 0.25F, Canvas.LINE);
+            at += row;
+        }
         for (Places.Place place : all) {
             c.row(Canvas.X, at, Canvas.WIDTH, row, () -> look(place));
             c.disc(Canvas.X + 9, at + row / 2, 5, place.equals(Places.death()) ? Canvas.GRAY : Canvas.RED);
-            c.mark(place.equals(Places.death()) ? Canvas.Mark.DEATH : Canvas.Mark.PIN, Canvas.X + 5, at + row / 2 - 4, 8, Canvas.INK);
+            c.mark(place.equals(Places.death()) ? Canvas.Mark.DEATH : Canvas.Mark.PIN, Canvas.X + 5, at + row / 2 - 4, 8, Canvas.WHITE);
             String far = far(place, player);
-            c.text(c.fit(place.name(), size, 46 - Math.max(0, c.width(far) * small - 10)), Canvas.X + 17, at + 5.5F, size, Canvas.INK);
+            c.text(c.fit(place.name(), size, Canvas.WIDTH - 22 - c.width(far) * small), Canvas.X + 17, at + 5.5F, size, Canvas.INK);
             c.right(far, Canvas.RIGHT - 3, at + 5.8F, small, Canvas.SOFT);
             c.rect(Canvas.X + 17, at + row - 0.25F, Canvas.WIDTH - 17, 0.25F, Canvas.LINE);
             at += row;
         }
         c.clip();
-        if (all.isEmpty()) c.lines(Canvas.say("no_places"), 100, 0.5F, Canvas.SOFT);
-        c.box(Canvas.X, y, Canvas.WIDTH, 14, 7, Canvas.CARD);
-        c.bold(Canvas.say("places"), Canvas.X + 5, y + 5, 0.6F, Canvas.INK);
-        c.round(Canvas.Mark.CROSS, Canvas.RIGHT - 8, y + 3, 9, Canvas.GRAY, Canvas.SOFT, () -> listing = false);
+        if (all.isEmpty() && typed == null && !Places.typing(search.text)) c.lines(Canvas.say(search.text.isBlank() ? "no_places" : "no_results"), 100, 0.5F, Canvas.SOFT);
+        c.box(Canvas.X, y, Canvas.WIDTH, 17, 7, Canvas.CARD);
+        float left = Canvas.X + 4, wide = Canvas.WIDTH - 18, top = y + 4, high = 10;
+        c.spot(left, top, wide, high, () -> search.focused = true);
+        c.box(left, top, wide, high, high / 2, Canvas.FILL);
+        c.mark(Canvas.Mark.SEARCH, left + 3, top + 2.5F, 5, Canvas.SOFT);
+        search.draw(c, left + 6, top, wide - (search.text.isEmpty() ? 7 : 13), high, Canvas.say("search_maps"), 0);
+        if (!search.text.isEmpty()) {
+            boolean lit = c.lit(c.spot(left + wide - 9, top, 9, high, () -> {
+                search.set("", false);
+                search.focused = true;
+            }));
+            c.disc(left + wide - 5, top + high / 2, 2.4F, lit ? Canvas.SOFT : Canvas.FAINT);
+            c.mark(Canvas.Mark.CROSS, left + wide - 6.5F, top + high / 2 - 1.5F, 3, Canvas.CARD);
+        }
+        c.round(Canvas.Mark.CROSS, Canvas.RIGHT - 8, y + 4.5F, 9, Canvas.GRAY, Canvas.SOFT, this::shut);
     }
 }

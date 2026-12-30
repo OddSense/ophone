@@ -46,7 +46,7 @@ final class TapePlayer {
     double at() {
         if (tape == null) return 0;
         double since = playing && counted != 0 ? (Util.getMeasuringTimeMs() - counted) / 1000.0 * speed : 0;
-        return Math.clamp(at + since, 0, tape.seconds());
+        return Within.of(at + since, 0, tape.seconds());
     }
 
     void toggle() {
@@ -87,7 +87,7 @@ final class TapePlayer {
 
     void seek(double seconds) {
         if (tape == null) return;
-        at = Math.clamp(seconds, 0, tape.seconds());
+        at = Within.of(seconds, 0, tape.seconds());
         if (playing) open();
     }
 

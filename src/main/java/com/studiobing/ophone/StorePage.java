@@ -305,12 +305,12 @@ final class StorePage extends Page {
 
     /** A little smaller before anything's cut off. */
     private static void bold(Canvas c, String text, float x, float y, float size, float room, int color) {
-        float fits = Math.clamp(room * 0.99F / Math.max(1, c.boldWidth(text)), size * 0.75F, size);
+        float fits = Within.of(room * 0.99F / Math.max(1, c.boldWidth(text)), size * 0.75F, size);
         c.bold(c.boldFit(text, fits, room), x, y + (size - fits) * 4, fits, color);
     }
 
     private static void text(Canvas c, String text, float x, float y, float size, float room, int color) {
-        float fits = Math.clamp(room * 0.99F / Math.max(1, c.width(text)), size * 0.75F, size);
+        float fits = Within.of(room * 0.99F / Math.max(1, c.width(text)), size * 0.75F, size);
         c.text(c.fit(text, fits, room), x, y + (size - fits) * 4, fits, color);
     }
 

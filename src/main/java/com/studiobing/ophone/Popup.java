@@ -50,7 +50,7 @@ final class Popup {
         if (open && cover) c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, this::close);
         float wide = 32, high = high(all.size());
         for (Choice one : all) wide = Math.max(wide, c.width(Canvas.say(one.key)) * TEXT + 17);
-        float left = Math.clamp(right ? x - wide : x, Canvas.X + 3, Canvas.RIGHT - 3 - wide), top = Math.clamp(up ? y - high : y, Canvas.TOP, Canvas.END - high);
+        float left = Within.of(right ? x - wide : x, Canvas.X + 3, Canvas.RIGHT - 3 - wide), top = Within.of(up ? y - high : y, Canvas.TOP, Canvas.END - high);
         // It grows out of its corner.
         float size = 0.6F + 0.4F * pull.part, cornerX = right ? left + wide : left, cornerY = up ? top + high : top;
         Paint.Shift was = c.paint.shift();

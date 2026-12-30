@@ -29,6 +29,8 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  */
 final class EmojiArt {
     private static final Path APPLE = Path.of("/System/Library/Fonts/Apple Color Emoji.ttc");
+    /** Whether to look for Apple's at all. Without them it's like on every other computer. */
+    static boolean apple = true;
     /** From how many pixels of the window on one needs its large picture. */
     private static final float SHARP = 124;
     private static final EmojiArt SMALL = new EmojiArt(96, 10, 8), LARGE = new EmojiArt(160, 6, 2);
@@ -132,9 +134,9 @@ final class EmojiArt {
     private @Nullable List<NativeImage> make(char letter) {
         try {
             Emoji.One one = Emoji.of(letter);
-            Apple apple = Apple.FONT;
+            Apple font = apple ? Apple.FONT : null;
             boolean[] turned = {false};
-            byte[] bytes = apple == null ? null : apple.picture(one.glyph(), size, turned);
+            byte[] bytes = font == null ? null : font.picture(one.glyph(), size, turned);
             if (bytes == null) bytes = Google.picture(letter - Emoji.FIRST);
             List<NativeImage> sizes = new ArrayList<>();
             try (NativeImage read = NativeImage.read(bytes)) {

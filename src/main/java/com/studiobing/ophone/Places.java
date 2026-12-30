@@ -12,6 +12,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** The places the player has saved in this world, and the one they're on their way to. */
 final class Places {
@@ -36,6 +38,31 @@ final class Places {
         double far(double fromX, double fromZ) {
             return Math.hypot(x + 0.5 - fromX, z + 0.5 - fromZ);
         }
+    }
+
+    private static final String NUMBER = "([+-]?\\d{1,8}(?:\\.\\d{1,12})?)", NEXT = "(?:\\s*[,;/]\\s*|\\s+)", IS = "\\s*[:=]?\\s*";
+    private static final Pattern FLAT = Pattern.compile("(?:xz?" + IS + ")?" + NUMBER + NEXT + "(?:z" + IS + ")?" + NUMBER, Pattern.CASE_INSENSITIVE),
+        HIGH = Pattern.compile("(?:x(?:yz)?" + IS + ")?" + NUMBER + NEXT + "(?:y" + IS + ")?" + NUMBER + NEXT + "(?:z" + IS + ")?" + NUMBER, Pattern.CASE_INSENSITIVE);
+    /** How far the world goes to every side, and how high anything in it could ever be. */
+    private static final int WORLD = 30_000_000, TOP = 2032;
+
+    /** Whether it could still become one, so it's no mistake yet. */
+    static boolean typing(String text) {
+        return text.strip().matches("(?i)[-+\\u2212\\d.,;/:=xyz\\s]*") && Places.typed(text + " 0", Pin.OVERWORLD) != null;
+    }
+
+    /** The place that somebody has typed the numbers of, like "120 -340", "120, 64, -340" or "X: 120 Z: -340", or null if they're something else. */
+    static @Nullable Place typed(String text, String world) {
+        String clean = text.strip().replace('\u2212', '-');
+        Pin pin = Pin.read(clean);
+        if (pin != null) return pin.place(pin.name() == null ? Canvas.say("dropped_pin") : pin.name());
+        Matcher high = HIGH.matcher(clean), flat = FLAT.matcher(clean);
+        boolean three = high.matches();
+        if (!three && !flat.matches()) return null;
+        Matcher found = three ? high : flat;
+        double x = Double.parseDouble(found.group(1)), z = Double.parseDouble(found.group(three ? 3 : 2)), y = three ? Double.parseDouble(found.group(2)) : 0;
+        if (Math.abs(x) > WORLD || Math.abs(z) > WORLD || Math.abs(y) > TOP) return null;
+        return new Place(Canvas.say("dropped_pin"), world, (int) Math.floor(x), (int) Math.floor(z), three ? (int) Math.floor(y) : null);
     }
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();

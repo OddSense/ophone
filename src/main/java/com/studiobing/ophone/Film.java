@@ -78,7 +78,7 @@ final class Film implements AutoCloseable {
             still = head.playing();
             head.pause();
         }
-        head.position = Math.clamp(seconds, 0, seconds());
+        head.position = Within.of(seconds, 0, seconds());
     }
 
     void let() {

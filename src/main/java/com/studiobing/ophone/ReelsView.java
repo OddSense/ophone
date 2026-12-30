@@ -42,7 +42,7 @@ final class ReelsView extends CubitPage.View {
         for (Bit one : now) if (!next.contains(one)) next.add(one);
         all = next;
         int still = seen == null ? -1 : all.indexOf(seen);
-        at = still >= 0 ? still : Math.clamp(at, 0, Math.max(0, all.size() - 1));
+        at = still >= 0 ? still : Within.of(at, 0, Math.max(0, all.size() - 1));
     }
 
     private int version = -1;

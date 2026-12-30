@@ -265,7 +265,7 @@ final class Layout {
     boolean dock(Item item, int at) {
         if (!item.small() || !dock.contains(item) && dock.size() >= DOCK) return false;
         take(item);
-        dock.add(Math.clamp(at, 0, dock.size()), item);
+        dock.add(Within.of(at, 0, dock.size()), item);
         return true;
     }
 
@@ -282,8 +282,8 @@ final class Layout {
         take(item);
         if (page == pages.size()) pages.add(new ArrayList<>());
         List<Item> on = pages.get(page);
-        x = Math.clamp(x, 0, ACROSS - item.wide());
-        y = Math.clamp(y, 0, DOWN - item.high());
+        x = Within.of(x, 0, ACROSS - item.wide());
+        y = Within.of(y, 0, DOWN - item.high());
         if (!item.small()) x -= x % 2;
         if (fits(on, item, x, y)) {
             on.add(item.at(x, y));

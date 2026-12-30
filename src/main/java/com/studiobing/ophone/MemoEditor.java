@@ -137,8 +137,8 @@ final class MemoEditor {
         switch (grab) {
             case NEAR -> player().seek(player().at() - by / MemoWave.SECOND);
             case LINE -> player().seek(under(at.x));
-            case FROM -> from = Math.clamp(from + more, 0, to - least);
-            case TO -> to = Math.clamp(to + more, from + least, tape.seconds());
+            case FROM -> from = Within.of(from + more, 0, to - least);
+            case TO -> to = Within.of(to + more, from + least, tape.seconds());
             default -> {
             }
         }

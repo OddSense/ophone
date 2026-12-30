@@ -87,8 +87,8 @@ final class CitiesTab extends ClockTab {
     void drag(Vector2f at) {
         if (letters) letter(at);
         else if (moved != null) {
-            movedY = Math.clamp(at.y - off, Head.UNDER, END - ROW);
-            int to = Math.clamp(Math.round((movedY - Head.LIST + scroll.at) / ROW), 0, clock.cities().size() - 1);
+            movedY = Within.of(at.y - off, Head.UNDER, END - ROW);
+            int to = Within.of(Math.round((movedY - Head.LIST + scroll.at) / ROW), 0, clock.cities().size() - 1);
             if (to != clock.cities().indexOf(moved)) clock.move(moved, to);
         } else swipe.drag(at);
     }
@@ -297,6 +297,6 @@ final class CitiesTab extends ClockTab {
             }
             y += LINE;
         }
-        list.at = Math.clamp(y, 0, list.most);
+        list.at = Within.of(y, 0, list.most);
     }
 }

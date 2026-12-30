@@ -19,7 +19,7 @@ final class PeopleRow {
         this.players = players;
         this.y = y;
         this.end = end;
-        at = Math.clamp(at, 0, most());
+        at = Within.of(at, 0, most());
         for (int i = 0; i < players.size(); i++) {
             float x = Canvas.X + SIDE + i * STEP - at;
             if (x + STEP < Canvas.X || x > end) continue;
@@ -48,7 +48,7 @@ final class PeopleRow {
     }
 
     void by(float right) {
-        at = Math.clamp(at + right, 0, most());
+        at = Within.of(at + right, 0, most());
     }
 
     void down(Vector2f at) {

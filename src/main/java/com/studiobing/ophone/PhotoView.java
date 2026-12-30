@@ -88,7 +88,7 @@ final class PhotoView extends MessagesPage.View {
     @Override
     void wheel(Vector2f at, double by) {
         float before = zoom;
-        zoom = Math.clamp(zoom * (float) Math.pow(1.18, -by), 1, MOST);
+        zoom = Within.of(zoom * (float) Math.pow(1.18, -by), 1, MOST);
         // What's under the mouse stays there.
         x = (x + Canvas.MIDDLE - at.x) * zoom / before - Canvas.MIDDLE + at.x;
         y = (y + MIDDLE - at.y) * zoom / before - MIDDLE + at.y;
@@ -110,8 +110,8 @@ final class PhotoView extends MessagesPage.View {
         if (seen != null) {
             float shape = (float) seen.width() / seen.height(), wide = Math.min(Canvas.WIDTH, 116 * shape) * zoom, high = wide / shape;
             float roomX = Math.max(0, (wide - Canvas.WIDTH) / 2), roomY = Math.max(0, (high - Canvas.HEIGHT) / 2);
-            x = Math.clamp(x, -roomX, roomX);
-            y = Math.clamp(y, -roomY, roomY);
+            x = Within.of(x, -roomX, roomX);
+            y = Within.of(y, -roomY, roomY);
             float size = 1 - Math.min(0.3F, lower / 200), left = Canvas.MIDDLE + x + aside - wide * size / 2, top = MIDDLE + y + lower - high * size / 2;
             c.image(PhotosPage.view(seen), FilterMode.LINEAR, left, top, wide * size, high * size, 0, 0, 0, 1, 1);
         }

@@ -112,7 +112,7 @@ final class Editor {
 
     private float x(Row row, int at) {
         Notes.Line line = note.lines.get(row.line);
-        return row.x + letters(line.kind).width(line.text.substring(row.from, Math.clamp(at, row.from, line.text.length()))) * size(line.kind);
+        return row.x + letters(line.kind).width(line.text.substring(row.from, Within.of(at, row.from, line.text.length()))) * size(line.kind);
     }
 
     /** From the top of the text to where the writing goes on, and how high that is. */

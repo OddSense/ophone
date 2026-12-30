@@ -278,7 +278,7 @@ final class Projector implements AutoCloseable {
 
     /** What's in the middle, so there's never an edge as long as there's enough of the picture. */
     private static float inside(float at, float seen) {
-        return seen >= 1 ? 0.5F : Math.clamp(at, seen / 2, 1 - seen / 2);
+        return seen >= 1 ? 0.5F : Within.of(at, seen / 2, 1 - seen / 2);
     }
 
     /**
@@ -291,7 +291,7 @@ final class Projector implements AutoCloseable {
         Reeling reeling = open.get(piece);
         if (reeling == null) return;
         float[] size = size(piece, reeling.shape(), wide, high);
-        float x = inside(piece.atX, wide / size[0] / piece.zoom), y = inside(piece.atY, high / size[1] / piece.zoom), to = Math.clamp(zoom, 1, Montage.CLOSEST);
+        float x = inside(piece.atX, wide / size[0] / piece.zoom), y = inside(piece.atY, high / size[1] / piece.zoom), to = Within.of(zoom, 1, Montage.CLOSEST);
         // What's under the finger is still there afterwards.
         x += atX / size[0] * (1 / piece.zoom - 1 / to) - byX / size[0] / to;
         y += atY / size[1] * (1 / piece.zoom - 1 / to) - byY / size[1] / to;

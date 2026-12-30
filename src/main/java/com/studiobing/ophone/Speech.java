@@ -142,7 +142,7 @@ final class Speech implements Microphone.Ear, AutoCloseable {
         while (first < all && sorted[first] == 0) first++;
         if (first == all) return parts;
         float quiet = sorted[first + (all - first) / 5], words = sorted[first + (all - first) * 19 / 20];
-        float opens = Math.max(NOTHING, Math.min(quiet * 2.2F, words / 2)), gain = Math.clamp(WANTED / words, LEAST, MOST), now = ROOM;
+        float opens = Math.max(NOTHING, Math.min(quiet * 2.2F, words / 2)), gain = Within.of(WANTED / words, LEAST, MOST), now = ROOM;
         int since = AFTER + 1;
         for (int i = 0; i <= all; i++) {
             for (int j = i; j <= i + BEFORE && j < all; j++) if (loud[j] >= opens) since = 0;

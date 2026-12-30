@@ -133,7 +133,7 @@ final class TalkList extends MessagesPage.View {
             }
         }
         if (along) slide(last.y - at.y);
-        else if (across) slid = Math.clamp(slid + at.x - last.x, -Canvas.WIDTH, REVEAL * 1.3F);
+        else if (across) slid = Within.of(slid + at.x - last.x, -Canvas.WIDTH, REVEAL * 1.3F);
         last.set(at);
     }
 

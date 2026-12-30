@@ -106,7 +106,7 @@ final class Swipe {
                 pushed = row.what;
             } else along = true;
         }
-        if (across) slid = Math.clamp(slid + at.x - last.x, -Canvas.WIDTH, 0);
+        if (across) slid = Within.of(slid + at.x - last.x, -Canvas.WIDTH, 0);
         else if (along) scroll.by(last.y - at.y);
         last.set(at);
     }

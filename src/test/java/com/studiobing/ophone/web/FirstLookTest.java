@@ -58,7 +58,7 @@ class FirstLookTest {
                             Tab tab = tab(in);
                             // These two show where the computer is.
                             if (!was && site != Site.AMAZON && site != Site.UBER) save(in, site, name);
-                            all.add(site.id + ": " + (tab.computer ? "computer " : "phone ") + (in.sideways() ? "wide " : "") + (was ? "still linked " + memory.linked(site) : "") + " \"" + tab.title + "\" " + tab.url.replaceFirst("\\?.*", "?")
+                            all.add(site.id + ": " + (tab.computer ? "computer " : "phone ") + (in.sideways() ? "wide " : "") + (in.checks(site) ? "ASKS " : "") + (was ? "still linked " + memory.linked(site) : "") + " \"" + tab.title + "\" " + tab.url.replaceFirst("\\?.*", "?")
                                 + " page " + js(tab, "document.documentElement.scrollWidth+' of '+innerWidth"));
                             if (!was && memory.linked(site)) wrong.add(site.id + " takes a guest for a member");
                         } catch (Exception | AssertionError e) {

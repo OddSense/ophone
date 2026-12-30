@@ -424,6 +424,8 @@
 			},
 		},
 		libby: {css: hide('.app-store-tout')},
+		// Whatever it asks for there, an order can always be finished in the player's own browser.
+		ubereats: {order: () => path(/^\/([a-z]{2}(-[a-z]{2})?\/)?checkout(\/|$)/)},
 	});
 	Object.assign(SITES, {
 		spotify: {
@@ -503,6 +505,15 @@
 		say({song: {...what, at}});
 	};
 
+	// ---------------------------------------------------------------- when a site wants to see for itself that somebody's there
+	// Only the player can answer that. The phone just has to know, so it can offer their own browser for it.
+	const CHECKS = ['arkoselabs.com', 'funcaptcha.com', 'bframe', 'hcaptcha.com', 'challenges.cloudflare.com', 'captcha-delivery.com'].map((from) => `iframe[src*="${from}"]`).join() + ',#px-captcha,div:has(> [name="cf-turnstile-response"])';
+	// Cloudflare's own page has another title in every language, but always the same script.
+	const checks = () => /^just a moment/i.test(document.title) || !!document.querySelector('script[src*="/cdn-cgi/challenge-platform/"][src*="/orchestrate/"]') || all(CHECKS).some((e) => {
+		const at = e.getBoundingClientRect(), style = getComputedStyle(e);
+		return at.width > 150 && at.height > 50 && at.bottom > 0 && at.top < innerHeight && at.right > 0 && at.left < innerWidth && style.visibility !== 'hidden' && +style.opacity > 0.1;
+	});
+
 	let linked;
 	const look = () => {
 		changes = 0;
@@ -516,6 +527,7 @@
 			tell('lost', String(e && e.stack || e).slice(0, 900));
 		}
 		focus();
+		tell('check', checks() || !!(site.order && site.order()));
 		tell('feed', !!(site.feed && site.feed()));
 		tell('sideways', sideways());
 		tell('loud', awake && all('video,audio').some((media) => !media.paused && !media.muted && media.volume > 0 && media.readyState > 2));

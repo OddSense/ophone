@@ -287,7 +287,7 @@ final class TalkView extends MessagesPage.View {
         aside = answer = 0;
         float menu = Popup.high(all.size()) + 3, reacts = answers(line) ? 15 : 3;
         // It moves as far as it has to, so everything around it is on the glass.
-        heldY = Math.clamp(top() + piece.y, Canvas.TOP + reacts, Math.max(Canvas.TOP + reacts, Canvas.END - menu - piece.high));
+        heldY = Within.of(top() + piece.y, Canvas.TOP + reacts, Math.max(Canvas.TOP + reacts, Canvas.END - menu - piece.high));
         holds.part = 0;
         popup.open(line.mine ? piece.x + piece.wide : piece.x, heldY + piece.high + 2.5F, false, all);
     }
@@ -329,7 +329,7 @@ final class TalkView extends MessagesPage.View {
         else rises = Math.min(40, rises + more);
         rises = Phone.toward(rises, 0, seconds * 14);
         if (rises < 0.02F) rises = 0;
-        up = Math.clamp(up, 0, Math.max(0, length() - (bottom() - 2 - HEAD)));
+        up = Within.of(up, 0, Math.max(0, length() - (bottom() - 2 - HEAD)));
         if (!down) {
             aside = Phone.toward(aside, 0, seconds * 16);
             answer = Phone.toward(answer, 0, seconds * 16);
@@ -462,11 +462,12 @@ final class TalkView extends MessagesPage.View {
         Pin pin = piece.pin;
         Places.Place saved = pin.saved(phone.places);
         if (saved != null || !Bubbles.button(piece, at.x, at.y - top())) {
-            phone.place(saved == null ? pin.place(Canvas.say("location")) : saved);
+            phone.place(saved == null ? pin.place(pin.title()) : saved);
             return;
         }
         draft.field.focused = false;
-        page.ask(Ask.name(Canvas.say("new_waypoint"), Canvas.say("waypoint_number", phone.places.all().size() + 1), Canvas.say("save"), name -> phone.places.add(pin.place(name))));
+        boolean named = pin.name() != null && !pin.name().equals(Canvas.say("dropped_pin"));
+        page.ask(Ask.name(Canvas.say("new_waypoint"), named ? pin.name() : Canvas.say("waypoint_number", phone.places.all().size() + 1), Canvas.say("save"), name -> phone.places.add(pin.place(name))));
     }
 
     private void held(Canvas c, float seconds) {

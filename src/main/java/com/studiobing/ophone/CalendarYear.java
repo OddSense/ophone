@@ -28,7 +28,7 @@ final class CalendarYear {
     }
 
     void slide(float by) {
-        at = Math.clamp(at + by / HIGH, FIRST, LAST);
+        at = Within.of(at + by / HIGH, FIRST, LAST);
     }
 
     /** The month that's there. */

@@ -64,7 +64,7 @@ final class Tape {
     }
 
     private long sample(double seconds) {
-        return Math.clamp(Math.round(seconds * head.rate()), 0, length);
+        return Within.of(Math.round(seconds * head.rate()), 0, length);
     }
 
     /** Only what's between two places, in seconds. */

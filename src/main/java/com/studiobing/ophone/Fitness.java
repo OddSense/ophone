@@ -234,7 +234,7 @@ final class Fitness {
 
     /** From today on. */
     void goal(Ring ring, int goal) {
-        saved.goals[ring.ordinal()] = today.goals[ring.ordinal()] = Math.clamp(goal, ring.least, ring.most);
+        saved.goals[ring.ordinal()] = today.goals[ring.ordinal()] = Within.of(goal, ring.least, ring.most);
         changed = true;
     }
 

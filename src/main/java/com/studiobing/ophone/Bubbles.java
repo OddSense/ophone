@@ -397,20 +397,22 @@ final class Bubbles {
         return piece.pin != null && x >= piece.x && x < piece.x + piece.wide && y >= piece.y + piece.high - BUTTON && y < piece.y + piece.high;
     }
 
-    /** What whoever has sent it sees there, or else what this phone knows, with their face where they were. */
+    /** What whoever has sent it sees there, or else what this phone knows, with their face where they were, or a pin if it's some other place. */
     private void place(Canvas c, Piece piece, Pin pin, float x, float y) {
         float wide = piece.wide, high = piece.high, round = 4.6F, map = Glimpse.HIGH, middle = x + wide / 2, line = y + map;
         Photos.Shown sent = phone.chats.media.map(piece.line);
         if (sent == null) Glimpse.draw(c, phone.atlas, pin, x, y, wide, map + 2 * round, round, Glimpse.ZOOM, map / 2);
         else c.tile(PhotosPage.view(sent), Art.smooth(), Canvas.WHITE, x, y, wide, high, round, x, y, x + wide, line, 0, 0, 1, 1);
         c.part(x, y, wide, high, round, x, line, x + wide, y + high, theirs());
-        c.disc(middle, y + map / 2 + 0.4F, 5.4F, 0x40000000);
-        c.disc(middle, y + map / 2, 5, Canvas.WHITE);
-        ContactsLink.face(c, piece.line.from, middle - 4.3F, y + map / 2 - 4.3F, 8.6F);
-        c.bold(c.boldFit(pin.at(), 0.4F, wide - 6), x + 3, line + 2.2F, 0.4F, Canvas.INK);
+        if (pin.name() == null) {
+            c.disc(middle, y + map / 2 + 0.4F, 5.4F, 0x40000000);
+            c.disc(middle, y + map / 2, 5, Canvas.WHITE);
+            ContactsLink.face(c, piece.line.from, middle - 4.3F, y + map / 2 - 4.3F, 8.6F);
+        } else MapsPage.pin(c, middle, y + map / 2, 1.15F, Canvas.RED);
+        c.bold(c.boldFit(pin.name() == null ? pin.at() : pin.name(), 0.4F, wide - 6), x + 3, line + 2.2F, 0.4F, Canvas.INK);
         var player = MinecraftClient.getInstance().player;
         String far = player == null || !pin.near() ? "" : Canvas.say("blocks", Math.round(Math.hypot(pin.x() + 0.5 - player.getX(), pin.z() + 0.5 - player.getZ())));
-        c.text(c.fit(pin.where(), 0.34F, wide - 8 - c.width(far) * 0.34F), x + 3, line + 6.8F, 0.34F, Canvas.SOFT);
+        c.text(c.fit(pin.name() == null ? pin.where() : pin.place("").at() + (pin.near() ? "" : ", " + pin.where()), 0.34F, wide - 8 - c.width(far) * 0.34F), x + 3, line + 6.8F, 0.34F, Canvas.SOFT);
         c.right(far, x + wide - 3, line + 6.8F, 0.34F, Canvas.SOFT);
         float from = y + high - BUTTON;
         boolean lit = piece.line != lifted && c.mouse != null && c.mouse.x >= x && c.mouse.x < x + wide && c.mouse.y >= from && c.mouse.y < y + high;

@@ -49,7 +49,7 @@ final class Viewfinder {
 
     /** @param selfie whether it's the camera on the front, which can't do as much */
     void zoom(float to, boolean selfie) {
-        wanted = Math.clamp(to, selfie ? 1 : WIDEST, selfie ? SELFIE : CLOSEST);
+        wanted = Within.of(to, selfie ? 1 : WIDEST, selfie ? SELFIE : CLOSEST);
     }
 
     void reset() {

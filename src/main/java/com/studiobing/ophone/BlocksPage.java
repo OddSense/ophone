@@ -188,9 +188,9 @@ final class BlocksPage extends Page {
             if (result.lines() > 1) Notices.sound(SoundEvents.BLOCK_NOTE_BLOCK_PLING.value(), 1.2F * pitch, 0.35F);
             words.clear();
             String text = result.empty() ? Canvas.say("blocks.empty") : result.lines() > 1 ? Canvas.say("blocks.lines", result.lines()) : result.combo() > 1 ? Canvas.say("blocks.combo", result.combo()) : null;
-            float shownX = Math.clamp(middleX, LEFT + 16, LEFT + BOARD - 16);
+            float shownX = Within.of(middleX, LEFT + 16, LEFT + BOARD - 16);
             if (text != null) words.add(new Word(text, Canvas.MIDDLE, TOP + BOARD / 2 - 6, result.empty() ? 1.15F : 1, COLORS[shape.color][0], now));
-            words.add(new Word("+" + result.points(), shownX, Math.clamp(middleY, TOP + 6, TOP + BOARD - 8) + (text != null && Math.abs(middleY - TOP - BOARD / 2) < 10 ? 12 : 0), 0.7F, 0xFFFFFFFF, now));
+            words.add(new Word("+" + result.points(), shownX, Within.of(middleY, TOP + 6, TOP + BOARD - 8) + (text != null && Math.abs(middleY - TOP - BOARD / 2) < 10 ? 12 : 0), 0.7F, 0xFFFFFFFF, now));
         }
         if (game.over) {
             ended = now;

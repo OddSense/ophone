@@ -53,7 +53,7 @@ final class Wallpaper {
             return;
         }
         if (what.startsWith(COLOR)) {
-            int[] colors = COLORS[Math.clamp(number(what), 0, COLORED - 1)];
+            int[] colors = COLORS[Within.of(number(what), 0, COLORED - 1)];
             c.fade(x, y, wide, high, round, colors[0] & 0xFFFFFF | color & 0xFF000000, colors[1] & 0xFFFFFF | color & 0xFF000000);
             return;
         }

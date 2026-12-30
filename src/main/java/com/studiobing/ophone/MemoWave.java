@@ -18,7 +18,7 @@ final class MemoWave {
 
     /** The loudest between two places. */
     private static float most(Loud loud, double from, double to) {
-        int looks = Math.clamp((int) Math.ceil((to - from) * Levels.RATE), 1, LOOKS);
+        int looks = Within.of((int) Math.ceil((to - from) * Levels.RATE), 1, LOOKS);
         float most = 0;
         for (int i = 0; i < looks; i++) most = Math.max(most, loud.at(from + (to - from) * (i + 0.5) / looks));
         return most;

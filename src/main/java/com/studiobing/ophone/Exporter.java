@@ -1,10 +1,15 @@
 package com.studiobing.ophone;
 
+import com.studiobing.ophone.far.Bit;
 import net.minecraft.util.Util;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * Makes a video out of a montage. Every picture is drawn like on the phone, but one after the other as fast as they can be packed, which is quicker than
@@ -98,6 +103,27 @@ final class Exporter {
         if (montage != null && Util.getMeasuringTimeMs() - worked > 200) step();
     }
 
+    /** What's known of a clip, by what it's made of: whether all of that is from the game, and who can be seen in it. */
+    private Facts.Fact fact(Montage of) {
+        Facts.Fact fact = new Facts.Fact();
+        fact.made = !of.pieces.isEmpty();
+        Map<UUID, Bit.Tag> seen = new LinkedHashMap<>();
+        for (Montage.Piece piece : of.pieces) {
+            Path from = phone.photos.named(piece.file);
+            Facts.Fact known = from == null ? null : phone.photos.facts.of(from);
+            fact.made &= known != null && known.game();
+            // Everything moves in there, so there's no place to point at.
+            if (known != null) for (Bit.Tag one : known.tags()) if (seen.size() < Bit.Tag.MOST) seen.putIfAbsent(one.player(), one.at(-1, -1));
+        }
+        // What a video sounds like can be in there without its pictures.
+        for (Montage.Song song : of.songs) {
+            Path from = song.video ? phone.photos.named(song.path) : null;
+            if (song.video) fact.made &= from != null && phone.photos.facts.of(from).game();
+        }
+        fact.seen = new ArrayList<>(seen.values());
+        return fact;
+    }
+
     private void finish(Montage of) {
         finishing = true;
         projector.close();
@@ -108,8 +134,7 @@ final class Exporter {
                 over();
                 return;
             }
-            Facts.Fact fact = new Facts.Fact();
-            phone.photos.add(file, fact, there -> {
+            phone.photos.add(file, fact(of), there -> {
                 over();
                 made = there;
                 failed = there == null;

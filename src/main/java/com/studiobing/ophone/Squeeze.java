@@ -86,7 +86,7 @@ final class Squeeze {
                 byte[] picture = Prints.jpeg(image, quality);
                 // Whatever moves a lot takes more, so the rest has to do with less.
                 float should = (float) room * (time + 1000F / look[1]) / length, is = used + picture.length + 8;
-                quality = Math.clamp(quality * (is > should ? 0.93F : 1.03F), WORST, QUALITY);
+                quality = Within.of(quality * (is > should ? 0.93F : 1.03F), WORST, QUALITY);
                 // It rather stutters than stops early.
                 if (is > Math.min(room, should + 2000F * room / length) && i > 0) continue;
                 out.writeInt(picture.length);
@@ -128,7 +128,7 @@ final class Squeeze {
                 for (int j = 0; j < 2; j++) {
                     int k = Math.min(i + j, some - 1) * 4, code = code((both[k] + both[k + 1] + both[k + 2] + both[k + 3]) / 4 - guess, STEPS[index]);
                     guess = guess(guess, code, STEPS[index]);
-                    index = Math.clamp(index + MOVES[code & 7], 0, STEPS.length - 1);
+                    index = Within.of(index + MOVES[code & 7], 0, STEPS.length - 1);
                     packed |= code << j * 4;
                 }
                 out.writeByte(packed);
@@ -165,7 +165,7 @@ final class Squeeze {
         if ((code & 4) != 0) by += step;
         if ((code & 2) != 0) by += step >> 1;
         if ((code & 1) != 0) by += step >> 2;
-        return Math.clamp((code & 8) != 0 ? before - by : before + by, Short.MIN_VALUE, Short.MAX_VALUE);
+        return Within.of((code & 8) != 0 ? before - by : before + by, Short.MIN_VALUE, Short.MAX_VALUE);
     }
 
     // ---------------------------------------------------------------- and back
@@ -206,7 +206,7 @@ final class Squeeze {
             for (int i = 0; i < some; i++) {
                 int code = packed[i / 2] >> (i % 2) * 4 & 15;
                 guess = guess(guess, code, STEPS[index]);
-                index = Math.clamp(index + MOVES[code & 7], 0, STEPS.length - 1);
+                index = Within.of(index + MOVES[code & 7], 0, STEPS.length - 1);
                 // Halfway between two of them there's one more.
                 both[i * 4] = both[i * 4 + 1] = (short) ((last + guess) / 2);
                 both[i * 4 + 2] = both[i * 4 + 3] = (short) guess;

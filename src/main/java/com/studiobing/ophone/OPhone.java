@@ -62,7 +62,7 @@ public final class OPhone implements ClientModInitializer {
             else phone.draw(context, -1, -1);
         });
         Beside.listen(phone);
-        ClientReceiveMessageEvents.ALLOW_CHAT.register((message, signed, sender, parameters, time) -> !phone.chats.heard(message));
+        ClientReceiveMessageEvents.ALLOW_CHAT.register((message, signed, sender, parameters, time) -> !Chats.whispered(parameters) || !phone.chats.heard(message));
         ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> overlay || !phone.chats.heard(message));
         ClientPlayerBlockBreakEvents.AFTER.register((world, player, pos, state) -> phone.fitness.mined());
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {

@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.network.PlayerListEntry;
+import net.minecraft.network.message.MessageType;
 import net.minecraft.network.packet.CustomPayload;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
 import net.minecraft.text.OrderedText;
@@ -485,11 +486,18 @@ public final class Chats {
 
     // ---------------------------------------------------------------- understanding what the server writes
 
-    private static final String ME = "(?:me|you|%s)", ARROW = "\\s*(?:->|→|»|➤|➡|⇒|>)\\s*";
+    private static final String ME = "(?:me|you|%s)", ARROW = "\\s*(?:->|→|»|➤|➡|⇒|>)\\s*",
+        // With ranks like "[VIP]", but never with what a chat puts between a name and what was said.
+        WHO = "(?<who>(?:[^:<>»→➤➡⇒\\[\\]]|\\[[^:<>\\[\\]]{1,30}\\]){1,60}?)", RANK = "\\[[^\\[\\]]*\\]";
+
+    /** Whether the game says it's a private message. What's written in the chat never is one, whatever it looks like. */
+    static boolean whispered(MessageType.Parameters how) {
+        return how.type().matchesKey(MessageType.MSG_COMMAND_INCOMING) || how.type().matchesKey(MessageType.MSG_COMMAND_OUTGOING);
+    }
 
     /**
-     * Who wrote what to whom. The game itself marks private messages. Servers with their own commands only send a line of text, which looks one of a few
-     * ways. What's said to the whole server isn't for the phone.
+     * Who wrote what to whom with /msg or /whisper. The game itself marks private messages. Servers with their own commands only send a line of text, so
+     * only what can't be a line of the chat counts: "[Kai -> me] hi" does, but "Kai > you hi" could be Kai saying "you hi" to everybody.
      *
      * @param names everybody who's there, so other lines aren't mistaken for somebody talking
      */
@@ -504,23 +512,30 @@ public final class Chats {
                     return new Said(true, name(who, names, who), text);
                 }
                 default -> {
+                    if (told.getKey().startsWith("chat.type.")) return null;
                 }
             }
         }
         String line = message.getString().replaceAll("§.", "").strip(), self = String.format(ME, Pattern.quote(me));
         String[][] looks = {
-            {"in", "^\\[?(?<who>[^:]{1,60}?)" + ARROW + self + "\\]?\\s*:?\\s+(?<text>.+)$"},
-            {"out", "^\\[?" + self + ARROW + "(?<who>[^:]{1,60}?)\\]?\\s*:?\\s+(?<text>.+)$"},
-            {"in", "^\\(?From (?<who>[^:]{1,60}?)\\)?:\\s*(?<text>.+)$"},
-            {"out", "^\\(?To (?<who>[^:]{1,60}?)\\)?:\\s*(?<text>.+)$"},
-            {"in", "^(?<who>[^:]{1,60}?) whispers(?: to you)?:\\s*(?<text>.+)$"},
-            {"out", "^You whisper(?:ed)? to (?<who>[^:]{1,60}?):\\s*(?<text>.+)$"},
+            {"in", "^\\[" + WHO + ARROW + self + "\\]\\s*:?\\s+(?<text>.+)$"},
+            {"out", "^\\[" + self + ARROW + WHO + "\\]\\s*:?\\s+(?<text>.+)$"},
+            {"in", "^\\(?From " + WHO + "\\)?:\\s*(?<text>.+)$"},
+            {"out", "^\\(?To " + WHO + "\\)?:\\s*(?<text>.+)$"},
+            {"in", "^(?!\\*)" + WHO + " whispers to you:\\s*(?<text>.+)$"},
+            {"out", "^You whisper(?:ed)? to " + WHO + ":\\s*(?<text>.+)$"},
+            // What phones tell each other for calls and the like is sent with /msg too, and nobody writes that in the chat. So it's found in whatever way.
+            {"in", "^\\[?(?<who>[^:]{1,60}?)" + ARROW + self + "\\]?\\s*:?\\s+(?<text>\\[oPhone] .+)$"},
+            {"out", "^\\[?" + self + ARROW + "(?<who>[^:]{1,60}?)\\]?\\s*:?\\s+(?<text>\\[oPhone] .+)$"},
+            {"in", "^(?<who>[^:]{1,60}?) whispers:\\s*(?<text>\\[oPhone] .+)$"},
         };
         for (String[] look : looks) {
             Matcher found = Pattern.compile(look[1], Pattern.CASE_INSENSITIVE).matcher(line);
             if (!found.matches()) continue;
-            String name = name(found.group("who"), names, null);
-            if (name != null && !name.equals(me)) return new Said(look[0].equals("out"), name, found.group("text"));
+            String who = found.group("who"), name = name(who.replaceAll(RANK, " "), names, null);
+            // "[Kai] whispers to you: hi" is Kai saying that in the chat.
+            boolean said = Pattern.compile(RANK).matcher(who).results().anyMatch(rank -> name(rank.group(), names, null) != null);
+            if (name != null && !said && !name.equals(me)) return new Said(look[0].equals("out"), name, found.group("text"));
         }
         return null;
     }
@@ -742,7 +757,7 @@ public final class Chats {
     /** What a message is called where there's only room for words. */
     static String words(Line line) {
         String[] post = line.note || line.shot != null ? null : Feed.linked(line.text);
-        return post != null ? Canvas.say(post[2].equals("live") ? "cubit.live_by" : "cubit.post_by", post[0]) : line.pin() != null ? Canvas.say("location") : line.shot == null ? line.text : Canvas.say(line.shot.video ? "a_video" : "a_photo");
+        return post != null ? Canvas.say(post[2].equals("live") ? "cubit.live_by" : "cubit.post_by", post[0]) : line.pin() != null ? line.pin().title() : line.shot == null ? line.text : Canvas.say(line.shot.video ? "a_video" : "a_photo");
     }
 
     /** What comes over the server from phone to phone. */

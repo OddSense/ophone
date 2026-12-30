@@ -20,7 +20,15 @@ final class NewMessage extends MessagesPage.View {
     private static final float ROW = 13.5F, FIELD = Canvas.LIST + 1, CHIPS = 8.8F, CHIP = 7.6F, TEXT = 0.43F, LEAST = 20;
     /** How many rows of chosen ones can be seen at once, and how many groups before somebody looks for one. */
     private static final int ROWS = 3, GROUPS = 3;
-    private final @Nullable Path photo;
+    /** A photo or a place that's waiting for somebody to send it to. */
+    record Along(@Nullable Path photo, @Nullable Pin pin) {
+        void to(Draft draft) {
+            if (photo != null) draft.add(photo);
+            if (pin != null) draft.pin = pin;
+        }
+    }
+
+    private final @Nullable Along along;
     private final boolean phones;
     /** The group that somebody's to be added to. */
     private final Chats.@Nullable Talk into;
@@ -31,18 +39,18 @@ final class NewMessage extends MessagesPage.View {
     /** A name that's being looked up, and one that nobody has. */
     private @Nullable String wanted, unknown;
 
-    /** @param photo goes along with the first message */
-    NewMessage(MessagesPage page, @Nullable Path photo, boolean phones) {
-        this(page, photo, phones, null);
+    /** @param along goes along with the first message */
+    NewMessage(MessagesPage page, @Nullable Along along, boolean phones) {
+        this(page, along, phones, null);
     }
 
     NewMessage(MessagesPage page, Chats.Talk into) {
         this(page, null, false, into);
     }
 
-    private NewMessage(MessagesPage page, @Nullable Path photo, boolean phones, Chats.@Nullable Talk into) {
+    private NewMessage(MessagesPage page, @Nullable Along along, boolean phones, Chats.@Nullable Talk into) {
         super(page);
-        this.photo = photo;
+        this.along = along;
         this.phones = phones;
         this.into = into;
     }
@@ -105,7 +113,7 @@ final class NewMessage extends MessagesPage.View {
             phone.chats.groups.add(into, chosen);
             phone.back();
         } else if (chosen.size() == 1) choose(chosen.getFirst());
-        else page.choose(phone.chats.groups.start(chosen), photo);
+        else page.choose(phone.chats.groups.start(chosen), along);
     }
 
     @Override
@@ -114,7 +122,7 @@ final class NewMessage extends MessagesPage.View {
     }
 
     private void choose(String name) {
-        page.choose(phone.chats.talk(name), photo);
+        page.choose(phone.chats.talk(name), along);
     }
 
     /** @param here whether they're on this server */
@@ -141,7 +149,7 @@ final class NewMessage extends MessagesPage.View {
         String filter = phones ? "" : text.strip().toLowerCase(Locale.ROOT);
         List<String> with = phone.chats.everyone.phones();
         if (!phones && !picks()) {
-            if (photo == null && Canvas.say("everyone").toLowerCase(Locale.ROOT).contains(filter)) all.add(new Someone(Chats.EVERYONE, Canvas.say("everyone"), true));
+            if ((along == null || along.photo == null) && Canvas.say("everyone").toLowerCase(Locale.ROOT).contains(filter)) all.add(new Someone(Chats.EVERYONE, Canvas.say("everyone"), true));
             phone.chats.all().stream().filter(talk -> talk.group != null && !talk.group.left && named(talk.group, filter)).limit(filter.isEmpty() ? GROUPS : 20)
                 .forEach(talk -> all.add(new Someone(talk.name, Groups.title(talk.group), true)));
         }
@@ -210,7 +218,7 @@ final class NewMessage extends MessagesPage.View {
     void draw(Canvas c) {
         c.back();
         List<Someone> all = all();
-        float after = Canvas.X + 4 + c.width(Canvas.say("to")) * 0.45F + 1.5F, right = Canvas.RIGHT - (photo == null ? 3 : 13);
+        float after = Canvas.X + 4 + c.width(Canvas.say("to")) * 0.45F + 1.5F, right = Canvas.RIGHT - (along == null ? 3 : 13);
         List<Chip> chips = chips(c, after, right);
         // What's being written goes on after the last one, if there's room for a name.
         Chip last = chips.isEmpty() ? null : chips.getLast();
@@ -276,9 +284,12 @@ final class NewMessage extends MessagesPage.View {
         }
         to.draw(c, write, up + row * CHIPS, right - write, CHIP, "", 0);
         c.clip();
-        if (photo != null) {
-            Photos.Shown small = phone.photos.small(photo);
+        if (along != null && along.photo != null) {
+            Photos.Shown small = phone.photos.small(along.photo);
             if (small != null) PhotosPage.picture(c, small, Canvas.RIGHT - 12, FIELD + 1, 8, 9, 2);
+        } else if (along != null && along.pin != null) {
+            Glimpse.draw(c, phone.atlas, along.pin, Canvas.RIGHT - 12, FIELD + 1, 8, 9, 2, 0.4F);
+            MapsPage.pin(c, Canvas.RIGHT - 8, FIELD + 6.8F, 0.5F, Canvas.RED);
         }
         c.rect(Canvas.X, top - 0.25F, Canvas.WIDTH, 0.25F, Canvas.LINE);
     }

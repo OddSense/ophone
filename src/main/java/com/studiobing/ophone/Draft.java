@@ -140,7 +140,7 @@ final class Draft {
         field.focused = true;
         float top = textTop();
         if (field.text.isEmpty() || at.y < top) return;
-        field.put(place(Math.clamp(first + (int) ((at.y - top) / LINE), 0, rows().size() - 1), at.x - left - 4));
+        field.put(place(Within.of(first + (int) ((at.y - top) / LINE), 0, rows().size() - 1), at.x - left - 4));
     }
 
     private float textTop() {
@@ -188,7 +188,7 @@ final class Draft {
             wides[i] = small == null ? THUMB * 0.75F : THUMB * Math.clamp((float) small.width() / small.height(), 0.5F, 1.8F);
             all += wides[i] + 1.5F;
         }
-        aside = Math.clamp(aside, 0, Math.max(0, all + 2.5F - wide));
+        aside = Within.of(aside, 0, Math.max(0, all + 2.5F - wide));
         c.sides(left + 1, left + wide - 1);
         float x = left + 2 - aside;
         if (pin != null) {
@@ -214,7 +214,7 @@ final class Draft {
         List<int[]> rows = rows();
         int shown = Math.min(ROWS, rows.size()), caret = row(field.caret());
         // The row that's being written in is always in sight.
-        first = Math.clamp(first, Math.max(0, caret - shown + 1), caret);
+        first = Within.of(first, Math.max(0, caret - shown + 1), caret);
         first = Math.min(first, rows.size() - shown);
         float top = textTop();
         if (field.text.isEmpty()) c.text(hint, x, top + 0.75F, SIZE, soft != 0 ? soft : Canvas.SOFT);

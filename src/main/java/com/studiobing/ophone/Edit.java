@@ -123,7 +123,7 @@ final class Edit {
                 float u = place[0] * wide, v = place[1] * high;
                 int color;
                 if (soft) color = between(source, wide, high, u - 0.5F, v - 0.5F);
-                else color = MemoryUtil.memGetInt(source + ((long) Math.clamp((int) v, 0, high - 1) * wide + Math.clamp((int) u, 0, wide - 1)) * 4);
+                else color = MemoryUtil.memGetInt(source + ((long) Within.of((int) v, 0, high - 1) * wide + Within.of((int) u, 0, wide - 1)) * 4);
                 MemoryUtil.memPutInt(at, color | 0xFF000000);
             }
         }
@@ -133,7 +133,7 @@ final class Edit {
 
     private static int between(long source, int wide, int high, float u, float v) {
         int x = (int) Math.floor(u), y = (int) Math.floor(v), right = Math.round((u - x) * 256), down = Math.round((v - y) * 256);
-        int x1 = Math.clamp(x, 0, wide - 1), x2 = Math.clamp(x + 1, 0, wide - 1), y1 = Math.clamp(y, 0, high - 1), y2 = Math.clamp(y + 1, 0, high - 1);
+        int x1 = Within.of(x, 0, wide - 1), x2 = Within.of(x + 1, 0, wide - 1), y1 = Within.of(y, 0, high - 1), y2 = Within.of(y + 1, 0, high - 1);
         int a = MemoryUtil.memGetInt(source + ((long) y1 * wide + x1) * 4), b = MemoryUtil.memGetInt(source + ((long) y1 * wide + x2) * 4);
         int c = MemoryUtil.memGetInt(source + ((long) y2 * wide + x1) * 4), d = MemoryUtil.memGetInt(source + ((long) y2 * wide + x2) * 4), color = 0;
         for (int shift = 0; shift < 24; shift += 8) {

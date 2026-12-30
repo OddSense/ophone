@@ -148,11 +148,11 @@ final class Deck {
         aim = Math.round(middle + Math.clamp(speed.x * 150 / STEP, -3, 3));
         // However short it was, a flick is to the next one.
         if (Math.abs(speed.x) > Pull.FLICK && aim == before) aim += Math.signum(speed.x);
-        aim = Math.clamp(aim, 0, most());
+        aim = Within.of(aim, 0, most());
     }
 
     void wheel(float by) {
-        aim = middle = Math.clamp(middle + by * 0.5F, 0, most());
+        aim = middle = Within.of(middle + by * 0.5F, 0, most());
         wheeled = Util.getMeasuringTimeMs();
     }
 
@@ -161,12 +161,12 @@ final class Deck {
         float x = at(app), y = TOP - pulled;
         // It doesn't show anything by itself anymore after this.
         if (page != null && page.app == app) phone.stills.take(app, phone::scene);
-        gone.add(new Gone(app, phone.stills.release(app), x, y, Math.clamp(speed, SLOWEST, FASTEST)));
+        gone.add(new Gone(app, phone.stills.release(app), x, y, Within.of(speed, SLOWEST, FASTEST)));
         phone.end(app);
         places.remove(app);
         touched = null;
         pulled = 0;
-        aim = Math.clamp(Math.round(middle), 0, most());
+        aim = Within.of(Math.round(middle), 0, most());
         emptied = phone.recents().isEmpty();
     }
 
@@ -231,7 +231,7 @@ final class Deck {
     }
 
     private void move(boolean list, List<App> all, float seconds) {
-        if (Util.getMeasuringTimeMs() - wheeled > 160) aim = Math.clamp(Math.round(aim), 0, most());
+        if (Util.getMeasuringTimeMs() - wheeled > 160) aim = Within.of(Math.round(aim), 0, most());
         if (!down) {
             middle = Phone.toward(middle, aim, seconds * 11);
             pulled = Phone.toward(pulled, 0, seconds * 13);

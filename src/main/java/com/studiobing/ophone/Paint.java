@@ -409,7 +409,7 @@ final class Paint {
             int color = Canvas.mix(first, last, part);
             if (strong < 1) color = Math.round((color >>> 24) * strong) << 24 | color & 0xFFFFFF;
             for (int k = 0; k < 4; k++) {
-                place(shift, Math.clamp(x + right * far[k], room.left, room.right), Math.clamp(y - up * far[k], room.top, room.bottom), depth);
+                place(shift, Within.of(x + right * far[k], room.left, room.right), Within.of(y - up * far[k], room.top, room.bottom), depth);
                 now[k * 2] = atX;
                 now[k * 2 + 1] = atY;
             }
@@ -478,7 +478,7 @@ final class Paint {
         float edge = 0.5F / scale(), inside = Math.min(edge, thin / 2), strong = Math.min(1, thin / (2 * edge));
         boolean any = false;
         for (int i = 0; i < n; i++) {
-            float x = Math.clamp(px[i] - nx[i] * inside, room.left, room.right), y = Math.clamp(py[i] - ny[i] * inside, room.top, room.bottom);
+            float x = Within.of(px[i] - nx[i] * inside, room.left, room.right), y = Within.of(py[i] - ny[i] * inside, room.top, room.bottom);
             in[i * 5] = x;
             in[i * 5 + 1] = y;
             if (i > 0 && Math.abs(y - in[1]) > 1e-4F) any = true;
@@ -487,7 +487,7 @@ final class Paint {
             place(shift, x, y, depth);
             in[i * 5 + 2] = atX;
             in[i * 5 + 3] = atY;
-            place(shift, Math.clamp(px[i] + nx[i] * edge, room.left, room.right), Math.clamp(py[i] + ny[i] * edge, room.top, room.bottom), depth);
+            place(shift, Within.of(px[i] + nx[i] * edge, room.left, room.right), Within.of(py[i] + ny[i] * edge, room.top, room.bottom), depth);
             out[i * 2] = atX;
             out[i * 2 + 1] = atY;
         }
@@ -541,7 +541,7 @@ final class Paint {
     void rows(float[] lefts, float[] rights, float[] ys, Room room, int color) {
         Batch to = plain();
         for (int i = 0; i < ys.length - 1; i++) {
-            float from = Math.clamp(ys[i], room.top, room.bottom), end = Math.clamp(ys[i + 1], room.top, room.bottom);
+            float from = Within.of(ys[i], room.top, room.bottom), end = Within.of(ys[i + 1], room.top, room.bottom);
             if (from >= end) continue;
             corner(to, lefts[i], from, color);
             corner(to, lefts[i + 1], end, color);
@@ -581,7 +581,7 @@ final class Paint {
             float light = strong * (0.14F + (out > 0 ? 0.86F * out * out : 0.5F * out * out));
             int bright = Math.clamp(Math.round(255 * light), 0, 255);
             for (int k = 0; k < 4; k++) {
-                place(shift, Math.clamp(px[at] + nx[at] * far[k], room.left, room.right), Math.clamp(py[at] + ny[at] * far[k], room.top, room.bottom), depth);
+                place(shift, Within.of(px[at] + nx[at] * far[k], room.left, room.right), Within.of(py[at] + ny[at] * far[k], room.top, room.bottom), depth);
                 now[k * 2] = atX;
                 now[k * 2 + 1] = atY;
             }
@@ -836,14 +836,14 @@ final class Paint {
                 int a = side, b = side + 1;
                 float ya = y[a], per = (v[b] - v[a]) / (y[b] - ya), va = v[a];
                 for (int i = a; i <= b; i++) {
-                    float cut = Math.clamp(y[i], text.room.top, text.room.bottom);
+                    float cut = Within.of(y[i], text.room.top, text.room.bottom);
                     v[i] = va + (cut - ya) * per;
                     y[i] = cut;
                 }
             }
             float first = x[0], across = (u[3] - u[0]) / (x[3] - first), start = u[0];
             for (int i = 0; i < 4; i++) {
-                x[i] = Math.clamp(x[i], text.room.left, text.room.right);
+                x[i] = Within.of(x[i], text.room.left, text.room.right);
                 u[i] = start + (x[i] - first) * across;
             }
             for (int i = 0; i < 4; i++) {
@@ -851,7 +851,7 @@ final class Paint {
                 if (text.shine != null) {
                     float right = text.shift.x + (text.x + x[i] * text.size) * text.shift.size - Pose.GLASS_X, below = text.shift.y + (text.y + y[i] * text.size) * text.shift.size - Pose.GLASS_Y;
                     // Sixteen steps for each dot of the picture, which is upside down.
-                    light[i] = Math.clamp((int) (right * 16), 0, Pose.GLASS_WIDTH * 16 - 1) | Math.clamp((int) ((Pose.GLASS_HEIGHT - below) * 16), 0, Pose.GLASS_HEIGHT * 16 - 1) << 16;
+                    light[i] = Within.of((int) (right * 16), 0, Pose.GLASS_WIDTH * 16 - 1) | Within.of((int) ((Pose.GLASS_HEIGHT - below) * 16), 0, Pose.GLASS_HEIGHT * 16 - 1) << 16;
                 }
                 to.vertex(text.paint.atX, text.paint.atY, 0).color(color[i]).texture(u[i], v[i]).light(light[i] & 0xFFFF, light[i] >>> 16);
             }

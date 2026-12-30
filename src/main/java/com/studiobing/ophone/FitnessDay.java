@@ -90,7 +90,7 @@ final class FitnessDay {
         FitnessDay day = new FitnessDay(date, goals);
         String[] parts = text.split("\\|", -1);
         String[] first = parts[0].split(",");
-        for (int i = 0; i < goals.length && i < first.length; i++) day.goals[i] = Math.clamp((int) number(first[i]), 1, 100_000);
+        for (int i = 0; i < goals.length && i < first.length; i++) day.goals[i] = Within.of((int) number(first[i]), 1, 100_000);
         if (first.length > goals.length) day.told = (int) number(first[goals.length]);
         float[][] all = day.all();
         for (int i = 0; i < all.length && i + 1 < parts.length; i++) {

@@ -156,7 +156,7 @@ final class FilmRecorder {
             try {
                 data = PRESS.get().pack(to, easel.width, easel.height, quality);
                 double wanted = BUDGET * pace / 1000;
-                quality = Math.clamp(quality + (data.length > wanted * 1.12 ? -2 : data.length < wanted * 0.9 ? 1 : 0), LEAST, BEST);
+                quality = Within.of(quality + (data.length > wanted * 1.12 ? -2 : data.length < wanted * 0.9 ? 1 : 0), LEAST, BEST);
             } catch (RuntimeException e) {
                 OPhone.LOG.warn("oPhone couldn't pack a picture of a video", e);
             } finally {

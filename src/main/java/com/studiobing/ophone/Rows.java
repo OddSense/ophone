@@ -87,7 +87,7 @@ final class Rows {
 
     private void words(String text, float x, float room, int color) {
         // A little smaller before anything's cut off.
-        float size = Math.clamp(room / Math.max(1, c.width(text)), TEXT * 0.82F, TEXT);
+        float size = Within.of(room / Math.max(1, c.width(text)), TEXT * 0.82F, TEXT);
         c.text(c.fit(text, size, room), x, middle(y, size), size, color);
     }
 

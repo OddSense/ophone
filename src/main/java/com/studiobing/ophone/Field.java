@@ -107,7 +107,7 @@ final class Field {
 
     /** Puts the caret there. */
     void put(int at) {
-        caret = Math.clamp(at, 0, text.length());
+        caret = Within.of(at, 0, text.length());
         all = false;
     }
 

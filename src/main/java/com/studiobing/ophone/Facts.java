@@ -32,6 +32,8 @@ final class Facts {
         /** How wide it is for its height, before it was edited. */
         float shape = Photos.SHAPE;
         boolean selfie, screen, imported, loved;
+        /** Put together in Clips, and only out of things from the game. */
+        boolean made;
         float zoom = 1;
         /** Of a video, in milliseconds, or 0. */
         int length;
@@ -54,6 +56,11 @@ final class Facts {
         /** Whether anything's known about where it was. */
         boolean placed() {
             return home != null || biome != null;
+        }
+
+        /** Whether all of it was made in the game: with the phone's camera, or out of what that has made. */
+        boolean game() {
+            return (dimension != null || made) && !imported && !screen;
         }
 
         /** Who can be seen, and where they are now that it's edited. Whoever was cut off isn't in it anymore. */

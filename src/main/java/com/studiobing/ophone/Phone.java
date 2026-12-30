@@ -624,7 +624,7 @@ public final class Phone {
             // Its messages only come while it's running.
             if (listens() && online() && web.ready()) web.background(Site.DISCORD);
         }
-        if (page != null && where != Where.AWAY && !locked || page instanceof CameraPage) page.tick();
+        if (page != null && where != Where.AWAY && !locked || page instanceof CameraPage) safely(page::tick);
 
         float loudness = settings.loudness() * client.options.getSoundVolume(SoundCategory.MASTER);
         boolean talks = calls.state() == Calls.State.TALKING;
@@ -773,6 +773,15 @@ public final class Phone {
     void place(Places.Place place) {
         open(App.MAPS);
         if (page instanceof MapsPage maps) maps.look(place);
+    }
+
+    /** Puts a place into a message. @param to who gets it, or null if that has to be chosen first */
+    void share(Pin pin, @Nullable String to) {
+        open(App.MESSAGES);
+        if (!(page instanceof MessagesPage in)) return;
+        NewMessage.Along along = new NewMessage.Along(null, pin);
+        if (to == null) in.fresh(along);
+        else in.choose(chats.talk(to), along);
     }
 
     void open(App app) {
@@ -1089,7 +1098,7 @@ public final class Phone {
     /** @param mouseX where the mouse is in real pixels, or -1 while playing */
     void draw(DrawContext context, double mouseX, double mouseY) {
         move();
-        draw(context, mouseX, mouseY, true);
+        safely(() -> draw(context, mouseX, mouseY, true));
     }
 
     /** Only the hand, for a picture where something else is between it and the phone. */
@@ -1104,7 +1113,7 @@ public final class Phone {
 
     /** The phone that belongs to that hand. */
     void front(DrawContext context, double mouseX, double mouseY) {
-        draw(context, mouseX, mouseY, false);
+        safely(() -> draw(context, mouseX, mouseY, false));
     }
 
     private static Shell.@Nullable Holder holder() {
@@ -1167,6 +1176,46 @@ public final class Phone {
         sign(context, client);
         films.drawn();
         snaps.drawn();
+    }
+
+    // ---------------------------------------------------------------- when something goes wrong
+
+    /** For tests, which want to see it. */
+    static boolean strict;
+    private long fell;
+
+    /** What goes wrong in an app only closes the app, like on a real phone, and never the whole game. @return whether it worked */
+    boolean safely(Runnable what) {
+        try {
+            what.run();
+            return true;
+        } catch (RuntimeException e) {
+            if (strict) throw e;
+            fall(e);
+            return false;
+        }
+    }
+
+    private void fall(RuntimeException why) {
+        App app = page == null ? null : page.app;
+        // Once is enough for something that goes wrong in every picture.
+        long now = Util.getMeasuringTimeMs();
+        if (fell == 0 || now - fell > 1000) OPhone.LOG.error("oPhone had to close {}", app == null ? "itself" : app, why);
+        fell = now;
+        again = Canvas.bare = false;
+        spots = List.of();
+        leaving = null;
+        try {
+            shade.deck.leave();
+            shade.over = Shade.Over.NONE;
+            if (app == null) away(MinecraftClient.getInstance());
+            else end(app);
+        } catch (RuntimeException e) {
+            OPhone.LOG.error("oPhone couldn't close it either", e);
+            page = null;
+            if (app != null) pages.remove(app);
+            where = Where.AWAY;
+        }
     }
 
     /** Whatever the phone shows, or if it's away: nobody listens without a sign somewhere. */

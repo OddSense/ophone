@@ -236,6 +236,11 @@ class MessagesTest {
             assertEquals(pin, Pin.read(pin.text()));
         }
         for (String not : List.of("X 12, Y 64", "I'm at X 12, Y 64, Z -33", "X 12, Y 64, Z -33 come here", "X 999999999999, Y 1, Z 1", "")) assertNull(Pin.read(not), not);
+        // One from the map has a name, and maybe no height.
+        for (Pin pin : List.of(new Pin(1, 2, 3, Pin.NETHER, "Dropped Pin"), new Pin(-7, null, 9, Pin.OVERWORLD, "Noor's Farm"), new Pin(-7, null, 9, "some_mod:deep"))) assertEquals(pin, Pin.read(pin.text()), pin.text());
+        assertEquals("Dropped Pin: X 1, Y 2, Z 3 in the Nether", new Pin(1, 2, 3, Pin.NETHER, "Dropped Pin").text());
+        assertEquals("Base 2: X 1, Z 3", new Pin(1, null, 3, Pin.OVERWORLD, ": Base: 2").text().replace("  ", " "));
+        assertEquals("X 1, Z 3", new Pin(1, null, 3, Pin.OVERWORLD, " : ").text());
 
         try (Scene scene = new Scene("location"); Side milo = scene.friend("Milo")) {
             Phone phone = scene.phone;
@@ -308,6 +313,97 @@ class MessagesTest {
             phone.talk("Milo");
             finger.pause(600);
             scene.shots.take("dark");
+        }
+    }
+
+    /** A pin from the map, for somebody from the last conversations and for somebody who's chosen in Messages. */
+    @Test
+    @EnabledIfSystemProperty(named = "behind", matches = ".+")
+    void placesFromMaps() throws Exception {
+        try (Scene scene = new Scene("share-place"); Side milo = scene.friend("Milo"); Side juno = scene.friend("Juno")) {
+            Phone phone = scene.phone;
+            Finger finger = scene.finger;
+            Chats chats = scene.chats;
+            scene.on();
+            milo.far.text(scene.account.id(), "where's the village", null);
+            Chats.Talk talk = chats.talk("Milo");
+            scene.until("there's a conversation", () -> talk.lines.size() == 1);
+            phone.notices.hide();
+            phone.open(App.MAPS);
+            finger.pause(900);
+            // Drops one, and there's a button for it on its card.
+            finger.click(Canvas.X + 22, Canvas.Y + 62);
+            finger.pause(500);
+            scene.shots.take("dropped");
+            scene.shots.large("card");
+            float share = Canvas.RIGHT - 18.5F, card = Canvas.BOTTOM - 43 + 8.5F;
+            finger.click(share, card);
+            finger.pause(600);
+            scene.shots.take("sheet");
+            scene.shots.large("sheet");
+            // Away again without anything, by a press on the map.
+            finger.click(Canvas.MIDDLE, Canvas.Y + 45);
+            finger.pause(400);
+            assertEquals(App.MAPS, finger.app());
+            scene.shots.take("closed");
+            finger.click(share, card);
+            finger.pause(500);
+            // To the last one there was a conversation with.
+            finger.click(Canvas.X + 3 + (Canvas.WIDTH - 6) / 8F, Canvas.BOTTOM - 90 + 28);
+            finger.pause(900);
+            assertEquals(App.MESSAGES, finger.app());
+            assertTrue(milo.letters.isEmpty(), "nothing goes out before it's sent");
+            scene.shots.take("waits");
+            finger.type("dig here");
+            finger.key(GLFW.GLFW_KEY_ENTER);
+            scene.until("both are there", () -> milo.letters.size() == 2);
+            Letter came = milo.letters.stream().filter(one -> one.view() != null).findFirst().orElseThrow();
+            Pin pin = Pin.read(came.text());
+            assertNotNull(pin);
+            assertEquals("Dropped Pin", pin.name());
+            assertTrue(came.text().startsWith("Dropped Pin: X "), came.text());
+            // It's on a house, so that's its roof.
+            assertEquals(phone.atlas.top(pin.x(), pin.z()) + 1, pin.y());
+            assertTrue(pin.y() > Stage.ground(pin.x(), pin.z()) + 3, pin.text());
+            assertEquals("Dropped Pin", Chats.words(talk.lines.get(1)));
+            finger.pause(400);
+            scene.shots.take("sent");
+            scene.shots.large("sent");
+
+            // One with a name from them, which the map and a waypoint keep.
+            milo.far.text(scene.account.id(), new Pin(pin.x() + 9, 70, pin.z() - 4, pin.world(), "Milo's Farm").text(), null, came.view());
+            scene.until("theirs", () -> talk.lines.size() == 4);
+            finger.pause(500);
+            scene.shots.take("theirs");
+            finger.click(Canvas.X + 28, Canvas.END - 17);
+            finger.pause(600);
+            scene.shots.take("asks");
+            finger.key(GLFW.GLFW_KEY_ENTER);
+            finger.pause(500);
+            assertEquals("Milo's Farm", phone.places.all().getLast().name());
+
+            // A saved one to somebody else, who's chosen in Messages.
+            phone.look().dark = true;
+            phone.place(phone.places.all().getLast());
+            finger.pause(900);
+            scene.shots.take("saved");
+            finger.click(share, card);
+            finger.pause(600);
+            scene.shots.take("dark");
+            finger.click(Canvas.X + 3 + (Canvas.WIDTH - 6) / 8F, Canvas.BOTTOM - 90 + 21 + 22 + 8);
+            finger.pause(900);
+            assertEquals(App.MESSAGES, finger.app());
+            scene.shots.take("to whom");
+            finger.type("Juno");
+            finger.pause(300);
+            finger.key(GLFW.GLFW_KEY_ENTER);
+            finger.pause(700);
+            scene.shots.take("for Juno");
+            finger.key(GLFW.GLFW_KEY_ENTER);
+            scene.until("Juno has it", () -> !juno.letters.isEmpty());
+            assertEquals("Milo's Farm", Pin.read(juno.texts().getFirst()).name());
+            finger.pause(400);
+            scene.shots.take("Juno");
         }
     }
 
@@ -432,7 +528,13 @@ class MessagesTest {
             finger.click(Canvas.MIDDLE, Canvas.BOTTOM - 23);
             assertTrue(phone.look().toldListed && phone.look().listed);
             scene.until("in it now", () -> scene.relay.events.toString().contains(scene.account.id().toString()));
+            // Somebody on the same server who only looks like they had a phone. Nobody's in the list because of that.
+            chats.everyone.knows("Kai", true);
+            assertTrue(chats.everyone.phones().contains("Kai"));
             scene.until("all of them", () -> phone.roster.all().size() == all.size());
+            finger.pause(700);
+            assertEquals(all.size(), phone.roster.all().size());
+            assertTrue(phone.roster.all().stream().noneMatch(one -> one.name.equals("Kai")), "being on the same server isn't enough");
             finger.pause(500);
             scene.shots.take("the way there");
             finger.click(Canvas.MIDDLE, Canvas.LARGE + ROW / 2);

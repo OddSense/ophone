@@ -209,7 +209,7 @@ final class LockScreen {
     }
 
     static void clock(Canvas c, LocalDateTime now, int font, float middle, float y, float size, int color) {
-        Letters letters = Letters.CLOCKS[Math.clamp(font, 0, Letters.CLOCKS.length - 1)];
+        Letters letters = Letters.CLOCKS[Within.of(font, 0, Letters.CLOCKS.length - 1)];
         String time = Canvas.TIME.format(now);
         float wide = letters.width(time) * size, most = Canvas.WIDTH - 12;
         if (letters == Letters.TALL) size *= 1.25F;

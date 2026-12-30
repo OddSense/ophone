@@ -29,7 +29,7 @@ final class PlayersView extends MessagesPage.View {
             c.fade(Canvas.X, BAR - 9, Canvas.WIDTH, Canvas.BOTTOM - BAR + 9, 0, Canvas.BACK & 0xFFFFFF, Canvas.BACK & 0xFFFFFF | 0xB8000000, Canvas.BACK & 0xFFFFFF | 0xF0000000);
             c.spot(Canvas.X, BAR, Canvas.WIDTH, Canvas.BOTTOM - BAR, () -> {
             });
-            // Without that, it's only whoever is on the same server.
+            // Without that, nobody's in it.
             boolean off = !phone.look().anywhere && phone.chats.far.able();
             if (off) c.link(Canvas.say("turn_on"), BAR - 9, () -> page.consent.ask(null));
             ContactsPage.bar(c, view.search, Canvas.X + SIDE, BAR, Canvas.WIDTH - 2 * SIDE, 11);

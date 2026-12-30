@@ -69,15 +69,8 @@ final class Sharing {
 
     void draw(Canvas c, float seconds) {
         pull.go(open, seconds * 15);
-        if (pull.part < 0.004F) return;
-        c.cover();
-        c.rect(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, Math.round(0x66 * pull.part) << 24);
-        c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, this::close);
         float top = Canvas.BOTTOM - high;
-        c.lower((1 - pull.part) * high, () -> {
-            c.box(Canvas.X, top, Canvas.WIDTH, high + 12, 8.5F, Canvas.isDark() ? 0xFF1C1C1E : 0xFFF2F2F7);
-            c.spot(Canvas.X, top, Canvas.WIDTH, high, () -> {
-            });
+        sheet(c, pull.part, high, this::close, () -> {
             c.clip(top + 19, Canvas.BOTTOM);
             if (albums) albums(c, top + 21 - scroll.at);
             else actions(c, top + 21 - scroll.at);
@@ -86,23 +79,43 @@ final class Sharing {
         });
     }
 
+    /** What's behind everything else, on this sheet and on the one for places. */
+    static void sheet(Canvas c, float part, float high, Runnable away, Runnable what) {
+        if (part < 0.004F) return;
+        c.cover();
+        c.rect(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, Math.round(0x66 * part) << 24);
+        c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, away);
+        float top = Canvas.BOTTOM - high;
+        c.lower((1 - part) * high, () -> {
+            c.box(Canvas.X, top, Canvas.WIDTH, high + 12, 8.5F, Canvas.isDark() ? 0xFF1C1C1E : 0xFFF2F2F7);
+            c.spot(Canvas.X, top, Canvas.WIDTH, high, () -> {
+            });
+            what.run();
+        });
+    }
+
     private void head(Canvas c, float top) {
-        c.box(Canvas.MIDDLE - 5, top + 2, 10, 1, 0.5F, Canvas.FAINT);
         Photos.Shown small = phone.photos.small(photos.getFirst());
         if (small != null) PhotosPage.picture(c, small, Canvas.X + 5, top + 6, 11, 11, 2);
         boolean one = photos.size() == 1;
         String title = albums ? Canvas.say("add_to_album") : one ? Canvas.say(Photos.video(photos.getFirst()) ? "video" : "one_photo_title") : Shelf.count(photos);
         String under = one && !albums ? Shelf.date(phone.photos.when(photos.getFirst()).toLocalDate()) : albums ? Shelf.count(photos) : "";
+        head(c, top, title, under, this::close);
+    }
+
+    /** The words at the top, next to a small picture, and the way out. */
+    static void head(Canvas c, float top, String title, String under, Runnable away) {
+        c.box(Canvas.MIDDLE - 5, top + 2, 10, 1, 0.5F, Canvas.FAINT);
         c.bold(c.boldFit(title, 0.44F, 36), Canvas.X + 19, top + (under.isEmpty() ? 10 : 7.6F), 0.44F, Canvas.INK);
         if (!under.isEmpty()) c.text(c.fit(under, 0.36F, 36), Canvas.X + 19, top + 12.6F, 0.36F, Canvas.SOFT);
         float middle = Canvas.RIGHT - 9.5F, y = top + 11;
-        boolean lit = c.lit(c.spot(middle - 6, y - 6, 12, 12, this::close));
+        boolean lit = c.lit(c.spot(middle - 6, y - 6, 12, 12, away));
         c.disc(middle, y, 4.4F, lit ? Canvas.GRAY : Canvas.isDark() ? 0xFF3A3A3C : 0xFFE3E3E8);
         c.mark(Canvas.Mark.CROSS, middle - 2.2F, y - 2.2F, 4.4F, Canvas.SOFT);
     }
 
-    private void app(Canvas c, App app, float middle, float y, Runnable action) {
-        boolean lit = c.lit(c.spot(middle - 7.5F, y - 1, 15, 19, () -> act(action)));
+    static void app(Canvas c, App app, float middle, float y, Runnable action) {
+        boolean lit = c.lit(c.spot(middle - 7.5F, y - 1, 15, 19, action));
         c.icon(app, middle - 5.5F, y, 11);
         if (lit) c.box(middle - 5.5F, y, 11, 11, 11 * Canvas.BEND, 0x30FFFFFF);
         c.centered(app.title(), middle, y + 12.8F, 0.32F, Canvas.INK);
@@ -125,8 +138,8 @@ final class Sharing {
         float x = Canvas.X + 13;
         drop(c, x, y + 1.5F);
         if (mine) {
-            if (one) app(c, App.MESSAGES, x += 16, y + 1.5F, () -> phone.open(App.MESSAGES, "send:" + first.getFileName()));
-            app(c, App.CLIPS, x + 16, y + 1.5F, () -> phone.open(App.CLIPS, "new:" + names()));
+            if (one) app(c, App.MESSAGES, x += 16, y + 1.5F, () -> act(() -> phone.open(App.MESSAGES, "send:" + first.getFileName())));
+            app(c, App.CLIPS, x + 16, y + 1.5F, () -> act(() -> phone.open(App.CLIPS, "new:" + names())));
         }
         y += 22;
         c.rect(Canvas.X, y - 1.5F, Canvas.WIDTH, 0.2F, Canvas.LINE);
@@ -151,15 +164,15 @@ final class Sharing {
     }
 
     private void fit(float content) {
-        high = Math.clamp(content + 28, 70, MOST);
+        high = Within.of(content + 28, 70, MOST);
         scroll.fit(content + 7, high - 21);
     }
 
-    private record Row(Canvas.Mark mark, String text, Runnable action) {
+    record Row(Canvas.Mark mark, String text, Runnable action) {
     }
 
-    /** Words on the left and their symbol on the right, as they are on this sheet and nowhere else. */
-    private static float card(Canvas c, List<Row> rows, float y) {
+    /** Words on the left and their symbol on the right, as they are when something's shared and nowhere else. */
+    static float card(Canvas c, List<Row> rows, float y) {
         float x = Canvas.X + 3.4F, wide = Canvas.WIDTH - 6.8F, high = rows.size() * ROW;
         c.box(x, y, wide, high, 5.6F, Canvas.isDark() ? 0xFF2C2C2E : 0xFFFFFFFF);
         for (int i = 0; i < rows.size(); i++) {
