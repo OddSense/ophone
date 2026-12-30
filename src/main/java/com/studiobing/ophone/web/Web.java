@@ -469,10 +469,35 @@ public final class Web {
                 Path bundle = program.getParent().getParent().getParent();
                 window = Chrome.window(Path.of("/usr/bin/open"), profile(), site.signIn, List.of("-W", "-n", "-a", bundle.toString(), "--args"));
             } else window = Chrome.window(program, profile(), site.signIn, List.of());
-            Process opened = window;
-            opened.onExit().thenRun(() -> run(() -> {
-                if (window == opened) signedIn(site);
-            }));
+            LOG.info("oPhone opened {} to sign in with {}", program.getFileName(), site.title);
+            watch(window, site);
+        });
+    }
+
+    /** Waits until the window is closed, whichever program it belongs to by then. */
+    void watch(Process opened, Site site) {
+        window = opened;
+        state = State.SIGNING_IN;
+        thread("oPhone window", () -> {
+            long started = System.nanoTime(), left = 0;
+            boolean seen = false, lived = false;
+            while (window == opened) {
+                long now = System.nanoTime();
+                boolean alive = opened.isAlive(), used = Lock.used(profile());
+                seen |= used;
+                lived |= alive && now - started > TimeUnit.SECONDS.toNanos(3);
+                if (alive || used) left = 0;
+                else if (left == 0) left = now;
+                else if (now - left > (seen || lived ? 500_000_000L : TimeUnit.SECONDS.toNanos(Chrome.RESTART))) break;
+                Chrome.pause(150);
+            }
+            boolean was = seen || lived;
+            run(() -> {
+                if (window != opened) return;
+                LOG.info("oPhone's window for {} is closed after {} seconds{}", site.title, (System.nanoTime() - started) / 1_000_000_000, was ? "" : ", it never opened");
+                if (was) signedIn(site);
+                else throw new IOException("The window didn't open, it ended with " + opened.exitValue());
+            });
         });
     }
 
@@ -485,13 +510,14 @@ public final class Web {
         Process process = window;
         window = null;
         if (process == null) return;
-        if (process.isAlive()) {
+        if (process.isAlive() || Lock.used(profile())) {
             ask(process);
-            if (!process.waitFor(6, TimeUnit.SECONDS)) {
-                long id = owner();
-                if (id > 0) ProcessHandle.of(id).ifPresent(ProcessHandle::destroyForcibly);
+            if (!Lock.free(profile(), 6) || !process.waitFor(2, TimeUnit.SECONDS)) {
+                LOG.warn("oPhone had to end the window for {}, which may have forgotten the account", site.title);
+                ProcessHandle.of(Lock.owner(profile())).ifPresent(ProcessHandle::destroyForcibly);
                 process.descendants().forEach(ProcessHandle::destroyForcibly);
                 process.destroyForcibly();
+                Lock.free(profile(), 3);
             }
         }
         // The site itself says whether that's true as soon as it's open.
@@ -502,23 +528,12 @@ public final class Web {
     /** Closes the window like its owner would, so it saves everything first. */
     private void ask(Process process) {
         try {
-            if (WINDOWS) new ProcessBuilder("taskkill", "/PID", String.valueOf(process.pid())).start();
-            else if (MAC) {
-                long id = owner();
-                if (id > 0) ProcessHandle.of(id).ifPresent(ProcessHandle::destroy);
-            } else process.destroy();
+            long id = Lock.owner(profile());
+            if (WINDOWS) new ProcessBuilder("taskkill", "/PID", String.valueOf(id > 0 ? id : process.pid())).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            else if (id > 0) ProcessHandle.of(id).ifPresent(ProcessHandle::destroy);
+            else if (!MAC) process.destroy();
         } catch (IOException e) {
             process.destroy();
-        }
-    }
-
-    /** Which program is using the folder, from the note Chrome leaves there. Not on Windows. */
-    private long owner() {
-        try {
-            String note = Files.readSymbolicLink(profile().resolve("SingletonLock")).toString();
-            return Long.parseLong(note.substring(note.lastIndexOf('-') + 1));
-        } catch (IOException | NumberFormatException | UnsupportedOperationException e) {
-            return -1;
         }
     }
 

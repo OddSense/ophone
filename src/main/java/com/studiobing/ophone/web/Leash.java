@@ -21,7 +21,7 @@ final class Leash {
 
     private static final int LIMITS = 9, SIZE = 144, FLAGS_AT = 16, KILL_WHEN_CLOSED = 0x2000, MAY_TIE_AND_END = 0x0101;
 
-    static AutoCloseable on(Process process) {
+    static AutoCloseable on(long program) {
         try {
             Kernel kernel = Native.load("kernel32", Kernel.class);
             Pointer job = kernel.CreateJobObjectW(null, null);
@@ -31,7 +31,7 @@ final class Leash {
             limits.clear();
             limits.setInt(FLAGS_AT, KILL_WHEN_CLOSED);
             kernel.SetInformationJobObject(job, LIMITS, limits, SIZE);
-            Pointer handle = kernel.OpenProcess(MAY_TIE_AND_END, false, (int) process.pid());
+            Pointer handle = kernel.OpenProcess(MAY_TIE_AND_END, false, (int) program);
             if (handle != null) {
                 if (!kernel.AssignProcessToJobObject(job, handle)) Web.LOG.warn("oPhone couldn't tie the browser to the game");
                 kernel.CloseHandle(handle);

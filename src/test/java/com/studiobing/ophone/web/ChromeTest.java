@@ -227,9 +227,8 @@ class ChromeTest {
     /** Closing the window to sign in relies on the note Chrome leaves about who's using the folder. */
     @Test
     void knowsWhoUsesTheFolder() throws Exception {
-        var owner = Web.class.getDeclaredMethod("owner");
-        owner.setAccessible(true);
-        long id = (long) owner.invoke(web);
+        assertTrue(Lock.used(profile.resolve("profile")));
+        long id = Lock.owner(profile.resolve("profile"));
         assertTrue(ProcessHandle.of(id).orElseThrow().info().commandLine().orElse("").contains(profile.toString()), "program " + id);
     }
 

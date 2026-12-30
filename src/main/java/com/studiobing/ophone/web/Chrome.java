@@ -25,6 +25,8 @@ final class Chrome {
 
     /** Twice as many pixels as the page is wide, like on a real phone, and the most that a tab can ask for. */
     static final int SHARPNESS = 2, SHARPEST = 4;
+    /** How long it may take to start itself again, in seconds. */
+    static final int RESTART = 15;
     private static final List<String> ALWAYS = List.of("--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-background-mode",
         "--disable-search-engine-choice-screen");
     /** Turning off all updates of its parts would also take away the one for protected videos, so only the large ones nobody needs here are off. */
@@ -34,7 +36,8 @@ final class Chrome {
         "--disable-backgrounding-occluded-windows", "--disable-features=Translate,MediaRouter,HardwareMediaKeyHandling,GlobalMediaControls,CalculateNativeWinOcclusion,"
             + "OptimizationHints,OptimizationGuideModelDownloading,OptimizationGuideOnDeviceModel");
 
-    private final Process process;
+    /** Not always the one that was started: {@link Lock}. */
+    private final ProcessHandle program;
     private final AutoCloseable leash;
     private final Map<Integer, CompletableFuture<JsonObject>> waiting = new ConcurrentHashMap<>();
     private final AtomicInteger ids = new AtomicInteger();
@@ -45,20 +48,37 @@ final class Chrome {
     final String version;
 
     Chrome(Path program, Path profile, List<String> more) throws IOException {
+        this(program, profile, more, Web.WINDOWS);
+    }
+
+    /** @param socket whether to talk to it over a socket, the way it has to be on Windows */
+    Chrome(Path file, Path profile, List<String> more, boolean socket) throws IOException {
         Files.createDirectories(profile);
-        List<String> command = new ArrayList<>(List.of(program.toString(), "--user-data-dir=" + profile));
+        List<String> command = new ArrayList<>(List.of(file.toString(), "--user-data-dir=" + profile));
         command.addAll(ALWAYS);
         command.addAll(HIDDEN);
         command.addAll(more);
         command.addAll(keys());
-        if (Web.WINDOWS) {
+        Process process;
+        if (socket) {
+            // It would only open another window there and end.
+            if (!free(profile)) throw new IOException("Something else uses the browser's folder, like another game or a window to sign in with");
             Path address = profile.resolve("DevToolsActivePort");
             Files.deleteIfExists(address);
             command.add("--remote-debugging-port=0");
             command.add("about:blank");
             process = clean(new ProcessBuilder(command)).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();
-            leash = Leash.on(process);
-            wire = Wire.socket(address(address), this::message, this::gone);
+            AutoCloseable first = Web.WINDOWS ? Leash.on(process.pid()) : () -> {
+            };
+            wire = Wire.socket(address(address, process, profile), this::message, this::gone);
+            ProcessHandle now = process.toHandle();
+            if (!process.isAlive()) {
+                now = restarted();
+                Web.LOG.info("oPhone's browser started itself again, which it does when the game runs as an administrator");
+                if (Web.WINDOWS) first = both(first, Leash.on(now.pid()));
+            }
+            program = now;
+            leash = first;
         } else {
             command.add("--remote-debugging-pipe");
             command.add("about:blank");
@@ -68,13 +88,14 @@ final class Chrome {
             leash = () -> {
             };
             wire = Wire.pipe(process.getInputStream(), process.getOutputStream(), this::message, this::gone);
+            program = process.toHandle();
         }
         try {
             String product = ask(null, "Browser.getVersion", new JsonObject(), 40).get("product").getAsString();
             version = product.replaceFirst(".*/(\\d+)\\..*", "$1");
         } catch (IOException | RuntimeException e) {
             // Nobody else knows about it yet.
-            process.destroyForcibly();
+            program.destroyForcibly();
             throw e;
         }
     }
@@ -106,17 +127,50 @@ final class Chrome {
         return builder;
     }
 
-    private URI address(Path file) throws IOException {
-        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(40);
-        while (System.nanoTime() < end && process.isAlive()) {
+    private static boolean free(Path profile) {
+        try {
+            return Lock.free(profile, 3);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    /** The one that answers, by its own word. */
+    private ProcessHandle restarted() throws IOException {
+        for (com.google.gson.JsonElement one : ask(null, "SystemInfo.getProcessInfo", new JsonObject(), 20).getAsJsonArray("processInfo")) {
+            JsonObject about = one.getAsJsonObject();
+            if (about.get("type").getAsString().equals("browser")) return ProcessHandle.of(about.get("id").getAsLong()).orElseThrow(() -> new IOException("The browser is gone"));
+        }
+        throw new IOException("The browser is gone");
+    }
+
+    private static AutoCloseable both(AutoCloseable one, AutoCloseable other) {
+        return () -> {
+            one.close();
+            other.close();
+        };
+    }
+
+    /** Where to talk to it. The program that was started may end before that, as long as another one goes on with the folder. */
+    private static URI address(Path file, Process process, Path profile) throws IOException {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(40), ended = 0;
+        while (System.nanoTime() < end) {
+            if (!process.isAlive()) {
+                if (process.exitValue() != 0) break;
+                if (ended == 0) ended = System.nanoTime();
+                if (System.nanoTime() - ended > TimeUnit.SECONDS.toNanos(RESTART) && !Lock.used(profile)) break;
+            }
             if (Files.isRegularFile(file)) {
                 List<String> lines = Files.readAllLines(file);
                 if (lines.size() >= 2) return URI.create("ws://127.0.0.1:" + Integer.parseInt(lines.get(0).trim()) + lines.get(1).trim());
             }
             pause(30);
         }
+        String why = process.isAlive() ? "" : ", it ended with " + process.exitValue();
         process.destroyForcibly();
-        throw new IOException("The browser didn't start");
+        ProcessHandle.of(Lock.owner(profile)).ifPresent(ProcessHandle::destroyForcibly);
+        throw new IOException("The browser didn't start" + why);
     }
 
     private void message(String text) {
@@ -147,7 +201,7 @@ final class Chrome {
     }
 
     boolean running() {
-        return !gone && process.isAlive();
+        return !gone && program.isAlive();
     }
 
     /** Doesn't wait for anything. */
@@ -188,19 +242,28 @@ final class Chrome {
     void close() {
         if (running()) send(null, "Browser.close", new JsonObject());
         try {
-            if (!process.waitFor(4, TimeUnit.SECONDS)) wire.close();
-            if (!process.waitFor(2, TimeUnit.SECONDS)) {
-                process.descendants().forEach(ProcessHandle::destroyForcibly);
-                process.destroyForcibly();
+            if (!ended(4)) wire.close();
+            if (!ended(2)) {
+                program.descendants().forEach(ProcessHandle::destroyForcibly);
+                program.destroyForcibly();
             }
         } catch (InterruptedException e) {
-            process.destroyForcibly();
+            program.destroyForcibly();
             Thread.currentThread().interrupt();
         }
         wire.close();
         try {
             leash.close();
         } catch (Exception ignored) {
+        }
+    }
+
+    private boolean ended(int seconds) throws InterruptedException {
+        try {
+            program.onExit().get(seconds, TimeUnit.SECONDS);
+            return true;
+        } catch (TimeoutException | java.util.concurrent.ExecutionException e) {
+            return !program.isAlive();
         }
     }
 
