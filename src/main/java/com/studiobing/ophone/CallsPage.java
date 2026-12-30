@@ -395,7 +395,7 @@ final class CallsPage extends Page {
             under(c, Canvas.Mark.CALL, "accept", Canvas.RIGHT - 18, 122, Canvas.GREEN, this::accept);
         } else if (busy) {
             // At the side, where nobody can press them, they'd only be in the way.
-            if (state == Calls.State.TALKING && phone.up()) {
+            if (state == Calls.State.TALKING && phone.used()) {
                 boolean muted = calls.muted(), off = calls.shown() == Calls.Shows.NOTHING;
                 float step = (Canvas.WIDTH - 4) / 4F, at = Canvas.X + 2 + step / 2;
                 c.glassButton(muted ? Canvas.Mark.MIC_OFF : Canvas.Mark.MIC, "mute", at, ROW_Y, BUTTON, muted, calls::mute);
@@ -403,7 +403,7 @@ final class CallsPage extends Page {
                 c.glassButton(Canvas.Mark.FLIP, "flip", at + 2 * step, ROW_Y, BUTTON, calls.shown() == Calls.Shows.BACK, calls::flip);
                 c.glassButton(Canvas.Mark.CHAT, "message", at + 3 * step, ROW_Y, BUTTON, false, () -> phone.talk(calls.name()));
             }
-            if (phone.up()) under(c, Canvas.Mark.HANG_UP, "end", Canvas.MIDDLE, 128, Canvas.RED, calls::hangUp);
+            if (phone.used()) under(c, Canvas.Mark.HANG_UP, "end", Canvas.MIDDLE, 128, Canvas.RED, calls::hangUp);
         }
     }
 
@@ -419,7 +419,7 @@ final class CallsPage extends Page {
     /** Next to each other and as large as there's room for. The player is the last one, and the first ones get the most room when it doesn't come out even. */
     private void all(Canvas c, List<Calls.Other> there) {
         int count = there.size() + 1, across = count > 8 ? 3 : 2, rows = (count + across - 1) / across;
-        float left = Canvas.X + 2, top = Canvas.TOP + 15, wide = Canvas.WIDTH - 4, high = ((phone.up() ? ROW_Y - 3 : Canvas.END - 1) - top - GAP * (rows - 1)) / rows;
+        float left = Canvas.X + 2, top = Canvas.TOP + 15, wide = Canvas.WIDTH - 4, high = ((phone.used() ? ROW_Y - 3 : Canvas.END - 1) - top - GAP * (rows - 1)) / rows;
         for (int i = 0, row = 0; row < rows; row++) {
             int in = row == 0 ? count - (rows - 1) * across : across;
             float each = (wide - GAP * (in - 1)) / in, y = top + row * (high + GAP);
@@ -445,7 +445,7 @@ final class CallsPage extends Page {
             Contacts.face(c, who.name, x + wide / 2 - size / 2, y + high / 2 - size / 2 - 1, size);
         }
         // Too small to read when the phone's at the side.
-        if (phone.up()) {
+        if (phone.used()) {
             c.fade(x, y + high - 9, wide, 9, CORNER, 0, 0x80000000);
             float at = x + 2.4F, line = y + high - 5;
             if (who.muted()) {

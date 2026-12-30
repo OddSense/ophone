@@ -80,7 +80,7 @@ final class CameraPage extends Page {
     @Override
     void start(String how) {
         if (phone.films.filming()) return;
-        if (how.equals("selfie") != selfie) flip();
+        if (how.equals("selfie") != selfie) turn();
         to(how.equals("video") ? Mode.VIDEO : Mode.PHOTO);
     }
 
@@ -121,7 +121,12 @@ final class CameraPage extends Page {
         }
     }
 
+    /** One that's still turning has to get there first. */
     void flip() {
+        if (Util.getMeasuringTimeMs() - flipped >= FLIP) turn();
+    }
+
+    private void turn() {
         soften();
         flipped = Util.getMeasuringTimeMs();
         selfie = !selfie;
@@ -133,7 +138,7 @@ final class CameraPage extends Page {
 
     /** Remembers what's there now, out of focus, for the way to something else. */
     private void soften() {
-        soft.take(++pictures, -1, c -> finder.draw(c, Canvas.X, Canvas.Y, Canvas.WIDTH, high(mode), selfie));
+        soft.take(++pictures, -1, c -> finder.draw(c, Canvas.X, Canvas.Y, Canvas.WIDTH, high(mode)));
     }
 
     private void to(Mode other) {
@@ -393,7 +398,7 @@ final class CameraPage extends Page {
 
     private void picture(Canvas c, long now, float top, float high, float shape) {
         float turn = Math.clamp((now - flipped) / (float) FLIP, 0, 1), side = Math.abs((float) Math.cos(Math.PI * turn)), wide = Canvas.WIDTH * side, x = Canvas.MIDDLE - wide / 2;
-        if (turn >= 0.5F && turn < 1 || turn >= 1) finder.draw(c, x, top, wide, high, selfie);
+        if (turn >= 0.5F && turn < 1 || turn >= 1) finder.draw(c, x, top, wide, high);
         // On its way it's only as sharp as something that moves.
         float blur = turn < 1 ? turn < 0.5F ? 1 : 1 - (turn - 0.5F) * 2 : 1 - shape;
         if (blur > 0.01F && soft.ready()) {

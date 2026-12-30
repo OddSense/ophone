@@ -1,6 +1,7 @@
 package com.studiobing.ophone.web;
 
 import com.google.gson.JsonObject;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -88,6 +89,37 @@ public final class Web {
         void picture(Site site, Wants what);
     }
 
+    /**
+     * What a music site is playing.
+     *
+     * @param cover  the address of its picture, or nothing
+     * @param length in seconds, or 0 if nobody knows
+     * @param at     how far it was in it when it said so
+     * @param since  when that was
+     */
+    public record Song(Site site, String title, String artist, String cover, double length, double at, boolean playing, boolean skips, boolean rewinds, long since) {
+        public double position() {
+            double now = playing ? at + (System.nanoTime() - since) / 1e9 : at;
+            return length > 0 ? Math.min(now, length) : now;
+        }
+
+        /** The same one, going on or not. */
+        Song now(boolean playing) {
+            return playing == this.playing ? this : new Song(site, title, artist, cover, length, position(), playing, skips, rewinds, System.nanoTime());
+        }
+    }
+
+    /** What can be done about a song, with the names that browsers have for it. */
+    public enum Sing {
+        PLAY("play"), PAUSE("pause"), SKIP("nexttrack"), REWIND("previoustrack");
+
+        final String action;
+
+        Sing(String action) {
+            this.action = action;
+        }
+    }
+
     public volatile Listener listener;
 
     private final Path folder;
@@ -108,6 +140,8 @@ public final class Web {
     private volatile Process window;
     private volatile boolean awake = true, dark = true;
     private volatile Site walled;
+    /** The music site that has been playing last. */
+    private volatile Tab singer;
 
     public Web(Path folder, Memory memory, List<String> more) {
         this.folder = folder;
@@ -163,10 +197,46 @@ public final class Web {
         return tab != null && tab.typing;
     }
 
-    /** Whether a video or a song on the site can be heard right now. */
+    /** Whether a video on the site can be heard right now. Songs are on their own: {@link #song}. */
     public boolean loud() {
         Tab tab = open;
-        return awake && tab != null && tab.loud;
+        return awake && tab != null && tab.loud && !tab.site.music();
+    }
+
+    /** The song on a music site, also with its app closed. Null before the first one, and once the app is gone for good. */
+    public @Nullable Song song() {
+        Tab tab = singer;
+        return tab == null || tab.over || tabs.get(tab.site) != tab ? null : tab.song;
+    }
+
+    public boolean sings() {
+        Song song = song();
+        return song != null && song.playing;
+    }
+
+    /** Whether it only waits for the end of a call. */
+    public boolean holds() {
+        Tab tab = singer;
+        return tab != null && tab.held && song() != null;
+    }
+
+    public void sing(Sing what) {
+        Tab tab = singer;
+        if (tab != null && song() != null) tab.sing(what);
+    }
+
+    /** Stops the song because something else wants to be heard. */
+    public void still() {
+        Tab tab = singer;
+        if (tab == null) return;
+        tab.held = false;
+        if (sings()) tab.sing(Sing.PAUSE);
+    }
+
+    /** Whether the song has to wait for the end of a call. */
+    public void hold(boolean hold) {
+        Tab tab = singer;
+        if (tab != null && song() != null) tab.hold(hold);
     }
 
     /** Stops whatever plays on the site. */
@@ -303,7 +373,16 @@ public final class Web {
     public void background(Site site) {
         if (tabs.containsKey(site) || state != State.FINE) return;
         run(() -> {
-            if (!tabs.containsKey(site) && state == State.FINE && memory.linked(site)) make(chrome(), site);
+            if (tabs.containsKey(site) || state != State.FINE || !memory.linked(site)) return;
+            make(chrome(), site);
+            if (open != null && awake) open.front();
+        });
+    }
+
+    /** The site on the glass is in front again, after something else was opened for a moment. */
+    void front() {
+        run(() -> {
+            if (open != null && awake) open.front();
         });
     }
 
@@ -572,6 +651,13 @@ public final class Web {
             run(() -> {
                 if (wanted == site) show(site);
             });
+        };
+        tab.onSong = () -> {
+            Tab before = singer;
+            if (before == tab || !tab.sings()) return;
+            singer = tab;
+            // Only one of them at a time.
+            if (before != null && before.sings()) before.sing(Sing.PAUSE);
         };
         tab.onNote = (title, text, number) -> {
             Listener to = listener;

@@ -72,7 +72,7 @@ final class TalkView extends MessagesPage.View {
 
     @Override
     void tick() {
-        if (phone.up()) phone.chats.read(talk);
+        if (phone.used()) phone.chats.read(talk);
     }
 
     @Override

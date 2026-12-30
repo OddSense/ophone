@@ -41,6 +41,12 @@ class LensTest {
             Thread.sleep(32);
         }
         Studio.save(Studio.read(own.picture()), new File(folder, "lens-back.png"));
+        // As wide as the game shows a selfie on the whole window. The camera is as far away there.
+        for (int i = 0; i < 60; i++) {
+            own.film(me, true, 1600, 900, 0.65F / (float) Reach.WIDE);
+            Thread.sleep(32);
+        }
+        Studio.save(Studio.read(own.picture()), new File(folder, "lens-selfie.png"));
         stage.world.everybody().remove(me);
         var noor = stage.visit("Noor", -24, 12, 80);
         noor.setPitch(25);

@@ -66,22 +66,22 @@ final class Lives {
 
         @Override
         public boolean on() {
-            return phone.music.playing() && phone.music.song() != null;
+            return phone.player().playing() && phone.player().title() != null;
         }
 
         @Override
         public App app() {
-            return App.MUSIC;
+            return phone.player().app();
         }
 
         @Override
         public void lead(Canvas c, float x, float y, float size) {
-            c.art(phone.music.song().album().cover(), x, y, size, size, size * 0.25F, Canvas.WHITE);
+            phone.player().cover(c, x, y, size, size * 0.25F);
         }
 
         @Override
         public void trail(Canvas c, float right, float y, float high) {
-            MusicPage.wave(c, right - high, y + 0.2F, high - 0.4F, Canvas.mix(phone.music.song().album().above(), Canvas.WHITE, 0.45F), true);
+            MusicPage.wave(c, right - high, y + 0.2F, high - 0.4F, Canvas.mix(phone.player().color(), Canvas.WHITE, 0.45F), true);
         }
 
         @Override
@@ -96,8 +96,7 @@ final class Lives {
 
         @Override
         public void tap(Phone phone) {
-            phone.open(App.MUSIC);
-            if (phone.page() instanceof MusicPage page) page.show();
+            phone.player().open(phone);
         }
     }
 

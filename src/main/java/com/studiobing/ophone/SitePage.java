@@ -95,7 +95,7 @@ final class SitePage extends Page {
     void tick() {
         if (ticks++ % 20 == 0) ready = web.ready();
         // Nobody holds a key for it anymore.
-        if (!phone.up()) web.release();
+        if (!phone.used()) web.release();
         if (waiting && sheet() == Sheet.SITE) show();
         if (sheet() == Sheet.SITE) {
             still();
@@ -403,7 +403,7 @@ final class SitePage extends Page {
 
     /** Whether the site films, so there are buttons for that. */
     private boolean films() {
-        return sheet() == Sheet.SITE && web.filming(site) && phone.up();
+        return sheet() == Sheet.SITE && web.filming(site) && phone.used();
     }
 
     /** The middle of a button that far from the top, at the right side of whatever way up the phone is. */

@@ -170,7 +170,7 @@ final class Films {
 
     /** What the camera sees now, if it's time for that. */
     void see(Viewfinder finder) {
-        if (camera != null) camera.frame(c -> finder.draw(c, Canvas.X, Canvas.Y, Canvas.WIDTH, Easel.high(WIDTH, HEIGHT), false));
+        if (camera != null) camera.frame(c -> finder.draw(c, Canvas.X, Canvas.Y, Canvas.WIDTH, Easel.high(WIDTH, HEIGHT)));
     }
 
     void cut() {

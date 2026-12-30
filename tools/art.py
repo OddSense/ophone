@@ -328,6 +328,8 @@ APPS = {
     'snapchat': (plain((0, '#fffc00'), (1, '#fffc00')), [Layer(traced('snapchat', '#000000'), flat=True), Layer(traced('snapchat', None, '#ffffff'), flat=True)]),
     'amazon': (plain((0, '#ecbc83'), (1, '#ecbc83')), [parcel('#000000', '#7a4a10')]),
     'twitch': (plain((0, '#9146ff'), (1, '#9146ff')), chat('#000')),
+    'spotify': (plain((0, '#000000'), (1, '#000000')), [Layer(traced('spotify', 'url(#t)'), '#02b64c', fade('t', (0, '#00e058'), (1, '#00d74f')), shadow=0, edge=.45)]),
+    'ytmusic': (PAPER, [Layer('<circle cx="50" cy="50" r="38.180" fill="#ff0033"/>', flat=True), Layer('<circle cx="50" cy="50" r="22.780" fill="none" stroke="#fff" stroke-width="2.200"/><path fill="#fff" d="M42.600 38.700L62.150 50L42.600 61.300z"/>', flat=True)]),
     'uber': (plain((0, '#000000'), (1, '#000000')), [Layer(traced('uber', '#ffffff'), flat=True)]),
     'ubereats': (plain((0, '#06c167'), (1, '#06c167')), [Layer(traced('ubereats', '#000000'), flat=True)]),
     'doordash': (SILK, [Layer(traced('doordash', '#ff320a'), '#ff7a4e', shadow=.9, edge=.4)]),
@@ -376,7 +378,7 @@ EVENING = {
     'blocks': (NIGHT, [puzzle('#050506', ((0, '#222224'), (1, '#0f0f10')))]),
     'snapchat': (NIGHT, [Layer(traced('snapchat', None, '#fffc00'), flat=True)]), 'amazon': (NIGHT, [parcel('#ffa31a', '#000000')]), 'twitch': (NIGHT, chat('#9146ff')), 'prime': ('#4cb5ff', '#1a86f5'), 'paramount': ('#4f9bff', '#1a6cff'),
     'crunchyroll': ('#ff983f', '#fa6d0a'), 'roblox': ('#6796ff', '#2f66ff'),
-    'clips': [('#ffffff', '#e9eaee'), ('#3a3a3d', '#2c2c2f'), ('#ff9468', '#e23a86'), ('#ffffff', '#f4f4f6')], 'capcut': ('#ffffff', '#f0f0f3'), 'uber': ('#ffffff', '#f2f2f4'), 'ubereats': ('#0fd077', '#06c167'), 'pluto': ('#fff200', '#fff200'),
+    'clips': [('#ffffff', '#e9eaee'), ('#3a3a3d', '#2c2c2f'), ('#ff9468', '#e23a86'), ('#ffffff', '#f4f4f6')], 'capcut': ('#ffffff', '#f0f0f3'), 'uber': ('#ffffff', '#f2f2f4'), 'spotify': ('#2be86c', '#17c653'), 'ubereats': ('#0fd077', '#06c167'), 'pluto': ('#fff200', '#fff200'),
 }
 # White glass that's more than one number for each layer.
 def cut(id, holes): return f'<mask id="{id}" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><rect x="-10" y="-10" width="120" height="120" fill="#fff"/><g fill="#000">{holes}</g></mask>'
@@ -401,7 +403,7 @@ CLEAR = {
     'snapchat': [None, 1], 'clips': [1, .3, .97, 0], 'youtube': [.95, 0], 'tiktok': [.5, .5, 1], 'photos': '+.52', 'store': '+.68', 'settings': [.5, 1], 'weather': [.62, .97], 'maps': [.34, .34, .62, .3, .62, .42, .95, 0], 'notes': [.95, None, .75], 'calculator': [.95, .28, .06, .4],
     'camera': '<circle cx="50" cy="50" r="37.500" fill="none" stroke="#fff" stroke-width="5"/><circle cx="50" cy="50" r="31" fill="#fff" fill-opacity=".3"/><circle cx="50" cy="50" r="15" fill="#fff" fill-opacity=".62"/><path d="M31 44A20 20 0 0 1 44 31" fill="none" stroke="#fff" stroke-width="4.500" stroke-linecap="round"/>',
     'clock': DIAL.format(ink='#fff', dim='rgba(255,255,255,.62)'), 'compass': '<circle cx="50" cy="50" r="41.700" fill="#fff" fill-opacity=".1" stroke="#fff" stroke-opacity=".4" stroke-width=".6"/>' + rose('#fff', 'rgba(255,255,255,.45)', 'rgba(255,255,255,.5)') + TIP.replace('#ff4044', '#fff'), 'memos': [.62, 1, .85], 'contacts': '<circle cx="43.750" cy="50" r="31.600" fill="#fff" fill-opacity=".38"/><path fill="#fff" d="M19.900 70.800A35.500 35.500 0 0 1 67.600 70.800A31.650 31.650 0 0 1 19.900 70.800z"/><ellipse cx="43.850" cy="42.500" rx="12.850" ry="13.400" fill="#fff"/><path fill="#fff" fill-opacity=".9" d="M87.500 0H100V33.350H87.500z"/><path fill="#fff" fill-opacity=".62" d="M87.500 33.350H100V66.600H87.500z"/><path fill="#fff" fill-opacity=".38" d="M87.500 66.600H100V100H87.500z"/>',
-    'gmail': [.62, 1], 'twitch': [.45, 1], 'fitness': RINGS_CLEAR, 'nytgames': CROSS_CLEAR, 'amazon': PARCEL_CLEAR, 'gemini': down('t', 12, 88, (0, '#fff'), (1, '#fff', .72)) + f'<g fill="url(#t)">{STAR}</g>',
+    'gmail': [.62, 1], 'ytmusic': [.5, 1], 'twitch': [.45, 1], 'fitness': RINGS_CLEAR, 'nytgames': CROSS_CLEAR, 'amazon': PARCEL_CLEAR, 'gemini': down('t', 12, 88, (0, '#fff'), (1, '#fff', .72)) + f'<g fill="url(#t)">{STAR}</g>',
     'duolingo': OWL_CLEAR, 'libby': READER_CLEAR, 'peacock': PEACOCK_CLEAR, 'chess': [None, .5, .9, 1], 'netflix': [.55, None, 1], 'geometry': DASH_CLEAR, 'blocks': '<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><rect width="100" height="100" fill="#fff"/><path fill="#000" d="M22 13.600H96.700V40.400H72.400V64.700H46.300V40.400H22z"/></mask>' + '<g mask="url(#m)">{}</g>{}'.format(*bricks(lambda kind: pale(.62), pale(1.150))),
 }
 

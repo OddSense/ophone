@@ -178,6 +178,14 @@ public final class TestWorld extends ServerWorld {
         unsafe.putFloat(object, unsafe.objectFieldOffset(field(owner, name, true)), value);
     }
 
+    public static void putDouble(Class<?> owner, Object object, String name, double value) throws Exception {
+        unsafe.putDouble(object, unsafe.objectFieldOffset(field(owner, name, true)), value);
+    }
+
+    public static void putLong(Class<?> owner, Object object, String name, long value) throws Exception {
+        unsafe.putLong(object, unsafe.objectFieldOffset(field(owner, name, true)), value);
+    }
+
     public void fill(int fromX, int fromY, int fromZ, int toX, int toY, int toZ, BlockState state) {
         for (BlockPos pos : BlockPos.iterate(fromX, fromY, fromZ, toX, toY, toZ)) setBlockState(pos, state, 0, 0);
     }

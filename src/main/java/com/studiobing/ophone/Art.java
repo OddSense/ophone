@@ -41,14 +41,19 @@ final class Art {
     private static CompletableFuture<List<NativeImage>> read(String name) {
         return read.computeIfAbsent(name, one -> CompletableFuture.supplyAsync(() -> {
             try (var in = MinecraftClient.getInstance().getResourceManager().open(OPhone.id("textures/gui/" + one + ".png"))) {
-                List<NativeImage> sizes = new ArrayList<>();
-                sizes.add(NativeImage.read(in));
-                while (Math.min(sizes.getLast().getWidth(), sizes.getLast().getHeight()) > 24 && sizes.size() < 5) sizes.add(half(sizes.getLast()));
-                return sizes;
+                return sizes(NativeImage.read(in));
             } catch (IOException e) {
                 throw new IllegalStateException("oPhone's picture " + one + " is missing", e);
             }
         }, Util.getMainWorkerExecutor()));
+    }
+
+    /** All of its sizes, the largest one first. */
+    static List<NativeImage> sizes(NativeImage image) {
+        List<NativeImage> sizes = new ArrayList<>();
+        sizes.add(image);
+        while (Math.min(sizes.getLast().getWidth(), sizes.getLast().getHeight()) > 24 && sizes.size() < 5) sizes.add(half(sizes.getLast()));
+        return sizes;
     }
 
     /** Half as large. */
@@ -75,7 +80,14 @@ final class Art {
     static GpuTextureView view(String name) {
         GpuTextureView view = views.get(name);
         if (view != null) return view;
-        List<NativeImage> sizes = read(name).join();
+        view = upload(name, read(name).join());
+        views.put(name, view);
+        read.remove(name);
+        return view;
+    }
+
+    /** Onto the graphics chip. The pictures are gone after that. */
+    static GpuTextureView upload(String name, List<NativeImage> sizes) {
         NativeImage first = sizes.getFirst();
         var device = RenderSystem.getDevice();
         GpuTexture texture = device.createTexture("oPhone " + name, GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING, TextureFormat.RGBA8, first.getWidth(), first.getHeight(), 1, sizes.size());
@@ -84,10 +96,7 @@ final class Art {
             device.createCommandEncoder().writeToTexture(texture, one, i, 0, 0, 0, one.getWidth(), one.getHeight(), 0, 0);
             one.close();
         }
-        view = device.createTextureView(texture);
-        views.put(name, view);
-        read.remove(name);
-        return view;
+        return device.createTextureView(texture);
     }
 
     static GpuSampler smooth() {

@@ -31,8 +31,8 @@ abstract class PlayerEntityModelMixin extends BipedEntityModel<PlayerEntityRende
                 return;
             }
             var camera = client.gameRenderer.getCamera();
-            float far = camera == null ? 1.9F : (float) camera.getCameraPos().distanceTo(client.player.getCameraPosVec(camera.getLastTickProgress()));
-            reach = Reach.selfie(client.player.getMainArm().getOpposite(), state, Math.clamp(far, 0.3F, 1.9F));
+            float most = Reach.far(-state.pitch), far = camera == null ? most : (float) camera.getCameraPos().distanceTo(client.player.getCameraPosVec(camera.getLastTickProgress()));
+            reach = Reach.selfie(client.player.getMainArm().getOpposite(), state, Math.clamp(far, 0.3F, most), OPhone.phone().corner());
         }
         reach.pose(state, leftArm, rightArm);
     }

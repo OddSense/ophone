@@ -116,7 +116,7 @@ final class Cutting {
         if (montage.pieces.isEmpty()) return;
         pause();
         songs.quiet();
-        phone.music.pause();
+        phone.still();
         if (head.position >= montage.seconds() - 0.02) head.position = 0;
         mixer = new Mixer(montage.copy(), phone.photos::named, phone.music.speaker::open);
         head.play(mixer, mixer.samples());

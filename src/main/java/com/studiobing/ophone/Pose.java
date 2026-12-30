@@ -31,10 +31,10 @@ record Pose(float x, float y, float scale, float yaw, float pitch, float roll) {
 
     /** Held in the corner while playing. Side is -1 for the left hand and 1 for the right one. */
     static Pose hand(float width, float height, int side) {
-        float scale = Math.min(height * 0.54F / HEIGHT, width * 0.26F / WIDTH);
+        float scale = Math.min(height * 0.655F / HEIGHT, width * 0.3F / WIDTH);
         // Leaves room for the hand on its side.
-        float fromEdge = scale * (WIDTH / 2F + 38) + height * 0.02F;
-        return new Pose(side < 0 ? fromEdge : width - fromEdge, height * 0.93F - scale * HEIGHT / 2, scale, side * -14, -7, side * -5);
+        float fromEdge = scale * (WIDTH / 2F + 60) + height * 0.02F;
+        return new Pose(side < 0 ? fromEdge : width - fromEdge, height * 0.96F - scale * HEIGHT / 2, scale, side * -16, -11, side * -4.5F);
     }
 
     /** Turned on its left side in front of the face, for wide videos. */
@@ -45,7 +45,7 @@ record Pose(float x, float y, float scale, float yaw, float pitch, float roll) {
 
     /** The same in the hand. */
     static Pose handWide(float width, float height, int side) {
-        float scale = Math.min(height * 0.66F / HEIGHT, width * 0.38F / HEIGHT), fromEdge = scale * (HEIGHT / 2F + 8);
+        float scale = Math.min(height * 0.74F / HEIGHT, width * 0.43F / HEIGHT), fromEdge = scale * (HEIGHT / 2F + 8);
         return new Pose(side < 0 ? fromEdge : width - fromEdge, height * 0.9F - scale * WIDTH / 2, scale, side * -8, -6, -90 + side * -2);
     }
 

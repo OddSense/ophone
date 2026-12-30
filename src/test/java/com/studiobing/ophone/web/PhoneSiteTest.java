@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @EnabledIfSystemProperty(named = "live", matches = ".+")
 class PhoneSiteTest {
     /** Put together like the real one of December 2026, with its own styles for where things go. */
-    private static final String CHAT = """
+    static final String CHAT = """
         <!doctype html><title>(3) Discord | #general</title><style>body{margin:0;--custom-guild-sidebar-width:375px!important}body{--custom-guild-list-width:72px}
         .container{display:flex;height:100vh;overflow:hidden;position:relative;width:100%}
         .base{flex-grow:1;overflow:hidden;position:relative;display:grid;grid-template-areas:"titleBar titleBar titleBar" "guildsList notice notice" "guildsList channelsList page";grid-template-columns:[start] min-content [guildsEnd] min-content [channelsEnd] 1fr [end];grid-template-rows:[top] 32px [titleBarEnd] min-content [noticeEnd] 1fr [end]}
@@ -52,6 +52,15 @@ class PhoneSiteTest {
             until(what, 5, () -> (last[0] = js(chat, "full()").getAsString()).equals(wide));
         } catch (AssertionError e) {
             throw new AssertionError(what + ": " + last[0] + " and not " + wide + ", " + js(chat, "document.documentElement.outerHTML.replace(/<script[^]*?<.script>/g,'').slice(0,200)+[...document.querySelectorAll('[data-phone]')].map(e=>e.tagName+e.id+e.className+'='+e.dataset.phone).join()+' '+!!document.getElementById('phone-style')").getAsString(), e);
+        }
+    }
+
+    /** Right between two pages there's nobody to answer. */
+    private static String at(Tab tab) {
+        try {
+            return tab.send("Runtime.evaluate", "expression", "document.readyState+location.host", "returnByValue", true).get(2, java.util.concurrent.TimeUnit.SECONDS).getAsJsonObject("result").get("value").getAsString();
+        } catch (Exception e) {
+            return "";
         }
     }
 
@@ -157,12 +166,39 @@ class PhoneSiteTest {
             until("the lists after loading", 5, () -> js(chat, seen).getAsString().equals("414,0,0,0") && js(chat, "list.offsetWidth").getAsInt() == 342);
             assertFalse(none[0]);
 
+            // Lists that are called something else, which once looked like the site for computers, and a wide column that somebody has made even wider.
+            js(chat, "document.body.style.setProperty('--custom-guild-sidebar-width','432px');document.querySelectorAll('[data-list-id^=private]').forEach(e=>e.dataset.listId='dms');general.dataset.listItemId='dms___7';const again=side.cloneNode(true);delete again.dataset.phone;side.replaceWith(again)");
+            layout(chat, "the lists with other names", "414,0,0,0");
+            js(chat, "general.onclick=()=>history.pushState({},'','/channels/@me/11');general.insertAdjacentHTML('beforebegin','<div id=group role=button aria-expanded=true data-list-item-id=channels___3>Text</div>');group.click()");
+            Thread.sleep(700);
+            assertEquals("414,0,0,0", js(chat, seen).getAsString(), "a group of channels only opens and closes");
+            js(chat, "general.click()");
+            layout(chat, "a chat out of them", "0,414,414,0");
+            web.back(() -> none[0] = true);
+            layout(chat, "back in the lists", "414,0,0,0");
+            js(chat, "document.querySelectorAll('[data-list-id]').forEach(e=>e.removeAttribute('data-list-id'));const last=side.cloneNode(true);delete last.dataset.phone;side.replaceWith(last)");
+            layout(chat, "no names at all", "414,0,0,0");
+            js(chat, "general.onclick=()=>history.pushState({},'','/channels/@me/12');general.click()");
+            layout(chat, "a chat without any names", "0,414,414,0");
+            Thread.sleep(1500);
+            assertEquals("0,414,414,0", js(chat, seen).getAsString(), "and it stays");
+            web.back(() -> none[0] = true);
+            layout(chat, "back in the lists without names", "414,0,0,0");
+            // The page comes later than the lists.
+            js(chat, "window.late=page;page.remove();const early=side.cloneNode(true);delete early.dataset.phone;side.replaceWith(early)");
+            Thread.sleep(700);
+            js(chat, "delete late.dataset.phone;document.querySelector('.content').append(late)");
+            layout(chat, "the page came later", "414,0,0,0");
+            assertFalse(none[0]);
+
             // A picture.
             web.open(Site.GOOGLE);
             until("the other site", 20, () -> tab(web) != null && tab(web) != chat);
             Tab tab = tab(web);
+            // Only once its own page is on the way, which would otherwise come after this one and stay.
+            until("its own page", 20, () -> at(tab).contains("google"));
             tab.go(here + "/");
-            until("it's there", 15, () -> js(tab, "document.readyState+location.host").getAsString().startsWith("complete127"));
+            until("it's there", 15, () -> at(tab).startsWith("complete127"));
             until("the video plays", 10, () -> js(tab, "v.videoWidth").getAsInt() == 640);
             Thread.sleep(400);
             web.touch(Web.Touch.DOWN, 60, 425);

@@ -42,7 +42,6 @@ abstract class GameRendererMixin {
     @Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
     private void ophone$zoom(Camera camera, float tickProgress, boolean changing, CallbackInfoReturnable<Float> info) {
         if (OPhone.phone() == null) return;
-        float zoom = OPhone.phone().optic();
-        if (zoom != 1) info.setReturnValue((float) Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians(info.getReturnValueF()) / 2) / zoom)));
+        info.setReturnValue(OPhone.phone().lens(info.getReturnValueF()));
     }
 }

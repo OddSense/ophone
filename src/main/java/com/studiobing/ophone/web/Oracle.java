@@ -76,6 +76,7 @@ public final class Oracle {
             return read(chrome, session, end);
         } finally {
             chrome.send(null, "Target.closeTarget", Tab.json("targetId", target));
+            web.front();
         }
     }
 

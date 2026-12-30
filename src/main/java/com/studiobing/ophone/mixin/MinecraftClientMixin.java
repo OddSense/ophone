@@ -18,11 +18,15 @@ abstract class MinecraftClientMixin {
         info.setReturnValue(false);
     }
 
-    @Inject(method = "doItemUse", at = @At("HEAD"), cancellable = true)
+    /** The first of the two is for a click. The other one goes on for as long as the button is down, which would turn the camera over and over. */
+    @Inject(method = "handleInputEvents", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/MinecraftClient;doItemUse()V", ordinal = 0))
     private void ophone$flip(CallbackInfo info) {
-        if (OPhone.phone() == null || !OPhone.phone().aiming()) return;
-        OPhone.phone().flip();
-        info.cancel();
+        if (OPhone.phone() != null && OPhone.phone().aiming()) OPhone.phone().flip();
+    }
+
+    @Inject(method = "doItemUse", at = @At("HEAD"), cancellable = true)
+    private void ophone$leaveItems(CallbackInfo info) {
+        if (OPhone.phone() != null && OPhone.phone().aiming()) info.cancel();
     }
 
     @Inject(method = "handleBlockBreaking", at = @At("HEAD"), cancellable = true)

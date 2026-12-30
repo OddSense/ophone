@@ -476,9 +476,9 @@ final class MusicPage extends Page {
     }
 
     /** One of the buttons that are only a picture. */
-    private static void press(Canvas c, Canvas.Mark mark, float x, float y, float size, Runnable action) {
-        boolean lit = c.lit(c.spot(x - size * 0.7F, y - size * 0.8F, size * 1.4F, size * 1.6F, action));
-        c.mark(mark, x - size / 2, y - size / 2, size, lit ? 0xB0FFFFFF : Canvas.WHITE);
+    private static void press(Canvas c, Canvas.Mark mark, float x, float y, float size, @Nullable Runnable action) {
+        boolean lit = action != null && c.lit(c.spot(x - size * 0.7F, y - size * 0.8F, size * 1.4F, size * 1.6F, action));
+        c.mark(mark, x - size / 2, y - size / 2, size, action == null ? 0x4DFFFFFF : lit ? 0xB0FFFFFF : Canvas.WHITE);
     }
 
     // ---------------------------------------------------------------- the song that's playing
@@ -595,37 +595,35 @@ final class MusicPage extends Page {
 
     /** What's playing with its buttons, for the lock screen and the controls. */
     static void card(Canvas c, Phone phone, float x, float y, float wide, int color) {
-        c.spot(x, y, wide, CARD, () -> {
-            phone.open(App.MUSIC);
-            if (phone.page() instanceof MusicPage page) page.show();
-        });
+        c.spot(x, y, wide, CARD, () -> phone.player().open(phone));
         c.glass(x, y, wide, CARD, 7, color);
         playing(c, phone, x, y, wide);
     }
 
     /** The same without the glass below it. */
     static void playing(Canvas c, Phone phone, float x, float y, float wide) {
-        Music music = phone.music;
-        Song song = music.song();
+        Player music = phone.player();
+        String song = music.title();
         float cover = 13, left = x + 4, middle = x + wide / 2;
         if (song == null) {
             c.box(left, y + 4, cover, cover, 2.4F, 0x33FFFFFF);
             c.mark(Canvas.Mark.NOTE, left + 3, y + 7, 7, 0x99FFFFFF);
-        } else c.art(song.album().cover(), left, y + 4, cover, cover, 2.4F, Canvas.WHITE);
+        } else music.cover(c, left, y + 4, cover, 2.4F);
         float text = left + cover + 3, room = x + wide - 4 - text - (song == null ? 0 : 8);
-        c.bold(c.boldFit(song == null ? Canvas.say("not_playing") : song.title(), 0.44F, room), text, y + (song == null ? 8.8F : 6), 0.44F, Canvas.WHITE);
-        double all = song == null ? 1 : song.seconds(), at = song == null ? 0 : Math.min(music.position(), all);
+        c.bold(c.boldFit(song == null ? Canvas.say("not_playing") : song, 0.44F, room), text, y + (song == null ? 8.8F : 6), 0.44F, Canvas.WHITE);
+        // Nobody knows how long something is that's live.
+        double all = music.length(), at = all > 0 ? Math.min(music.position(), all) : 0;
         if (song != null) {
-            c.text(c.fit(song.artist(), 0.39F, room), text, y + 11.4F, 0.39F, 0xB3FFFFFF);
+            c.text(c.fit(music.artist(), 0.39F, room), text, y + 11.4F, 0.39F, 0xB3FFFFFF);
             wave(c, x + wide - 9.5F, y + 7.6F, 5.5F, 0xE6FFFFFF, music.playing());
         }
-        bar(c, left, y + 21, wide - 8, (float) (at / all), false);
-        if (song != null) {
+        bar(c, left, y + 21, wide - 8, all > 0 ? (float) (at / all) : 0, false);
+        if (all > 0) {
             c.text(length(at), left, y + 22.8F, 0.28F, 0x99FFFFFF);
             c.right("-" + length(all - at), x + wide - 4, y + 22.8F, 0.28F, 0x99FFFFFF);
         }
-        press(c, Canvas.Mark.REWIND, middle - 15, y + 30, 7.5F, music::rewind);
+        press(c, Canvas.Mark.REWIND, middle - 15, y + 30, 7.5F, music.rewinds() ? music::rewind : null);
         press(c, music.playing() ? Canvas.Mark.PAUSE : Canvas.Mark.PLAY, middle, y + 30, 9.5F, music::toggle);
-        press(c, Canvas.Mark.SKIP, middle + 15, y + 30, 7.5F, music::skip);
+        press(c, Canvas.Mark.SKIP, middle + 15, y + 30, 7.5F, music.skips() ? music::skip : null);
     }
 }

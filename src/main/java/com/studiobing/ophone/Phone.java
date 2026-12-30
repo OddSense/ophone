@@ -40,6 +40,8 @@ public final class Phone {
     /** Chrome takes a lot of memory, so it's closed when nobody has looked at the phone for this long. */
     private static final int REST_AFTER = 20 * 60 * 10;
     private static final int VOLUME_SHOWN = 1400, OPENING = 230;
+    /** The middle of the hand that takes a selfie, from the middle of the phone and in its own pixels. */
+    private static final float GRIP_X = Pose.WIDTH / 2F - 3, GRIP_Y = Pose.HEIGHT / 2F + 2;
 
     final Settings settings;
     final Web web;
@@ -56,6 +58,9 @@ public final class Phone {
     final Weather weather = new Weather();
     final Notes notes;
     final Music music;
+    private final SitePlayer site;
+    /** Whether the last one to play something was a music site. */
+    private boolean theirs, sang;
     final Films films = new Films(this);
     final Fitness fitness;
     final Memos memos;
@@ -112,6 +117,8 @@ public final class Phone {
     /** How far out it is, how far it shows itself, how close to the face, and how far turned, on the way to where it should be. */
     private float out, close, turn;
     private long lastDrawn;
+    /** How long the last picture was there, in seconds. */
+    private float passed;
     private float lagYaw, lagPitch;
     private long volumeShown = -VOLUME_SHOWN;
     private Pose pose = new Pose(0, 0, 1, 0, 0, 0);
@@ -124,6 +131,7 @@ public final class Phone {
     public final Beam beam = new Beam(this);
     final Mirror mirror = new Mirror(this);
     public final Spare spare = new Spare(this);
+    public final Beside beside = new Beside(this);
     /** What the server knows. */
     private Relay.@Nullable Show shown;
     boolean stopped;
@@ -143,6 +151,7 @@ public final class Phone {
         home = new Home(this);
         notes = new Notes(settings.folder().resolve("notes.json"));
         music = new Music(settings.folder().resolve("music.json"));
+        site = new SitePlayer(web);
         fitness = new Fitness(settings.folder().resolve("fitness.json"), new FitnessNews(this));
         memos = new Memos(this, settings.folder().resolve("memos.json"), photos.named("memos").getParent().resolveSibling("memos"));
         shade = new Shade(this);
@@ -165,7 +174,7 @@ public final class Phone {
             public void note(Site site, String title, String text, Runnable open) {
                 MinecraftClient.getInstance().execute(() -> {
                     App app = App.of(site);
-                    if (!has(app) || !settings.discord() || up() && !locked && page != null && page.app == app) return;
+                    if (!has(app) || !settings.discord() || used() && !locked && page != null && page.app == app) return;
                     notices.post(app, title, title, text, () -> {
                         open(app);
                         open.run();
@@ -322,7 +331,7 @@ public final class Phone {
         films.record(false);
         siri.stop();
         flashlight(false);
-        music.pause();
+        still();
         memos.rest();
         clock.hush();
         home();
@@ -430,6 +439,11 @@ public final class Phone {
         return where == Where.CLOSE || where == Where.AIM;
     }
 
+    /** Whether there's a finger for it: in front of the face, or at the side in front of the chat. */
+    boolean used() {
+        return up() || beside.front();
+    }
+
     /** Whether clicks take photos right now, and don't hit anything. */
     public boolean aiming() {
         return where == Where.AIM && !locked && page instanceof CameraPage;
@@ -467,8 +481,14 @@ public final class Phone {
     }
 
     /** How much closer the game should look at the world, for the camera. */
-    public float optic() {
+    float optic() {
         return page instanceof CameraPage camera ? camera.finder.optic(filming()) : 1;
+    }
+
+    /** How much the game shows from top to bottom, in degrees, with the camera's zoom. A selfie's lens is always the same, whatever the game is set to. */
+    public float lens(float usual) {
+        float zoom = optic();
+        return !selfie() && zoom == 1 ? usual : (float) Math.toDegrees(2 * Math.atan((selfie() ? Reach.WIDE : Math.tan(Math.toRadians(usual) / 2)) / zoom));
     }
 
     /** How much less the mouse should turn the player's head than usual. */
@@ -479,6 +499,14 @@ public final class Phone {
     /** Whether the player holds the phone out to be in the picture. */
     public boolean selfie() {
         return page instanceof CameraPage camera && camera.selfie();
+    }
+
+    /** Where the hand has to be in a selfie to hold the phone at its lower corner: to the side and down, for each block that the camera looks ahead. */
+    public Vector2f corner() {
+        var window = MinecraftClient.getInstance().getWindow();
+        float width = window.getFramebufferWidth(), height = window.getFramebufferHeight();
+        Pose phone = Pose.close(width, height);
+        return new Vector2f(phone.scale() * GRIP_X, phone.y() - height / 2 + phone.scale() * GRIP_Y).mul((float) Reach.WIDE * 2 / height);
     }
 
     public void shoot() {
@@ -569,22 +597,38 @@ public final class Phone {
         // Being silent is about ringing, and whoever has picked up wants to hear something.
         if (talks && calls.wire() instanceof Talking talking) talking.loud(settings.volume() * settings.volume());
         web.awake(where != Where.AWAY && (!locked || pulled) && !client.isPaused());
+        if (web.sings()) unused = 0;
         if (where == Where.AWAY && !resting && !listens() && web.state() == Web.State.FINE && unused++ > REST_AFTER) {
             resting = true;
             web.rest();
         }
     }
 
-    /** Only one thing at a time: a video stops the songs, a song stops the video, and a call stops both. */
+    /** Only one thing at a time: a video stops the songs, a song stops the video and every other song, and a call stops all of them. */
     private void music(MinecraftClient client) {
-        boolean video = web.loud();
+        boolean there = client.player != null && client.world != null, video = web.loud(), sings = web.sings();
         if (video && !loud) {
+            still();
+            memos.player.pause();
+        } else if (video && (music.playing() && !tunes || sings && !sang)) web.hush();
+        if (sings && !sang) {
             music.pause();
             memos.player.pause();
-        } else if (video && music.playing() && !tunes) web.hush();
+            theirs = true;
+        } else if (music.playing() && !tunes) {
+            web.still();
+            theirs = false;
+        }
         loud = video;
-        music.tick(client.player != null && client.world != null, calls.busy(), settings.loudness() * (siri.talks() ? 0.25F : 1));
+        music.tick(there, calls.busy(), settings.loudness() * (siri.talks() ? 0.25F : 1));
         tunes = music.playing();
+        if (!there) {
+            web.still();
+            web.awake(false);
+        }
+        web.hold(calls.busy());
+        sang = web.sings();
+        site.tick();
         memos.tick(client.player != null && client.world != null, calls.busy(), settings.loudness());
     }
 
@@ -595,7 +639,18 @@ public final class Phone {
 
     /** Whether the game's own music should wait. */
     public boolean plays() {
-        return music.playing();
+        return player().playing();
+    }
+
+    /** Whatever plays songs right now, or did last. */
+    Player player() {
+        return theirs && site.title() != null ? site : music;
+    }
+
+    /** Stops the songs, because something else wants to be heard. */
+    void still() {
+        music.pause();
+        web.still();
     }
 
     // ---------------------------------------------------------------- what's on it
@@ -821,7 +876,7 @@ public final class Phone {
         refuse();
         boolean aimed = where == Where.AIM;
         // It needs the finger for that.
-        if (aimed || where == Where.HAND) {
+        if (aimed || where == Where.HAND && !beside.front()) {
             where = Where.CLOSE;
             MinecraftClient.getInstance().setScreen(new PhoneScreen(this));
         }
@@ -879,7 +934,7 @@ public final class Phone {
 
     /** Whether somebody's looking at that conversation, so nobody has to tell them. */
     boolean reading(String name) {
-        return up() && !locked && page instanceof MessagesPage in && in.reading(name);
+        return used() && !locked && page instanceof MessagesPage in && in.reading(name);
     }
 
     int unread(App app) {
@@ -937,13 +992,56 @@ public final class Phone {
 
     /** @param mouseX where the mouse is in real pixels, or -1 while playing */
     void draw(DrawContext context, double mouseX, double mouseY) {
+        move();
+        draw(context, mouseX, mouseY, true);
+    }
+
+    /** Only the hand, for a picture where something else is between it and the phone. */
+    void hand(DrawContext context) {
+        move();
+        Shell.Holder holder = holder();
+        if (holder == null || !holds(holder)) return;
+        Paint paint = new Paint(context, pose);
+        Shell.arm(paint, holder, close, turn);
+        paint.finish();
+    }
+
+    /** The phone that belongs to that hand. */
+    void front(DrawContext context, double mouseX, double mouseY) {
+        draw(context, mouseX, mouseY, false);
+    }
+
+    private static Shell.@Nullable Holder holder() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        return client.player == null ? null : Shell.Holder.of(client.player, client);
+    }
+
+    /** Seen from behind, the player's own arm holds it. */
+    private static boolean holds(Shell.Holder holder) {
+        return holder.visible() && MinecraftClient.getInstance().options.getPerspective().isFirstPerson();
+    }
+
+    /** Once for every picture: where it is by now. */
+    private void move() {
         long now = System.nanoTime();
-        float seconds = Math.min((now - lastDrawn) / 1e9F, 0.1F);
+        passed = Math.min((now - lastDrawn) / 1e9F, 0.1F);
         lastDrawn = now;
         MinecraftClient client = MinecraftClient.getInstance();
-        out = toward(out, where == Where.AWAY ? 0 : 1, seconds * 11);
-        close = toward(close, up() ? 1 : 0, seconds * 13);
-        turn = toward(turn, sideways() ? 1 : 0, seconds * 11);
+        out = toward(out, where == Where.AWAY ? 0 : 1, passed * 11);
+        close = toward(close, up() ? 1 : 0, passed * 13);
+        turn = toward(turn, sideways() ? 1 : 0, passed * 11);
+        if (client.player != null) {
+            float yaw = client.player.getYaw(), pitch = client.player.getPitch();
+            if (Math.abs(yaw - lagYaw) > 90) lagYaw = yaw;
+            lagYaw = toward(lagYaw, yaw, passed * 14);
+            lagPitch = toward(lagPitch, pitch, passed * 14);
+        }
+        pose = pose(client);
+    }
+
+    private void draw(DrawContext context, double mouseX, double mouseY, boolean hand) {
+        float seconds = passed;
+        MinecraftClient client = MinecraftClient.getInstance();
         if (holds != 0 && Util.getMeasuringTimeMs() - held > 330) louder(holds * seconds * 0.6F);
         cameras.feed(where == Where.AWAY || locked || page == null ? null : page.app.site);
         cameras.call(where != Where.AWAY);
@@ -954,13 +1052,6 @@ public final class Phone {
             return;
         }
 
-        if (client.player != null) {
-            float yaw = client.player.getYaw(), pitch = client.player.getPitch();
-            if (Math.abs(yaw - lagYaw) > 90) lagYaw = yaw;
-            lagYaw = toward(lagYaw, yaw, seconds * 14);
-            lagPitch = toward(lagPitch, pitch, seconds * 14);
-        }
-        pose = pose(client);
         // As sharp as the window is.
         if (page instanceof SitePage) web.fine(up() ? Pose.wide(client.getWindow().getFramebufferWidth(), client.getWindow().getFramebufferHeight()).scale() * Pose.GLASS_HEIGHT : 0);
         Canvas.dress(look().dark);
@@ -969,8 +1060,9 @@ public final class Phone {
         Canvas.wall = Canvas.behind = battery.dead() ? null : wall.soft();
         Canvas.shine = battery.dead() ? null : wall.shine();
         Shell.look(look().body, lagYaw, lagPitch);
-        Shell.Holder holder = client.player == null ? null : Shell.Holder.of(client.player, client);
+        Shell.Holder holder = holder();
         Canvas canvas = new Canvas(new Paint(context, pose), mouseX < 0 ? null : pose.under(mouseX, mouseY));
+        if (hand && holder != null && holds(holder)) Shell.arm(canvas.paint, holder, close, turn);
         draw(canvas, holder, seconds);
         canvas.paint.finish();
         spots = canvas.spots;
@@ -999,10 +1091,7 @@ public final class Phone {
     boolean again;
 
     private void draw(Canvas c, Shell.@Nullable Holder holder, float seconds) {
-        // Seen from behind, the player's own arm holds it.
-        boolean hand = holder != null && holder.visible() && MinecraftClient.getInstance().options.getPerspective().isFirstPerson();
         float light = holder == null ? 1 : holder.light();
-        if (hand) Shell.arm(c.paint, holder, close, turn);
         Shell.body(c, this, light);
         List<Canvas.Spot> keys = new ArrayList<>(c.spots);
 
@@ -1069,7 +1158,7 @@ public final class Phone {
 
     /** What's behind the glass on a page. At the side of the window nobody sees whether that's a moment old. */
     com.mojang.blaze3d.textures.GpuTextureView under(Page page) {
-        under.take(page, !up() ? 250 : moves() ? 30 : 60, c -> {
+        under.take(page, !used() ? 250 : moves() ? 30 : 60, c -> {
             boolean was = again;
             again = Canvas.bare = true;
             try {

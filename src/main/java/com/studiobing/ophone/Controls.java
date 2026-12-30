@@ -490,33 +490,30 @@ final class Controls {
     }
 
     private void music(Canvas c, float x, float y, float wide, float high, boolean uses) {
-        Music music = phone.music;
-        Music.Song song = music.song();
-        if (uses) c.spot(x, y, wide, high, () -> {
-            phone.open(App.MUSIC);
-            if (phone.page() instanceof MusicPage page) page.show();
-        });
+        Player music = phone.player();
+        String song = music.title();
+        if (uses) c.spot(x, y, wide, high, () -> music.open(phone));
         c.glass(x, y, wide, high, 7.4F, GLASS);
         float cover = 9.6F, in = 2.6F, room = wide - 2 * in;
         if (song == null) {
             c.box(x + in, y + in, cover, cover, 2, 0x33FFFFFF);
             c.mark(Canvas.Mark.NOTE, x + in + 2.4F, y + in + 2.4F, 4.8F, 0x99FFFFFF);
         } else {
-            c.art(song.album().cover(), x + in, y + in, cover, cover, 2, Canvas.WHITE);
+            music.cover(c, x + in, y + in, cover, 2);
             MusicPage.wave(c, x + wide - in - 5, y + in + 1, 4.4F, 0xE6FFFFFF, music.playing());
         }
-        c.bold(c.boldFit(song == null ? Canvas.say("not_playing") : song.title(), 0.36F, room), x + in + 0.2F, y + 13.6F, 0.36F, Canvas.WHITE);
-        if (song != null) c.text(c.fit(song.artist(), 0.32F, room), x + in + 0.2F, y + 17.1F, 0.32F, 0x99FFFFFF);
+        c.bold(c.boldFit(song == null ? Canvas.say("not_playing") : song, 0.36F, room), x + in + 0.2F, y + 13.6F, 0.36F, Canvas.WHITE);
+        if (song != null) c.text(c.fit(music.artist(), 0.32F, room), x + in + 0.2F, y + 17.1F, 0.32F, 0x99FFFFFF);
         float middle = x + wide / 2, line = y + 23.2F, far = Math.min(8.4F, wide / 3);
-        small(c, Canvas.Mark.REWIND, middle - far, line, 5, uses, music::rewind);
+        small(c, Canvas.Mark.REWIND, middle - far, line, 5, uses, music.rewinds() ? music::rewind : null);
         small(c, music.playing() ? Canvas.Mark.PAUSE : Canvas.Mark.PLAY, middle, line, 5.6F, uses, music::toggle);
-        small(c, Canvas.Mark.SKIP, middle + far, line, 5, uses, music::skip);
+        small(c, Canvas.Mark.SKIP, middle + far, line, 5, uses, music.skips() ? music::skip : null);
     }
 
-    private static void small(Canvas c, Canvas.Mark mark, float x, float y, float size, boolean uses, Runnable action) {
-        boolean lit = uses && c.lit(c.spot(x - 4, y - 3.4F, 8, 6.8F, action));
+    private static void small(Canvas c, Canvas.Mark mark, float x, float y, float size, boolean uses, @Nullable Runnable action) {
+        boolean lit = uses && action != null && c.lit(c.spot(x - 4, y - 3.4F, 8, 6.8F, action));
         if (lit) c.disc(x, y, 3.6F, 0x33FFFFFF);
-        c.mark(mark, x - size / 2, y - size / 2, size, Canvas.WHITE);
+        c.mark(mark, x - size / 2, y - size / 2, size, action == null ? 0x59FFFFFF : Canvas.WHITE);
     }
 
     private static void slider(Canvas c, float x, float y, float wide, float high, float part, Canvas.Mark mark, int color) {

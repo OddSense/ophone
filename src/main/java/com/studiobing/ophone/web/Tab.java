@@ -4,6 +4,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import org.jspecify.annotations.Nullable;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -68,6 +70,15 @@ final class Tab implements Chrome.Events {
         void say(String title, String text, int number);
     }
 
+    /** What a music site is playing, or was playing before it stopped. */
+    volatile Web.@Nullable Song song;
+    /** The site stopped it by itself while nobody was looking, as YouTube does for everybody without Premium, or there's nothing left to play. */
+    volatile boolean over;
+    /** Stopped by a call, so it goes on after that. */
+    volatile boolean held;
+    /** Gets told when a song starts or stops. */
+    volatile Runnable onSong;
+
     /** Gets told when the site knows whether someone's signed in. */
     volatile Consumer<Boolean> onLinked;
     /** Gets told when the site wanted to go to an app store instead of doing what it was asked for. */
@@ -93,7 +104,7 @@ final class Tab implements Chrome.Events {
         pretend(chrome, session, computer);
         // They'd take room away from the page, which nothing on a phone does.
         if (computer) send("Emulation.setScrollbarsHidden", "hidden", true);
-        String helper = HELPER.replace("__APP__", site.id).replace("__COMPUTER__", String.valueOf(computer)).replace("__GAME__", String.valueOf(site.game())).replace("__VOLUME__", number(volume)).replace("__AWAKE__", String.valueOf(awake)).replace("__DARK__", String.valueOf(dark));
+        String helper = HELPER.replace("__APP__", site.id).replace("__COMPUTER__", String.valueOf(computer)).replace("__GAME__", String.valueOf(site.game())).replace("__MUSIC__", String.valueOf(site.music())).replace("__VOLUME__", number(volume)).replace("__AWAKE__", String.valueOf(awake)).replace("__DARK__", String.valueOf(dark));
         JsonArray stores = new JsonArray();
         for (String store : STORES) stores.add(json("urlPattern", store, "resourceType", "Document"));
         // On Google that's just another website.
@@ -102,6 +113,7 @@ final class Tab implements Chrome.Events {
         send("Runtime.addBinding", "name", "phoneSay", "executionContextName", WORLD);
         send("Runtime.addBinding", "name", "phoneMic");
         send("Page.addScriptToEvaluateOnNewDocument", "source", MEDIA);
+        if (site.music()) send("Page.addScriptToEvaluateOnNewDocument", "source", SONGS);
         if (site == Site.DISCORD) {
             send("Runtime.addBinding", "name", "phoneNote");
             send("Page.addScriptToEvaluateOnNewDocument", "source", NOTES);
@@ -257,7 +269,8 @@ final class Tab implements Chrome.Events {
                 JsonObject frame = params.getAsJsonObject("frame");
                 if (frame.has("parentId")) return;
                 url = frame.get("url").getAsString();
-                listening = filming = loud = video = false;
+                listening = filming = loud = video = held = false;
+                song = null;
                 turn();
             }
             case "Page.navigatedWithinDocument" -> {
@@ -290,6 +303,7 @@ final class Tab implements Chrome.Events {
                     return;
                 }
                 if (said.has("loud")) loud = said.get("loud").getAsBoolean();
+                if (said.has("song")) heard(said.getAsJsonObject("song"));
                 if (said.has("feed")) feed = said.get("feed").getAsBoolean();
                 if (said.has("sideways")) {
                     video = said.get("sideways").getAsBoolean();
@@ -368,6 +382,41 @@ final class Tab implements Chrome.Events {
         files = 0;
     }
 
+    // ---------------------------------------------------------------- songs
+
+    private void heard(JsonObject said) {
+        boolean plays = said.get("playing").getAsBoolean();
+        if (plays) over = false;
+        else if (!shown && sings()) over = true;
+        song = new Web.Song(site, text(said, "title"), text(said, "artist"), said.get("cover").getAsString(), Math.max(0, said.get("length").getAsDouble()), Math.max(0, said.get("at").getAsDouble()),
+            plays, said.get("skips").getAsBoolean(), said.get("rewinds").getAsBoolean(), System.nanoTime());
+        Runnable say = onSong;
+        if (say != null) say.run();
+    }
+
+    /** Whether a song is playing right now. */
+    boolean sings() {
+        Web.Song now = song;
+        return now != null && now.playing();
+    }
+
+    /** What the player sees changes right away, and the site says a moment later what came of it. */
+    void sing(Web.Sing what) {
+        Web.Song now = song;
+        held = false;
+        if (now != null && what != Web.Sing.SKIP && what != Web.Sing.REWIND) song = now.now(what == Web.Sing.PLAY);
+        // It may have been put to sleep with nothing playing.
+        if (what == Web.Sing.PLAY && !lively) awake(true);
+        helper("sing('" + what.action + "')");
+    }
+
+    /** Waits for the end of a call. */
+    void hold(boolean hold) {
+        if (hold == held || hold && !sings()) return;
+        sing(hold ? Web.Sing.PAUSE : Web.Sing.PLAY);
+        held = hold;
+    }
+
     private void linked(boolean is) {
         Consumer<Boolean> say = onLinked;
         if (say != null) say.accept(is);
@@ -405,8 +454,14 @@ final class Tab implements Chrome.Events {
         // Only then does it know that somebody's reading.
         send("Emulation.setFocusEmulationEnabled", "enabled", true);
         send("Page.setWebLifecycleState", "state", "active");
+        front();
         awake(true);
         stream();
+    }
+
+    /** Only a site that's in front may fill the screen. It loses that place whenever it's hidden and to every other one that's made, and never gets it back by itself. */
+    void front() {
+        send("Page.bringToFront");
     }
 
     private void stream() {
@@ -416,7 +471,7 @@ final class Tab implements Chrome.Events {
         send("Page.startScreencast", "format", "jpeg", "quality", 85, "maxWidth", Math.round(width() * sharp), "maxHeight", Math.round(height() * sharp));
     }
 
-    /** Stops the video and its sound, and leaves everything where it was. */
+    /** Stops the video and its sound, and leaves everything where it was. Songs go on, unless the site itself stops them when nobody's looking. */
     void hide() {
         shown = false;
         // A call goes on, like on every phone. Anything else has no reason to listen while it's closed.
@@ -426,7 +481,7 @@ final class Tab implements Chrome.Events {
         }
         // Nobody's on camera with the app closed.
         else if (filming) film("");
-        if (!listening || site != Site.DISCORD) awake(false);
+        if ((!listening || site != Site.DISCORD) && !sings()) awake(false);
         send("Page.stopScreencast");
         send("Emulation.setFocusEmulationEnabled", "enabled", false);
     }
@@ -492,7 +547,7 @@ final class Tab implements Chrome.Events {
         return object;
     }
 
-    private static final String HELPER = read("page.js"), NOTES = read("notes.js"), MEDIA = read("media.js"), SHARP = read("sharp.js");
+    private static final String HELPER = read("page.js"), NOTES = read("notes.js"), MEDIA = read("media.js"), SONGS = read("songs.js"), SHARP = read("sharp.js");
 
     static String read(String name) {
         try (InputStream in = Tab.class.getResourceAsStream("/assets/ophone/web/" + name)) {

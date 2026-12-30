@@ -18,8 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @EnabledIfSystemProperty(named = "live", matches = ".+")
 class FirstLookTest {
     private static final List<List<Site>> GROUPS = List.of(
-        List.of(Site.GEMINI, Site.NETFLIX, Site.CHESS, Site.AMAZON, Site.GMAIL),
-        List.of(Site.SNAPCHAT, Site.PRIME, Site.NYTGAMES, Site.DOORDASH, Site.HULU),
+        List.of(Site.GEMINI, Site.NETFLIX, Site.CHESS, Site.AMAZON, Site.GMAIL, Site.SPOTIFY),
+        List.of(Site.SNAPCHAT, Site.PRIME, Site.NYTGAMES, Site.DOORDASH, Site.HULU, Site.YTMUSIC),
         List.of(Site.CAPCUT, Site.DISNEY, Site.ROBLOX, Site.DUOLINGO, Site.MAX),
         List.of(Site.PEACOCK, Site.APPLETV, Site.LIBBY, Site.TWITCH, Site.UBER),
         List.of(Site.TUBI, Site.PLUTO, Site.PARAMOUNT, Site.CRUNCHYROLL, Site.UBEREATS));

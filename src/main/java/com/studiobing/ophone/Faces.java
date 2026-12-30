@@ -165,11 +165,13 @@ final class Faces {
         return skin != null && skin != 0 ? skin : NAMED[Math.floorMod(who.name.toLowerCase(Locale.ROOT).hashCode() * 31 >> 3, NAMED.length)];
     }
 
-    /** The strongest color of a skin, as soft as all the others, or 0 if it's only gray. */
+    /** The strongest color of a skin or of a cover, as soft as all the others, or 0 if it's only gray. */
     static int strongest(NativeImage skin) {
         float[] much = new float[24], reds = new float[24], greens = new float[24], blues = new float[24], all = new float[3];
-        for (int y = 8; y < 64; y++) {
-            for (int x = 0; x < 64; x++) {
+        // The top of a skin is mostly hair, and a larger picture doesn't need every dot.
+        int step = Math.max(1, skin.getWidth() / 64);
+        for (int y = step == 1 ? 8 : 0; y < skin.getHeight(); y += step) {
+            for (int x = 0; x < skin.getWidth(); x += step) {
                 int color = skin.getColorArgb(x, y), red = color >> 16 & 255, green = color >> 8 & 255, blue = color & 255;
                 if (color >>> 24 < 128) continue;
                 java.awt.Color.RGBtoHSB(red, green, blue, all);

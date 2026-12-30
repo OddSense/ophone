@@ -32,7 +32,7 @@ import java.util.concurrent.CompletionException;
  * The game's own songs, and which one is playing. That goes on while the phone is away, and only the player hears it. The songs are the files the
  * game has anyway, so nothing of them is in this mod.
  */
-final class Music {
+final class Music implements Player {
     /** The same as any other one with that file. An album has its songs and they have the album, so comparing everything would never end. */
     record Song(String path, String title, String artist, double seconds, Album album) {
         @Override
@@ -241,16 +241,51 @@ final class Music {
         return queue.isEmpty() ? null : queue.get(at);
     }
 
-    boolean playing() {
+    @Override
+    public App app() {
+        return App.MUSIC;
+    }
+
+    @Override
+    public @Nullable String title() {
+        Song song = song();
+        return song == null ? null : song.title;
+    }
+
+    @Override
+    public String artist() {
+        Song song = song();
+        return song == null ? "" : song.artist;
+    }
+
+    @Override
+    public double length() {
+        Song song = song();
+        return song == null ? 0 : song.seconds;
+    }
+
+    @Override
+    public void cover(Canvas c, float x, float y, float size, float radius) {
+        if (song() instanceof Song song) c.art(song.album.cover(), x, y, size, size, radius, Canvas.WHITE);
+    }
+
+    @Override
+    public int color() {
+        return song() instanceof Song song ? song.album.above : Canvas.WHITE;
+    }
+
+    @Override
+    public boolean playing() {
         return playing;
     }
 
-    double position() {
+    @Override
+    public double position() {
         return position;
     }
 
-    /** Whether it still belongs on the lock screen: while it's playing, and for a while after. */
-    boolean shows() {
+    @Override
+    public boolean shows() {
         return playing || waits || stopped >= 0 && Util.getMeasuringTimeMs() - stopped < 5 * 60_000;
     }
 
@@ -317,7 +352,8 @@ final class Music {
         begin(0);
     }
 
-    void toggle() {
+    @Override
+    public void toggle() {
         if (playing) pause();
         else if (song() == null) {
             List<Song> all = songs();
@@ -334,7 +370,8 @@ final class Music {
         save();
     }
 
-    void skip() {
+    @Override
+    public void skip() {
         if (song() == null) return;
         if (at + 1 < queue.size()) at++;
         else {
@@ -348,7 +385,8 @@ final class Music {
         start(0);
     }
 
-    void rewind() {
+    @Override
+    public void rewind() {
         if (song() == null) return;
         if (position <= START && at > 0) at--;
         start(0);

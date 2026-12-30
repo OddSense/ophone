@@ -311,13 +311,14 @@ final class Orders {
 
     private @Nullable Reply music() {
         Music music = phone.music;
-        if (is("(?:pause|stop)(?: the)?(?: (?:music|song|playback|playing))?(?: music)?") && music.playing()) return done(music::pause);
-        if (is("(?:next|skip)(?: (?:this|the))?(?: (?:song|track))?|play the next (?:song|track)") && music.song() != null) return done(music::skip);
-        if (is("(?:previous|last)(?: (?:song|track))|(?:go back|play the (?:last|previous) (?:song|track))") && music.song() != null) return done(music::rewind);
-        if (is("what (?:song|music) is (?:this|playing)|what is (?:this song|playing|this)") && music.song() != null) return Reply.say("song", music.song().title(), music.song().artist());
+        Player player = phone.player();
+        if (is("(?:pause|stop)(?: the)?(?: (?:music|song|playback|playing))?(?: music)?") && player.playing()) return done(phone::still);
+        if (is("(?:next|skip)(?: (?:this|the))?(?: (?:song|track))?|play the next (?:song|track)") && player.skips()) return done(player::skip);
+        if (is("(?:previous|last)(?: (?:song|track))|(?:go back|play the (?:last|previous) (?:song|track))") && player.rewinds()) return done(player::rewind);
+        if (is("what (?:song|music) is (?:this|playing)|what is (?:this song|playing|this)") && player.title() != null) return Reply.say("song", player.title(), player.artist());
         if (is("(?:resume|continue|play|unpause)(?: (?:the|some|my))?(?: (?:music|song|songs|playback|minecraft music))?")) {
-            if (music.song() == null) music.shuffle(music.songs());
-            else if (!music.playing()) music.toggle();
+            if (player.title() == null) music.shuffle(music.songs());
+            else if (!player.playing()) player.toggle();
             return Reply.DONE;
         }
         if (!is("(?:play|put on)(?: the)?(?: (?:song|disc|album|record))? (?<what>.+?)(?: (?:by|from) (?<who>.+))?")) return null;

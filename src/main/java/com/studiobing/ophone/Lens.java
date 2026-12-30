@@ -61,8 +61,8 @@ import java.util.OptionalInt;
 /** A phone's camera: what somebody looks like from their own hand, or what's in front of them, in a picture of its own. */
 final class Lens {
     /** How much fits next to each other, one block away: a player from arm to arm. */
-    private static final float WIDE = 0.36F;
-    private static final float ARM = 1.3F, NEAR = 0.05F;
+    private static final float WIDE = 0.52F;
+    private static final float ARM = Reach.FAR, NEAR = 0.05F;
     /** Others that are farther away than this aren't in the picture. */
     private static final float OTHERS = 40;
     private static final int MOST = 40;
@@ -175,6 +175,7 @@ final class Lens {
 
     /** Puts the phone in their hand. */
     private static void hold(PlayerEntityRenderState state, Vector3f camera, Vector3f look) {
+        Reach.face(state);
         Arm arm = state.mainArm.getOpposite();
         state.setData(Reach.KEY, Reach.toward(arm, camera, look));
         state.setData(Held.KEY, null);

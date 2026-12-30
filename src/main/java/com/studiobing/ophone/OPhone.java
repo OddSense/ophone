@@ -51,8 +51,12 @@ public final class OPhone implements ClientModInitializer {
         WorldRenderEvents.BEFORE_TRANSLUCENT.register(context -> phone.beam.between());
         // Under the chat, so nobody misses a message because of a video.
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id("phone"), (context, counter) -> {
-            if (!(MinecraftClient.getInstance().currentScreen instanceof PhoneScreen)) phone.draw(context, -1, -1);
+            if (MinecraftClient.getInstance().currentScreen instanceof PhoneScreen) return;
+            // The hand stays behind the chat, even when the phone comes in front of it.
+            if (phone.beside.look()) phone.hand(context);
+            else phone.draw(context, -1, -1);
         });
+        Beside.listen(phone);
         ClientReceiveMessageEvents.ALLOW_CHAT.register((message, signed, sender, parameters, time) -> !phone.chats.heard(message));
         ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> overlay || !phone.chats.heard(message));
         ClientPlayerBlockBreakEvents.AFTER.register((world, player, pos, state) -> phone.fitness.mined());

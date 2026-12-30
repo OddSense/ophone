@@ -75,7 +75,7 @@ final class LockScreen {
 
     /** Where the list ends, above the buttons and the song. */
     float listTo() {
-        return phone.music.shows() ? KEYS - 4 - MusicPage.CARD - 2 : KEYS - 3;
+        return phone.player().shows() ? KEYS - 4 - MusicPage.CARD - 2 : KEYS - 3;
     }
 
     /** What's new under the finger. */
@@ -201,7 +201,7 @@ final class LockScreen {
         clock(c, now, look.font, Canvas.MIDDLE, CLOCK_Y, SIZE, color);
         widgets(c, look, soft);
         if (edit == Edit.NONE) list(c);
-        if (phone.music.shows() && edit == Edit.NONE) MusicPage.card(c, phone, Canvas.X + 2.5F, KEYS - 4 - MusicPage.CARD, Canvas.WIDTH - 5, GLASS);
+        if (phone.player().shows() && edit == Edit.NONE) MusicPage.card(c, phone, Canvas.X + 2.5F, KEYS - 4 - MusicPage.CARD, Canvas.WIDTH - 5, GLASS);
         key(c, look.left, Canvas.X + 13.5F, uses && edit == Edit.NONE);
         key(c, look.right, Canvas.RIGHT - 13.5F, uses && edit == Edit.NONE);
         if (editing > 0) edits(c, look);

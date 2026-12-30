@@ -100,9 +100,19 @@ final class PhoneScreen extends Screen {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        phone.stopped = finger == Finger.LINE && rests();
+        draws();
         phone.draw(context, client.mouse.getX() / client.getWindow().getWidth() * client.getWindow().getFramebufferWidth(),
             client.mouse.getY() / client.getWindow().getHeight() * client.getWindow().getFramebufferHeight());
+    }
+
+    /** Before every picture. */
+    void draws() {
+        phone.stopped = finger == Finger.LINE && rests();
+    }
+
+    /** Whether the finger is down. */
+    boolean busy() {
+        return finger != Finger.NONE || looks != null;
     }
 
     /** Pictures and videos from the computer go to Photos. */
@@ -113,11 +123,16 @@ final class PhoneScreen extends Screen {
 
     @Override
     public void removed() {
+        leave();
+        phone.lower();
+        super.removed();
+    }
+
+    /** The finger is gone, whatever it was doing. */
+    void leave() {
         cancel();
         if (looks != null) looks.look(Web.Touch.UP, new Vector2f(Canvas.MIDDLE, Canvas.Y + Canvas.HEIGHT / 2F));
         looks = null;
-        phone.lower();
-        super.removed();
     }
 
     private Vector2f on(double x, double y) {
@@ -487,6 +502,24 @@ final class PhoneScreen extends Screen {
         return true;
     }
 
+    /** Whether somebody writes or plays something on the phone, so the keys are for that. */
+    boolean writes() {
+        Page page = uses() ? phone.page() : null;
+        return names() || page != null && (page.typing() || page.plays());
+    }
+
+    /** A key for only that. */
+    boolean writes(KeyInput input) {
+        if (!writes()) return false;
+        if (names()) phone.home.key(input);
+        else phone.page().key(input);
+        return true;
+    }
+
+    void released(KeyInput input) {
+        if (phone.page() != null) phone.page().released(input);
+    }
+
     /** Whether letters go into the name of a folder. */
     private boolean names() {
         return uses() && phone.page() == null && phone.home.typing();
@@ -499,7 +532,7 @@ final class PhoneScreen extends Screen {
 
     @Override
     public boolean keyReleased(KeyInput input) {
-        if (phone.page() != null) phone.page().released(input);
+        released(input);
         for (KeyBinding key : legs()) if (key.matchesKey(input)) KeyBinding.setKeyPressed(InputUtil.fromKeyCode(input), false);
         return true;
     }

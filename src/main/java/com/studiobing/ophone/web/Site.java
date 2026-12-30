@@ -34,6 +34,13 @@ public enum Site {
     SNAPCHAT("snapchat", "Snapchat", "https://www.snapchat.com/web", "https://www.snapchat.com/web", true,
         "https://accounts.snapchat.com/v2/login?continue=https%3A%2F%2Fwww.snapchat.com%2Fweb",
         List.of("https://www.snapchat.com", "https://web.snapchat.com", "https://accounts.snapchat.com"), Is.COMPUTER, Is.PRIVATE),
+    SPOTIFY("spotify", "Spotify", "https://open.spotify.com/", "https://open.spotify.com/", false,
+        "https://accounts.spotify.com/login?continue=https%3A%2F%2Fopen.spotify.com%2F",
+        List.of("https://open.spotify.com", "https://accounts.spotify.com", "https://www.spotify.com"), Is.MUSIC),
+    /** Uses the same account as YouTube. */
+    YTMUSIC("ytmusic", "YouTube Music", "https://music.youtube.com/", "https://music.youtube.com/", false,
+        "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F",
+        java.util.stream.Stream.concat(java.util.stream.Stream.of("https://music.youtube.com"), YOUTUBE.places.stream()).toList(), Is.MUSIC),
     TWITCH("twitch", "Twitch", "https://m.twitch.tv/", "https://m.twitch.tv/", false,
         "https://www.twitch.tv/login",
         List.of("https://m.twitch.tv", "https://www.twitch.tv", "https://twitch.tv")),
@@ -128,7 +135,9 @@ public enum Site {
         /** Gets every key, down and up. */
         GAME,
         /** Too wide for a phone that's upright. */
-        WIDE
+        WIDE,
+        /** Its songs go on while it's closed. */
+        MUSIC
     }
 
     public final String id;
@@ -152,7 +161,7 @@ public enum Site {
 
     /** Whose account it uses: YouTube's is a Google account. */
     public Site account() {
-        return this == GOOGLE || this == GEMINI || this == GMAIL ? YOUTUBE : this;
+        return this == GOOGLE || this == GEMINI || this == GMAIL || this == YTMUSIC ? YOUTUBE : this;
     }
 
     /** Whether there's nothing to see without an account. */
@@ -163,6 +172,11 @@ public enum Site {
     /** Whether there's an account to link at all. */
     public boolean hasAccounts() {
         return !is.contains(Is.OPEN);
+    }
+
+    /** Whether it's for songs, which go on while it's closed. */
+    public boolean music() {
+        return is.contains(Is.MUSIC);
     }
 
     /** Whether all keys are for the site while it's open, because it's something to play. */

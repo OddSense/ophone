@@ -91,12 +91,12 @@ final class Viewfinder {
         device.createCommandEncoder().copyTextureToTexture(from, copy, 0, 0, 0, 0, 0, width, height);
     }
 
-    /** Draws as much of it as fits into this place. It's the same part that a photo or a video keeps. */
-    void draw(Canvas c, float x, float y, float width, float height, boolean mirrored) {
+    /** Draws as much of it as fits into this place. It's the same part that a photo or a video keeps, and never mirrored, so a selfie's arm is where the hand is. */
+    void draw(Canvas c, float x, float y, float width, float height) {
         GpuTextureView view = lensed && lens != null ? lens.view() : copyView;
         GpuTexture picture = lensed && lens != null ? lens.picture() : copy;
         if (view == null || picture == null) return;
-        float wide = picture.getWidth(0), high = picture.getHeight(0), shape = width / height, tall = Math.min(high, wide / shape) / crop, u = tall * shape / wide / 2 * (mirrored ? -1 : 1), v = tall / high / 2;
+        float wide = picture.getWidth(0), high = picture.getHeight(0), shape = width / height, tall = Math.min(high, wide / shape) / crop, u = tall * shape / wide / 2, v = tall / high / 2;
         Paint.Side side = Paint.Side.front(x, y, width, height);
         // The window's picture is upside down.
         c.paint.solid(view, FilterMode.LINEAR, side, 0.5F - u, 0.5F + v, 0.5F + u, 0.5F - v);

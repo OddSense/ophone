@@ -287,7 +287,7 @@ final class Memos {
     void start() {
         if (recorder.on() || phone.calls.busy()) return;
         player.pause();
-        phone.music.pause();
+        phone.still();
         if (phone.web.loud()) phone.web.hush();
         trouble = false;
         recorder.start(folder, title(MinecraftClient.getInstance()));
@@ -344,6 +344,6 @@ final class Memos {
             stop();
             trouble = true;
         }
-        player.tick(calls || recorder.records() || phone.music.playing(), loudness);
+        player.tick(calls || recorder.records() || phone.plays(), loudness);
     }
 }

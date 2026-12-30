@@ -23,6 +23,6 @@ final class FitnessNews implements Fitness.News {
 
     /** Whoever's looking at the rings sees it there. */
     private boolean reading() {
-        return phone.up() && !phone.locked() && phone.page() instanceof FitnessPage;
+        return phone.used() && !phone.locked() && phone.page() instanceof FitnessPage;
     }
 }

@@ -347,7 +347,7 @@ final class AirDrop {
         Offer offer = new Offer(from, id, count, kind.startsWith("photo") ? Kind.PHOTO : kind.startsWith("video") ? Kind.VIDEO : Kind.ITEM);
         if (look.length > 0) offer.look.look = java.util.Base64.getEncoder().encodeToString(look);
         offers.add(offer);
-        if (phone.up() && !phone.sideways()) Notices.sound(SoundEvents.BLOCK_NOTE_BLOCK_CHIME.value(), 1.4F, 0.5F);
+        if (phone.used() && !phone.sideways()) Notices.sound(SoundEvents.BLOCK_NOTE_BLOCK_CHIME.value(), 1.4F, 0.5F);
         else phone.notices.post(App.PHOTOS, offer.id, "AirDrop", words(offer), () -> {
         });
     }
@@ -406,7 +406,7 @@ final class AirDrop {
         }
         // Whoever looks at the home screen sees them right away, as on an iPhone. Nobody's taken away from anything else.
         phone.chats.media.after(() -> {
-            if (phone.up() && !phone.locked() && phone.page() == null) phone.open(App.PHOTOS);
+            if (phone.used() && !phone.locked() && phone.page() == null) phone.open(App.PHOTOS);
             else phone.notices.post(App.PHOTOS, "airdrop", "AirDrop", offer.got == 1 ? Canvas.say("airdrop_got_" + offer.kind.id(), Contacts.name(offer.from))
                 : Canvas.say("airdrop_got_" + offer.kind.id() + "s", offer.got, Contacts.name(offer.from)), () -> phone.open(App.PHOTOS));
         });

@@ -57,7 +57,7 @@ final class TapePlayer {
     void play() {
         if (tape == null || playing) return;
         if (at > tape.seconds() - 0.05) at = 0;
-        phone.music.pause();
+        phone.still();
         if (phone.web.loud()) phone.web.hush();
         lost = 0;
         open();

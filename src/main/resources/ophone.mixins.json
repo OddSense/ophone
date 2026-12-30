@@ -8,6 +8,7 @@
     "BossBarHudAccessor",
     "CameraMixin",
     "ClientWorldMixin",
+    "KeyboardMixin",
     "EntityRendererMixin",
     "GameOptionsMixin",
     "GameRendererMixin",

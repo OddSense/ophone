@@ -311,6 +311,11 @@ final class Canvas {
         shape(x, y, width, height, radius, (px, py) -> color, null, Paint.Picture.on(Art.view(name), Art.smooth(), x, y, width, height, u1, v1, u2, v2));
     }
 
+    /** One that isn't in the mod, all of it, with smaller sizes of its own. */
+    void art(GpuTextureView picture, float x, float y, float size, float radius) {
+        shape(x, y, size, size, radius, (px, py) -> WHITE, null, Paint.Picture.on(picture, Art.smooth(), x, y, size, size, 0, 0, 1, 1));
+    }
+
     /** Soft light around a place. */
     void glow(float middleX, float middleY, float radius, int color) {
         art(Art.GLOW, middleX - radius, middleY - radius, radius * 2, radius * 2, 0, color);

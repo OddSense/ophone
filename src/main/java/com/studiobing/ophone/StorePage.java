@@ -110,6 +110,8 @@ final class StorePage extends Page {
             case GMAIL -> new int[]{0xFFEF6A5E, 0xFF3C68C8};
             case SNAPCHAT -> new int[]{0xFFF0CF1C, 0xFFD98F00};
             case TWITCH -> new int[]{0xFFA970FF, 0xFF4B1FA3};
+            case SPOTIFY -> new int[]{0xFF1ED760, 0xFF0A5A2A};
+            case YTMUSIC -> new int[]{0xFFFF4A5F, 0xFF5A0A18};
             case NETFLIX -> new int[]{0xFFC4141C, 0xFF3A0508};
             case PRIME -> new int[]{0xFF2C9BE8, 0xFF0B3A6B};
             case DISNEY -> new int[]{0xFF1F5FA8, 0xFF07123F};
@@ -137,7 +139,7 @@ final class StorePage extends Page {
     /** Whoever makes it. */
     private static String maker(App app) {
         return switch (app) {
-            case YOUTUBE, GEMINI, GMAIL -> "Google";
+            case YOUTUBE, GEMINI, GMAIL, YTMUSIC -> "Google";
             case TIKTOK, CAPCUT -> "ByteDance";
             case INSTAGRAM -> "Meta";
             case CHATGPT -> "OpenAI";
@@ -145,6 +147,7 @@ final class StorePage extends Page {
             case SNAPCHAT -> "Snap";
             case TWITCH, PRIME, AMAZON -> "Amazon";
             case NETFLIX -> "Netflix";
+            case SPOTIFY -> "Spotify";
             case DISNEY, HULU -> "Disney";
             case MAX -> "HBO";
             case PEACOCK -> "Peacock TV";

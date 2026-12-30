@@ -1,7 +1,7 @@
 // Runs inside each app's website, next to the site's own code and invisible to it. The mod fills in the names in capitals.
 (() => {
 	if (globalThis.phone) return;
-	const APP = '__APP__', COMPUTER = __COMPUTER__, GAME = __GAME__;
+	const APP = '__APP__', COMPUTER = __COMPUTER__, GAME = __GAME__, MUSIC = __MUSIC__;
 	let volume = __VOLUME__, awake = __AWAKE__, night = __DARK__, muted = false;
 	const top = window === window.top;
 	const say = (what) => {
@@ -136,7 +136,6 @@
 		},
 	};
 	// ---------------------------------------------------------------- Discord, made for a wide screen: the lists on the left and the page next to them take turns
-	const LISTS = '[data-list-id^="channels"],[data-list-id^="private-channels"]';
 	let reading = false, side = null, pages = [], extras = [], lost = 0, elsewhere = null;
 	const mark = (element, as) => {
 		if (element.dataset.phone !== as) element.dataset.phone = as;
@@ -148,24 +147,55 @@
 		const box = other.getBoundingClientRect();
 		return box.left >= right - 3 && box.height > innerHeight / 2;
 	});
-	/** Goes by where things are, as Discord changes how they're called and what they're made of. */
-	const parts = () => {
-		const servers = document.querySelector('[data-list-id="guildsnav"]');
-		if (!servers) return false;
-		const fine = side && side.isConnected && side.contains(servers) && pages.length && pages.every((e) => e.isConnected && !e.contains(servers)) &&
-			(side.querySelector(LISTS) || !pages.some((e) => e.querySelector(LISTS)));
-		if (fine) return true;
+	/** The column with all the servers. If it's called something else one day, it's the narrow one on the left. */
+	let column = null;
+	const servers = () => {
+		const known = document.querySelector('[data-list-id="guildsnav"]');
+		if (known) return known;
+		// It can't be seen while somebody reads a chat.
+		if (column && column.isConnected) return column;
+		let e = document.elementFromPoint(20, innerHeight / 2), narrow = null;
+		for (; e && e !== document.body; e = e.parentElement) {
+			const box = e.getBoundingClientRect();
+			if (box.width > 120) break;
+			if (box.left < 12 && box.width > 40 && box.height > innerHeight / 2) narrow = e;
+		}
+		return column = narrow;
+	};
+	/** The servers and their channels on one side, the page on the other. Only where things are counts, as Discord changes how they're called and what they're made of. */
+	const parts = (list) => {
 		if (side) unmark([side, ...pages]);
 		side = null;
-		for (let e = servers; e.parentElement && e !== document.body; e = e.parentElement) {
-			const next = beside(e.parentElement, e, e.getBoundingClientRect().right);
-			// The channels belong to the servers.
-			if (!next.length || next.some((other) => other.querySelector(LISTS))) continue;
+		pages = [];
+		// As it would be without the phone, but with some room for the page.
+		mark(document.documentElement, 'look');
+		// The channels are next to the servers too, but the page is next to both of them.
+		for (let e = list; e.parentElement && e !== document.body; e = e.parentElement) {
+			const next = beside(e.parentElement, e, e.getBoundingClientRect().right).filter((other) => other.getBoundingClientRect().left < innerWidth - 3);
+			if (!next.length) continue;
 			side = e;
 			pages = next;
-			return true;
 		}
-		return false;
+		delete document.documentElement.dataset.phone;
+		return !!side;
+	};
+	/** Whether what should be there has the whole phone, and nothing else is next to it. */
+	const fits = (list) => {
+		if (!side || !side.isConnected || !side.contains(list) || pages.some((e) => !e.isConnected)) return false;
+		const whole = (e) => {
+			const box = e.getBoundingClientRect();
+			return box.left < 3 && box.width > innerWidth - 6 && box.width < innerWidth + 6;
+		};
+		if (reading) return !side.getClientRects().length && pages.some(whole);
+		return whole(side) && !pages.some((e) => e.getClientRects().length);
+	};
+	const arrange = () => {
+		mark(side, 'side');
+		pages.forEach((e) => {
+			mark(e, 'chat');
+			if (e.hasAttribute('data-alone') !== (pages.length === 1)) e.toggleAttribute('data-alone');
+		});
+		mark(document.documentElement, reading ? 'chat' : 'lists');
 	};
 	/** The members and the profile next to a chat, which would leave no room for it. */
 	const extra = () => {
@@ -185,6 +215,7 @@
 	};
 	const SHEET = `html[data-phone="chat"] [data-phone="side"], html[data-phone="lists"] [data-phone="chat"], [data-phone="extra"] {display: none !important}
 		html[data-phone="lists"] body {--custom-guild-sidebar-width: calc(100vw + 1px) !important}
+		html[data-phone="look"] body {--custom-guild-sidebar-width: 264px !important}
 		html[data-phone="lists"] [data-phone="side"] {width: auto !important; max-width: none !important; flex: 1 1 auto !important}
 		[data-phone="chat"], [data-phone="chat"] main {min-width: 0 !important; width: 100% !important}
 		html[data-phone="chat"] [data-phone="chat"][data-alone] {grid-column: 1 / -1 !important}`;
@@ -192,28 +223,28 @@
 		css: SHEET,
 		linked: () => path(/^\/channels\//) ? true : path(/^\/(login|register)/) ? false : null,
 		tidy: () => {
-			if (!parts()) {
-				document.documentElement.removeAttribute('data-phone');
-				// For the log, without anything that's written there.
-				if (path(/^\/channels\//) && document.querySelector('[data-list-id="guildsnav"]') && ++lost === 20) {
-					const names = [];
-					for (let e = document.querySelector('[data-list-id="guildsnav"]'); e; e = e.parentElement) names.push(e.tagName + '.' + e.className + '/' + (e.parentElement ? e.parentElement.children.length : 0));
-					say({lost: names.join(' < ').slice(0, 900)});
-				}
-				return;
-			}
-			lost = 0;
+			const list = servers();
 			if (elsewhere && elsewhere !== location.pathname) {
 				reading = true;
 				elsewhere = null;
 			}
-			mark(side, 'side');
-			pages.forEach((e) => {
-				mark(e, 'chat');
-				if (e.hasAttribute('data-alone') !== (pages.length === 1)) e.toggleAttribute('data-alone');
-			});
-			mark(document.documentElement, reading ? 'chat' : 'lists');
-			extra();
+			if (list && side) arrange();
+			if (list && !fits(list)) {
+				if (parts(list)) arrange();
+				else document.documentElement.removeAttribute('data-phone');
+			}
+			if (!list) document.documentElement.removeAttribute('data-phone');
+			else if (side) extra();
+			// For the log, without anything that's written there.
+			if (!path(/^\/channels\//) || !document.querySelector('main,[role="textbox"],[role="tree"],[role="list"]') || list && fits(list)) lost = 0;
+			else if (++lost === 20) {
+				const names = [];
+				for (let e = list || document.elementFromPoint(20, innerHeight / 2); e; e = e.parentElement) {
+					const box = e.getBoundingClientRect();
+					names.push(e.tagName + '.' + String(e.className).slice(0, 60) + '/' + [box.left, box.top, box.width, box.height].map(Math.round).join('_') + '/' + (e.parentElement ? e.parentElement.children.length : 0));
+				}
+				say({lost: ((reading ? 'chat ' : 'lists ') + (list ? '' : 'no servers ') + names.join(' < ')).slice(0, 900)});
+			}
 		},
 		back: () => {
 			if (!reading || !document.documentElement.dataset.phone) return false;
@@ -224,9 +255,13 @@
 		// The address says nothing, as picking a server opens its last channel right away. Only from outside of the lists, like from the search, it does.
 		tap: (e) => {
 			elsewhere = null;
-			if (reading || !e.target.closest) return;
-			if (e.target.closest('[data-list-item-id^="channels"],[data-list-item-id^="private-channels"]')) setTimeout(() => reading = true, 50);
-			else if (side && !side.contains(e.target)) {
+			if (reading || !e.target.closest || !side) return;
+			const list = servers();
+			if (list && list.contains(e.target)) return;
+			const inside = side.contains(e.target), one = inside && e.target.closest('a[href*="/channels/"],[data-list-item-id^="channels"],[data-list-item-id^="private-channels"]');
+			// A group of channels only opens and closes.
+			if (one && (one.hasAttribute('href') || !one.hasAttribute('aria-expanded'))) setTimeout(() => reading = true, 50);
+			else {
 				const from = elsewhere = location.pathname;
 				setTimeout(() => {
 					if (elsewhere === from) elsewhere = null;
@@ -390,6 +425,19 @@
 		},
 		libby: {css: hide('.app-store-tout')},
 	});
+	Object.assign(SITES, {
+		spotify: {
+			linked: know(() => document.querySelector('[data-testid="user-widget-link"],[data-testid="user-widget-avatar"]'), () => guest('[data-testid="login-button"],[data-testid="signup-button"]') || location.host === 'accounts.spotify.com' && path(/login/)),
+			css: hide('[data-testid="download-button"]'),
+			// To guests it plays a part of every song, and tells the browser nothing about it.
+			song: () => {
+				const bar = document.querySelector('[data-testid="floating-now-playing-bar"],[data-testid="now-playing-widget"]'), picture = bar && bar.querySelector('img');
+				const words = bar ? all('span,a,div', bar).filter((e) => !e.children.length && text(e).length > 1).map(text) : [];
+				return words.length ? {title: words[0], artist: words[1], artwork: picture ? [{sizes: '300x300', src: picture.src}] : []} : null;
+			},
+		},
+		ytmusic: {linked: SITES.youtube.linked},
+	});
 	const site = SITES[APP] || {};
 	if (site.tap) document.addEventListener('click', site.tap, true);
 	const dress = () => top && (site.css || BARS) && style(site.css || '');
@@ -426,6 +474,35 @@
 	};
 	if (top) document.addEventListener('fullscreenchange', () => tell('sideways', sideways()));
 
+	// ---------------------------------------------------------------- songs, which the phone shows outside of the app too
+	let singer = null, can = [], sung = '', since = 0, from = 0, rests = 0;
+	if (MUSIC) document.addEventListener('phone-can', (event) => can = String(event.detail).split(' '));
+	/** The picture that's large enough without being huge. */
+	const cover = (about) => {
+		const all = [...(about && about.artwork || [])].map((one) => [parseInt(one.sizes) || 1, one.src]).sort((a, b) => a[0] - b[0]);
+		const best = all.find((one) => one[0] >= 250) || all[all.length - 1];
+		return best ? best[1] : '';
+	};
+	const songs = () => {
+		const now = all('video,audio').find((media) => !media.paused && !media.loop && (media.currentSrc || media.srcObject));
+		if (now) singer = now;
+		else if (singer && !singer.isConnected) singer = null;
+		if (!singer) return;
+		// Between two songs there's nothing for a moment.
+		rests = singer.paused ? rests + 1 : 0;
+		const playing = rests < 3, about = navigator.mediaSession && navigator.mediaSession.metadata || site.song && site.song();
+		const what = {
+			title: (about && about.title || document.title.replace(/\s*[|\-\u2013]\s*(Spotify|YouTube Music)\s*$/, '')).slice(0, 200), artist: (about && about.artist || '').slice(0, 200), cover: cover(about).slice(0, 2000),
+			length: isFinite(singer.duration) ? Math.round(singer.duration * 10) / 10 : 0, playing, skips: can.includes('nexttrack'), rewinds: can.includes('previoustrack'),
+		};
+		const key = JSON.stringify(what), time = performance.now(), at = singer.currentTime;
+		if (key === sung && Math.abs(at - from - (singer.paused ? 0 : (time - since) / 1000 * singer.playbackRate)) < 0.6) return;
+		sung = key;
+		since = time;
+		from = at;
+		say({song: {...what, at}});
+	};
+
 	let linked;
 	const look = () => {
 		changes = 0;
@@ -442,6 +519,7 @@
 		tell('feed', !!(site.feed && site.feed()));
 		tell('sideways', sideways());
 		tell('loud', awake && all('video,audio').some((media) => !media.paused && !media.muted && media.volume > 0 && media.readyState > 2));
+		if (MUSIC) songs();
 		tell('title', document.title);
 		tell('unread', +(/^\((\d+)/.exec(document.title) || [0, 0])[1]);
 		const now = site.linked ? site.linked() : null;
@@ -485,6 +563,15 @@
 		},
 		/** Something else wants to be heard. */
 		hush: () => all('video,audio').forEach((media) => media.pause()),
+		/** What the buttons outside of the app do, by the names that browsers have for it. */
+		sing: (action) => {
+			if (can.includes(action)) document.dispatchEvent(new CustomEvent('phone-song', {detail: action}));
+			else if (action === 'play' && singer) singer.play().catch(() => {});
+			if (action === 'pause') all('video,audio').forEach((media) => media.pause());
+			// Whatever comes of it is news, and starting takes a moment.
+			sung = '';
+			rests = action === 'pause' ? 3 : -6;
+		},
 		/** Leaves a video that fills the screen, or whatever the site has instead of a page before. */
 		back: () => {
 			if (document.fullscreenElement) {

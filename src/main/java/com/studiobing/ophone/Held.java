@@ -26,6 +26,7 @@ public record Held(Arm arm, int color, boolean close, boolean mine, float turn, 
     /** Right after the game has looked at how a player is. */
     public static void see(AbstractClientPlayerEntity player, PlayerEntityRenderState state) {
         Held held = OPhone.phone() == null ? null : OPhone.phone().held(player);
+        if (player == net.minecraft.client.MinecraftClient.getInstance().player && OPhone.phone() != null && OPhone.phone().selfie()) Reach.face(state);
         // Whatever needs the other hand too is more important, and so is lying in bed.
         if (held != null && (state.spectator || player.isUsingItem() && (player.getActiveHand() == net.minecraft.util.Hand.OFF_HAND || pose(state, held.arm.getOpposite()).isTwoHanded())
             || state.isInPose(EntityPose.SLEEPING) || state.isInPose(EntityPose.SWIMMING) || state.isInPose(EntityPose.GLIDING) || state.isInPose(EntityPose.SPIN_ATTACK))) held = null;

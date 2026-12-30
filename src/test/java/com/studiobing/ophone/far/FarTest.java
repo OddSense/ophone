@@ -83,7 +83,15 @@ class FarTest {
         assertTrue(event.real());
         assertNotNull(Claim.open(event, kai.id(), noor, now));
         assertNull(Claim.open(event, noor.id(), noor, now), "somebody else's");
-        assertFalse(event.json().toString().contains("Kai") || event.json().toString().contains(kai.id().toString()));
+        // A few hundred times: what's encrypted is random letters, and three of them can say "Kai" by chance, but never each time.
+        int named = 0;
+        for (int i = 0; i < 300; i++) {
+            String all = claim.event(ring, 1000).json().toString();
+            assertFalse(all.contains(kai.id().toString()));
+            if (all.contains("Kai")) named++;
+        }
+        System.out.println("LIVE \"Kai\" by chance: " + named + " of 300, letters in one: " + event.json().toString().length());
+        assertTrue(named < 30, "The name can be read");
 
         // Another phone copies what Kai has said, and only changes where letters go.
         Claim mine = new Claim(kai.id(), "Kai", now, Curve.open(other.box()), claim.seal(), claim.hand(), claim.until(), claim.open(), claim.proof(), claim.signature());
