@@ -278,12 +278,13 @@ final class ClipsPage extends Page implements Cutting.Host {
             c.bold(Canvas.say("clips.projects"), x, y, 0.52F, Canvas.WHITE);
             y += 8;
         }
-        float cell = (wide - 3) / 2, high = cell + 12;
+        int across = Canvas.columns(2);
+        float cell = (wide + 3) / across - 3, high = cell + 12;
         for (int i = 0; i < all.size(); i++) {
-            float top = y + i / 2 * high;
-            if (top < Canvas.BOTTOM && top + high > Canvas.Y) project(c, all.get(i), x + i % 2 * (cell + 3), top, cell);
+            float top = y + i / across * high;
+            if (top < Canvas.BOTTOM && top + high > Canvas.Y) project(c, all.get(i), x + i % across * (cell + 3), top, cell);
         }
-        scroll.fit(y + scroll.at - FIRST + (all.size() + 1) / 2 * high + 8, Canvas.BOTTOM - FIRST);
+        scroll.fit(y + scroll.at - FIRST + (all.size() + across - 1) / across * high + 8, Canvas.BOTTOM - FIRST);
         c.fade(Canvas.X, Canvas.Y, Canvas.WIDTH, 28, 0, 0xFF000000, 0xF4000000, 0xD8000000, 0x94000000, 0);
         c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.LARGE - Canvas.Y, () -> {
         });

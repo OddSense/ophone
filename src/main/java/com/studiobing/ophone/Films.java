@@ -12,12 +12,18 @@ import java.util.function.Consumer;
 /** Records what the phone shows, or what its camera sees. Both go on while the player plays, as long as the phone is out. */
 final class Films {
     /** The camera's videos are as high as they are on an iPhone. A recording of the screen has the shape of the glass. */
-    static final int WIDTH = 640, HEIGHT = 1136, SCREEN_WIDTH = 576, SCREEN_HEIGHT = 1248;
+    static final int WIDTH = 640, HEIGHT = 1136;
     private static final int RATE = 30, COUNTDOWN = 3000;
+
+    /** What the camera makes. */
+    enum Kind { VIDEO, LAPSE, SLOW }
     /** How often it's noticed who's in a video, in milliseconds. */
     private static final int LOOKS = 400;
-    /** In a time-lapse, one of so many pictures is kept, so a minute goes by in four seconds. */
-    static final int LAPSE = 15;
+    /**
+     * In a time-lapse, one of so many pictures is kept, so a minute goes by in four seconds. After so many it's one of twice as many, again and again, so
+     * it's never much longer than half a minute, however long it was filmed.
+     */
+    static final int LAPSE = 15, LONGEST = 1200;
 
     /** One that's being made. */
     private final class Shot {
@@ -25,13 +31,19 @@ final class Films {
         final long since = Util.getMeasuringTimeMs();
         final Hearing.@Nullable Take sound;
         final @Nullable Speech speech;
-        final int lapse;
+        final Kind kind;
+        final int rate;
         final Facts.Fact fact;
+        private int lapse, taken;
 
-        Shot(int width, int height, int lapse, Facts.Fact fact, @Nullable Boolean voice) throws IOException {
-            recorder = new FilmRecorder(phone.photos.fresh(".mov"), width, height, (double) RATE / lapse);
-            this.lapse = lapse;
+        /** @param rate how many pictures a second, if the game shows that many */
+        Shot(int width, int height, Kind kind, int rate, Facts.Fact fact, @Nullable Boolean voice) throws IOException {
+            this.kind = kind;
+            this.rate = rate;
+            lapse = kind == Kind.LAPSE ? LAPSE : 1;
+            recorder = new FilmRecorder(phone.photos.fresh(".mov"), width, height, (double) rate / lapse);
             this.fact = fact;
+            fact.lapse = kind == Kind.LAPSE;
             // Nobody could understand anything at that speed.
             sound = lapse > 1 ? null : ears.listen(since);
             speech = lapse > 1 || !Boolean.TRUE.equals(voice) ? null : speech(since);
@@ -43,6 +55,10 @@ final class Films {
             if (!recorder.due(time - since)) return;
             recorder.easel.draw(drawing);
             recorder.take((int) ((time - since) / lapse));
+            if (kind != Kind.LAPSE || ++taken < LONGEST) return;
+            recorder.thin();
+            lapse *= 2;
+            taken = (taken + 1) / 2;
         }
 
         private long looked;
@@ -60,8 +76,11 @@ final class Films {
         void end(Consumer<@Nullable Path> done) {
             if (sound != null) sound.end();
             if (speech != null) speech.end();
-            recorder.finish((int) ((Util.getMeasuringTimeMs() - since) / lapse), sound, file -> {
+            int length = (int) ((Util.getMeasuringTimeMs() - since) / lapse);
+            recorder.finish(length, sound, file -> {
                 if (speech != null) speech.close();
+                // As slow as there were pictures for, and not as slow as somebody wanted it.
+                if (kind == Kind.SLOW) fact.slow = Slow.of(recorder.frames(), length, rate);
                 if (file == null) done.accept(null);
                 else phone.photos.add(file, fact, done::accept);
             });
@@ -121,6 +140,10 @@ final class Films {
         return screen != null;
     }
 
+    private static boolean wide() {
+        return Canvas.WIDTH > 200;
+    }
+
     int seconds() {
         return screen == null ? 0 : (int) ((Util.getMeasuringTimeMs() - screen.since) / 1000);
     }
@@ -144,7 +167,7 @@ final class Films {
             try {
                 Facts.Fact fact = Facts.here(false, 1);
                 fact.screen = true;
-                screen = new Shot(SCREEN_WIDTH, SCREEN_HEIGHT, 1, fact, phone.look().voiceOnScreen);
+                screen = new Shot(wide() ? 1312 : Canvas.WIDTH * 8, wide() ? 928 : Canvas.HEIGHT * 8, Kind.VIDEO, RATE, fact, phone.look().voiceOnScreen);
             } catch (IOException e) {
                 OPhone.LOG.warn("oPhone couldn't start to record", e);
             }
@@ -174,10 +197,10 @@ final class Films {
         return saving > 0;
     }
 
-    void film(boolean selfie, float zoom, boolean lapse) {
+    void film(boolean selfie, float zoom, Kind kind) {
         if (camera != null) return;
         try {
-            camera = new Shot(WIDTH, HEIGHT, lapse ? LAPSE : 1, Facts.here(selfie, zoom), phone.look().voiceInVideos);
+            camera = new Shot(WIDTH, HEIGHT, kind, kind == Kind.SLOW ? phone.look().slowRate : RATE, Facts.here(selfie, zoom), phone.look().voiceInVideos);
         } catch (IOException e) {
             OPhone.LOG.warn("oPhone couldn't start to film", e);
         }

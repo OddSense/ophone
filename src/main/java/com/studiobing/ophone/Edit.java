@@ -1,7 +1,10 @@
 package com.studiobing.ophone;
 
 import net.minecraft.client.texture.NativeImage;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryUtil;
+
+import java.util.Objects;
 
 /**
  * What somebody has changed about a photo: its colors, and which part of it is left. The photo from before is kept, so all of it can be changed again
@@ -15,6 +18,8 @@ final class Edit {
     float lean;
     /** Which part of that is left, from 0 to 1. */
     float left, top, right = 1, bottom = 1;
+    /** Only for a portrait: how soft it is and in which light, or null for how it was taken. */
+    Portrait.@Nullable Style portrait;
 
     Edit copy() {
         Edit copy = new Edit();
@@ -26,11 +31,12 @@ final class Edit {
         copy.top = top;
         copy.right = right;
         copy.bottom = bottom;
+        copy.portrait = portrait;
         return copy;
     }
 
     boolean same(Edit other) {
-        return grade.same(other.grade) && turns == other.turns && mirrored == other.mirrored && lean == other.lean && left == other.left && top == other.top && right == other.right && bottom == other.bottom;
+        return grade.same(other.grade) && turns == other.turns && mirrored == other.mirrored && lean == other.lean && left == other.left && top == other.top && right == other.right && bottom == other.bottom && Objects.equals(portrait, other.portrait);
     }
 
     boolean plain() {
@@ -40,6 +46,7 @@ final class Edit {
     Edit mended() {
         grade = grade == null ? new Grade() : grade.mended();
         turns = Math.floorMod(turns, 4);
+        if (portrait != null && !portrait.fine()) portrait = null;
         lean = Float.isFinite(lean) ? Math.clamp(lean, -45, 45) : 0;
         if (!(left >= 0 && right <= 1 && top >= 0 && bottom <= 1 && right - left > 0.01F && bottom - top > 0.01F)) {
             left = top = 0;

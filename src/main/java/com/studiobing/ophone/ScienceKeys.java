@@ -9,7 +9,13 @@ import java.util.concurrent.ThreadLocalRandom;
 /** The small keys above the others in the scientific calculator. */
 final class ScienceKeys {
     static final float FIRST = 57.5F, DOWN = 8.3F;
-    private static final float HIGH = 7.1F, LEFT = Canvas.MIDDLE - 33.4F, WIDE = 66.8F, EACH = WIDE / 6;
+    private static final float HIGH = 7.1F, WIDE = 66.8F, EACH = WIDE / 6;
+    private static float LEFT;
+
+    static {
+        Canvas.fit(() -> LEFT = Canvas.MIDDLE - 33.4F);
+    }
+
     private static final int COLOR = 0xFF222224, LIT = 0xFFD4D4D8;
     private static final String R = String.valueOf(Script.RAISE), L = String.valueOf(Script.LOWER), E = String.valueOf(Script.END);
     /** What's on them, and what each does, see {@link #press}. After the 2nd key some do the opposite. */

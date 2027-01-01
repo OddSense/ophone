@@ -59,7 +59,15 @@ final class PhoneScreen extends Screen {
         /** A slider in the controls, or a control that's being moved. */
         CONTROL,
         /** One of the keys on the phone's side, which go on while they're held. */
-        KEY
+        KEY,
+        /** What calls for help once it's slid all the way. */
+        SOS,
+        /** The edge of one that opens, which comes along. */
+        FOLD,
+        /** The line between two apps. */
+        DIVIDE,
+        /** Whatever a new phone asks or shows before it can be used. */
+        SETUP
     }
 
     private static final float TAP = 2.5F;
@@ -72,6 +80,8 @@ final class PhoneScreen extends Screen {
     private final Vector2f still = new Vector2f(), speed = new Vector2f();
     private long moved, before;
     private Page.@Nullable Sheet sheet;
+    /** Where the edge was taken and where it is, in the window. */
+    private double folds, folded;
     private Canvas.@Nullable Spot pressed;
 
     PhoneScreen(Phone phone) {
@@ -112,8 +122,30 @@ final class PhoneScreen extends Screen {
 
     /** Before every picture. */
     void draws() {
+        Page plays = uses() ? phone.page() : null;
+        caught(plays != null && plays.catches() && phone.up() && client.currentScreen == this && client.isWindowFocused());
         phone.stopped = finger == Finger.LINE && rests();
+        phone.sos.holding(finger == Finger.PRESS && pressed != null && pressed.action() == phone.side);
+        phone.act.holding(finger == Finger.PRESS && pressed != null && pressed.action() == phone.action);
         if (Util.getMeasuringTimeMs() - rightAt > WAITS) goesBack();
+    }
+
+    /** Whether the mouse belongs to what's played, and where it was before. */
+    private boolean caught;
+    private double caughtX = Double.NaN, caughtY;
+    private int caughtButtons;
+
+    private void caught(boolean is) {
+        if (is == caught) return;
+        caught = is;
+        caughtX = Double.NaN;
+        if (is) leave();
+        // A menu came up while one of them was down.
+        for (int i = 0; i < 8; i++) if ((caughtButtons & 1 << i) != 0 && phone.page() != null) phone.page().button(i, false, null, 0);
+        caughtButtons = 0;
+        var window = client.getWindow();
+        // Comes back in the middle, where the phone is.
+        InputUtil.setCursorParameters(window, is ? GLFW.GLFW_CURSOR_DISABLED : GLFW.GLFW_CURSOR_NORMAL, window.getWidth() / 2.0, window.getHeight() / 2.0);
     }
 
     /** Whether the finger is down. */
@@ -129,6 +161,7 @@ final class PhoneScreen extends Screen {
 
     @Override
     public void removed() {
+        caught(false);
         leave();
         phone.lower();
         super.removed();
@@ -142,17 +175,37 @@ final class PhoneScreen extends Screen {
         looks = null;
     }
 
+    /** The app's part of the glass, while the finger is on that. All places are measured on it then. */
+    private @Nullable Pane pane;
+
     private Vector2f on(double x, double y) {
+        Vector2f at = there(x, y);
+        return pane == null ? at : at.sub(pane.x(), 0);
+    }
+
+    private Vector2f there(double x, double y) {
         double pixels = client.getWindow().getScaleFactor();
         return phone.under(x * pixels, y * pixels);
+    }
+
+    private Canvas.@Nullable Spot spot(Vector2f at) {
+        if (pane == null) return phone.spot(at);
+        Canvas.Spot spot = phone.spot(new Vector2f(at).add(pane.x(), 0));
+        return spot == null ? null : spot.moved(-pane.x());
     }
 
     // ---------------------------------------------------------------- the finger
 
     /** Whatever goes wrong while an app is used ends the app and lets go of it. */
     private boolean safely(BooleanSupplier what) {
+        // Both have authorized it, and now neither can get in its way.
+        if (phone.trades.busy()) {
+            if (busy()) leave();
+            return true;
+        }
         boolean[] answer = {true};
-        if (phone.safely(() -> answer[0] = what.getAsBoolean())) return answer[0];
+        Runnable does = () -> answer[0] = what.getAsBoolean();
+        if (phone.safely(pane == null ? does : () -> pane.in(does))) return answer[0];
         finger = Finger.NONE;
         looks = null;
         pressed = null;
@@ -162,15 +215,26 @@ final class PhoneScreen extends Screen {
 
     @Override
     public boolean mouseClicked(Click click, boolean doubled) {
+        if (caught) {
+            caughtButtons |= 1 << click.button();
+            return safely(() -> phone.page().button(click.button(), true, null, click.modifiers()));
+        }
+        if (!busy()) {
+            Vector2f at = there(click.x(), click.y());
+            if (phone.pane(at) == null && uses() && !phone.split.asks() && at.y >= Canvas.TOP && at.y < Canvas.END) phone.split.touch(at);
+            pane = phone.pane(at);
+        }
         return safely(() -> clicked(click, doubled));
     }
 
     private boolean clicked(Click click, boolean doubled) {
+        if (phone.hinge.moves()) return true;
         Vector2f at = on(click.x(), click.y());
-        if (at.x < -9 || at.x > Pose.WIDTH + 9 || at.y < -6 || at.y > Pose.HEIGHT + 6) {
+        if (at.x < Pose.LEFT - 9 || at.x > Pose.right() + 9 || at.y < Pose.TOP - 6 || at.y > Pose.bottom() + 6) {
             if (click.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) close();
             return true;
         }
+        if (click.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT && uses() && phone.page() != null && phone.page().button(click.button(), true, at, click.modifiers())) return true;
         long now = Util.getMeasuringTimeMs();
         if (phone.look().snaps && both(click.button(), at, now)) {
             leave();
@@ -193,17 +257,26 @@ final class PhoneScreen extends Screen {
         still.set(at);
         speed.set(0, 0);
         moved = before = Util.getMeasuringTimeMs();
-        pressed = phone.spot(at);
+        pressed = spot(at);
         finger = begin(at);
         phone.holdsLine = finger == Finger.LINE;
+        higher = 0;
+        if (finger == Finger.PAGE || finger == Finger.PRESS || finger == Finger.EDGE) phone.glide.used();
         if (finger == Finger.PAGE) phone.page().down(at);
         if (finger == Finger.HOME) phone.home.down(at);
+        if (finger == Finger.FRONT) phone.front.edits.down(at);
+        if (finger == Finger.SETUP) phone.setup.view.down(at);
         if (finger == Finger.APPS) phone.shade.deck.grab(at);
         if (finger == Finger.KEY) {
             pressed.action().run();
             phone.holds(pressed.action() == phone.up ? 1 : -1);
         }
         if (finger == Finger.ISLAND) phone.island.press();
+        if (finger == Finger.FOLD) {
+            // The phone itself moves, so only the window stays where it is.
+            folds = folded = click.x();
+            phone.hinge.grab();
+        }
         if (finger == Finger.LOCK && pressed == null && !phone.front.editing()) phone.front.hold();
         return true;
     }
@@ -229,10 +302,13 @@ final class PhoneScreen extends Screen {
         Page page = phone.page();
         Shade shade = phone.shade;
         boolean glass = at.x >= Canvas.X && at.x < Canvas.RIGHT && at.y >= Canvas.Y && at.y < Canvas.BOTTOM;
+        if (!glass && pressed == null && phone.hinge.grabs(at)) return Finger.FOLD;
         if (!glass) return pressed != null && (pressed.action() == phone.up || pressed.action() == phone.down) ? Finger.KEY : Finger.PRESS;
         if (phone.battery.dead()) return Finger.NONE;
         if (phone.snaps.has(at.x, at.y)) return Finger.SNAP;
-        if (phone.siri.on()) return Finger.PRESS;
+        if (phone.sos.screen.covers()) return phone.sos.screen.grabs(at) ? Finger.SOS : Finger.PRESS;
+        if (phone.setup.on()) return Finger.SETUP;
+        if (phone.siri.covers()) return Finger.PRESS;
         if (phone.island.grabs(at.x, at.y)) return Finger.TORCH;
         // Next to it, it's in nobody's way.
         if (phone.island.free()) phone.island.shut();
@@ -251,18 +327,23 @@ final class PhoneScreen extends Screen {
         if (shade.over == Shade.Over.APPS) return at.y < Canvas.END ? Finger.APPS : Finger.LINE;
         if (at.y >= Canvas.END && (page != null || shade.over != Shade.Over.NONE || pressed == null && !phone.home.editing())) return Finger.LINE;
         // It's still coming back.
-        if (shade.cards()) return Finger.PRESS;
+        if (shade.cards() || phone.glide.shows()) return Finger.PRESS;
         if (shade.over == Shade.Over.CONTROLS && shade.controls.down(at)) return Finger.CONTROL;
         if (shade.over != Shade.Over.NONE) return Finger.PRESS;
         if (at.y < Canvas.TOP) return pressed != null ? Finger.PRESS : Finger.TOP;
         if (phone.notices.banner() != null && at.y < Canvas.TOP + 24) return Finger.BANNER;
         if (page == null) return pressed == null ? Finger.HOME : Finger.PRESS;
+        if (pane == null) {
+            if (phone.split.asks() || phone.split.lists(at)) return Finger.PRESS;
+            if (phone.split.divides(at)) return Finger.DIVIDE;
+        }
         if (at.x < Canvas.X + 3 && pressed == null) return Finger.EDGE;
         return pressed == null && page.touches(at) ? Finger.PAGE : Finger.PRESS;
     }
 
     @Override
     public boolean mouseDragged(Click click, double byX, double byY) {
+        if (caught) return true;
         return safely(() -> dragged(click, byX, byY));
     }
 
@@ -272,6 +353,15 @@ final class PhoneScreen extends Screen {
             return true;
         }
         if (finger == Finger.NONE) return false;
+        if (finger == Finger.FOLD) {
+            long time = Util.getMeasuringTimeMs();
+            float per = client.getWindow().getScaleFactor() / phone.scale();
+            if (time > before) speed.x = (float) (click.x() - folded) * per / (time - before) * 0.5F + speed.x * 0.5F;
+            before = time;
+            folded = click.x();
+            phone.hinge.drag((float) (click.x() - folds) * per);
+            return true;
+        }
         Vector2f at = on(click.x(), click.y());
         float down = at.y - last.y;
         long now = Util.getMeasuringTimeMs();
@@ -296,6 +386,7 @@ final class PhoneScreen extends Screen {
             }
             case PUSH -> phone.front.push(phone.front.at(start), at.x - start.x);
             case FRONT -> {
+                if (phone.front.edits.drag(start, at)) break;
                 if (Math.abs(at.y - start.y) > TAP) {
                     sheet = phone.front.sheet(start, at.y - start.y);
                     if (sheet != null) {
@@ -338,17 +429,40 @@ final class PhoneScreen extends Screen {
                 float up = up(at);
                 Shade.Over over = phone.shade.over;
                 if (over == Shade.Over.CONTROLS) phone.shade.up(up);
-                else if (over == Shade.Over.NONE && phone.page() != null && (up > 1 || phone.card.held)) phone.card.follow(start.x, start.y, at.x, at.y, Math.max(0, up));
+                else if (over == Shade.Over.NONE) along(at, up);
             }
             case BANNER -> phone.notices.pushed = Math.max(0, start.y - at.y);
             case SCROLL -> scroll(-(at.y - last.y));
+            case DIVIDE -> phone.split.pull(at.x - start.x);
             case APPS -> phone.shade.deck.drag(last, at);
             case CONTROL -> phone.shade.controls.drag(at);
+            case SOS -> phone.sos.screen.drag(at);
+            case SETUP -> phone.setup.view.drag(at);
             default -> {
             }
         }
         last.set(at);
         return true;
+    }
+
+    /** How far up it was when it changed its mind and took the app along after all. */
+    private float higher;
+
+    /** From the line at the bottom: to the side goes to the next app, and up takes the open one along. */
+    private void along(Vector2f at, float up) {
+        float right = at.x - start.x;
+        if (phone.glide.held()) {
+            if (phone.page() == null || up < 16 || up < Math.abs(right) * 0.6F) {
+                phone.glide.follow(right);
+                return;
+            }
+            higher = up;
+            phone.glide.drop();
+        } else if (!phone.card.held) {
+            if (Math.max(Math.abs(right), up) < TAP) return;
+            if (!phone.sideways() && Math.abs(right) > up && phone.glide.grab(right)) return;
+        }
+        if (phone.page() != null && (up > 1 || phone.card.held)) phone.card.follow(start.x, start.y, at.x, at.y, Math.max(0, up - higher));
     }
 
     /** How far up from the bottom it has gone, which is on the left while the phone's on its side. */
@@ -364,7 +478,8 @@ final class PhoneScreen extends Screen {
         if (shade.over == Shade.Over.NONE) {
             // Also from the buttons up there.
             if (start.y < Canvas.TOP) return down > 0 ? Finger.TOP : Finger.PRESS;
-            sheet = phone.page() != null ? phone.page().sheet(start, down) : phone.home.sheet(start, down);
+            if (pane == null && (phone.split.asks() || phone.split.lists(start))) sheet = null;
+            else sheet = phone.page() != null ? phone.page().sheet(start, down) : phone.home.sheet(start, down);
             if (sheet != null) return Finger.SHEET;
         } else if (shade.over == Shade.Over.CONTROLS && !shade.controls.slides()) return down < 0 && !shade.controls.editing() ? Finger.SHUT : Finger.PRESS;
         return scrolls() ? Finger.SCROLL : Finger.PRESS;
@@ -376,16 +491,22 @@ final class PhoneScreen extends Screen {
 
     private void scroll(float by) {
         if (phone.shade.over == Shade.Over.CONTROLS) phone.shade.controls.slideBy(by);
+        else if (pane == null && phone.split.lists(start)) phone.split.slide(by);
         else if (phone.page() != null) phone.page().slide(by);
         else phone.home.slide(by);
     }
 
     @Override
     public boolean mouseReleased(Click click) {
+        if (caught) {
+            caughtButtons &= ~(1 << click.button());
+            return safely(() -> phone.page().button(click.button(), false, null, click.modifiers()));
+        }
         return safely(() -> let(click));
     }
 
     private boolean let(Click click) {
+        if (click.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT && phone.page() != null && phone.page().button(click.button(), false, on(click.x(), click.y()), click.modifiers())) return true;
         if (looks != null && click.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
             looks.look(Web.Touch.UP, on(click.x(), click.y()));
             looks = null;
@@ -396,6 +517,11 @@ final class PhoneScreen extends Screen {
             return true;
         }
         if (finger == Finger.NONE || click.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return false;
+        if (finger == Finger.FOLD) {
+            finger = Finger.NONE;
+            phone.hinge.let(Math.abs(click.x() - folds) * client.getWindow().getScaleFactor() < TAP * phone.scale(), Util.getMeasuringTimeMs() - before > 90 ? 0 : speed.x);
+            return true;
+        }
         Vector2f at = on(click.x(), click.y());
         up(at, at.distance(start) < TAP * 1.5F);
         phone.holdsLine = false;
@@ -409,10 +535,14 @@ final class PhoneScreen extends Screen {
         phone.holdsLine = phone.holdsLock = phone.stopped = phone.card.held = false;
         phone.notices.pushed = 0;
         phone.holds(0);
+        phone.sos.holding(false);
+        phone.act.holding(false);
         phone.island.release();
         phone.front.let();
         phone.front.push(null, 0);
+        phone.front.edits.let(new Vector2f());
         if (was == Finger.FALL) phone.letPulled(-1);
+        if (was == Finger.FOLD) phone.hinge.let(false, 0);
         if (was == Finger.CONTROL || was == Finger.PRESS) phone.shade.controls.up(last);
         phone.shade.let(was == Finger.TOP ? -1 : 1);
         if (was == Finger.HOME) phone.home.cancel();
@@ -420,6 +550,9 @@ final class PhoneScreen extends Screen {
         if (was == Finger.SHEET) sheet.let(0);
         if (was == Finger.PAGE && phone.page() != null) phone.page().lost();
         if (was == Finger.SNAP) phone.snaps.let(false);
+        if (was == Finger.DIVIDE) phone.split.pull(0);
+        if (was == Finger.LINE) phone.glide.let(0);
+        if (was == Finger.SETUP) phone.setup.view.lost();
     }
 
     private boolean rests() {
@@ -448,7 +581,12 @@ final class PhoneScreen extends Screen {
             }
             case PUSH -> phone.front.letPushed();
             case FALL -> phone.letPulled(speed.y);
+            case DIVIDE -> phone.split.let();
             case KEY -> phone.holds(0);
+            case SOS -> phone.sos.screen.let();
+            case SETUP -> {
+                if (phone.setup.view.up(at, speed, rests()) && tap && pressed != null && pressed.has(at)) pressed.action().run();
+            }
             case CONTROL -> {
                 boolean used = shade.controls.up(at);
                 // On a slider or a control it never closes them.
@@ -465,6 +603,7 @@ final class PhoneScreen extends Screen {
                 if (tap && pressed != null && pressed.has(at)) pressed.action().run();
             }
             case FRONT -> {
+                if (phone.front.edits.let(speed) && !tap) return;
                 if (tap && pressed != null && pressed.has(at)) pressed.action().run();
             }
             case PAGE -> {
@@ -478,7 +617,22 @@ final class PhoneScreen extends Screen {
             case LINE -> {
                 float up = up(at), fast = phone.sideways() ? speed.x : -speed.y;
                 boolean rests = rests();
+                if (tap && page != null && phone.sideways() && page.below()) {
+                    page.down(start);
+                    page.up(at);
+                    phone.holdsLine = phone.stopped = phone.card.held = false;
+                    return;
+                }
                 phone.holdsLine = phone.stopped = phone.card.held = false;
+                if (phone.glide.held()) {
+                    phone.glide.let(speed.x);
+                    return;
+                }
+                // On its side, the way along the line is up and down on the glass.
+                if (phone.sideways() && Math.abs(at.y - start.y) > Math.max(18, up * 1.5F)) {
+                    phone.glide.jump(at.y > start.y ? 1 : -1);
+                    return;
+                }
                 if (shade.pull.held) shade.let(speed.y);
                 else if (up < 5 || fast < -Pull.FLICK) return;
                 else if (shade.over == Shade.Over.APPS) phone.home();
@@ -518,23 +672,51 @@ final class PhoneScreen extends Screen {
 
     @Override
     public void mouseMoved(double x, double y) {
+        if (caught) {
+            double per = (double) client.getWindow().getWidth() / client.getWindow().getScaledWidth();
+            double right = (x - caughtX) * per, down = (y - caughtY) * per;
+            caughtX = x;
+            caughtY = y;
+            if (!Double.isNaN(right)) safely(() -> {
+                phone.page().moved(right, down);
+                return true;
+            });
+            return;
+        }
+        if (!busy()) pane = phone.pane(there(x, y));
         Page page = phone.page();
-        if (finger == Finger.NONE && page != null && uses()) page.hover(on(x, y));
+        if (finger == Finger.NONE && page != null && uses() && (pane != null || !phone.split.on())) safely(() -> {
+            page.hover(on(x, y));
+            return true;
+        });
     }
 
     @Override
     public boolean mouseScrolled(double x, double y, double sideways, double up) {
-        return safely(() -> scrolled(x, y, sideways, up));
+        if (caught) return safely(() -> {
+            phone.page().wheel(new Vector2f(), -up);
+            return true;
+        });
+        if (busy() || !uses()) return safely(() -> scrolled(x, y, sideways, up));
+        boolean[] is = {true};
+        Vector2f at = there(x, y);
+        phone.split.at(at, () -> {
+            pane = phone.pane(at);
+            is[0] = safely(() -> scrolled(x, y, sideways, up));
+        });
+        return is[0];
     }
 
     private boolean scrolled(double x, double y, double sideways, double up) {
         Vector2f at = on(x, y);
         Shade shade = phone.shade;
         if (at.x < Canvas.X && up != 0 && !phone.sideways()) phone.louder((float) up * Settings.STEP);
-        else if (phone.locked()) phone.front.wheel((float) up);
+        else if (phone.setup.on()) phone.setup.view.wheel(at, (float) (up != 0 ? -up : sideways));
+        else if (phone.locked()) phone.front.wheel(at, (float) up, (float) sideways);
         else if (phone.asked()) return true;
         else if (shade.over == Shade.Over.APPS) shade.deck.wheel((float) (Math.abs(up) > Math.abs(sideways) ? -up : sideways));
         else if (shade.over == Shade.Over.CONTROLS) shade.controls.wheel(at, (float) up);
+        else if (pane == null && phone.split.lists(at)) phone.split.slide((float) -up * 9);
         else if (phone.page() != null) {
             if (up != 0) phone.page().wheel(at, -up);
             if (sideways != 0) phone.page().across(at, -sideways);
@@ -544,7 +726,7 @@ final class PhoneScreen extends Screen {
 
     /** Whether nothing's between the player and the app. */
     private boolean uses() {
-        return !phone.locked() && !phone.asked() && !phone.siri.on() && phone.shade.over == Shade.Over.NONE;
+        return !phone.setup.on() && !phone.locked() && !phone.asked() && !phone.siri.covers() && phone.shade.over == Shade.Over.NONE;
     }
 
     // ---------------------------------------------------------------- keys
@@ -556,6 +738,8 @@ final class PhoneScreen extends Screen {
 
     private boolean pressed(KeyInput input) {
         if (input.isEscape()) {
+            if (uses() && phone.page() != null && phone.page().escape()) return true;
+            if (phone.sos.screen.back()) return true;
             if (phone.siri.on()) phone.siri.stop();
             else if (phone.locked() && phone.front.back()) return true;
             else if (phone.shade.over == Shade.Over.CONTROLS && phone.shade.controls.back()) return true;
@@ -564,7 +748,8 @@ final class PhoneScreen extends Screen {
             return true;
         }
         if (phone.locked() && !phone.battery.dead() && (input.isEnter() || input.isUp())) {
-            phone.unlock();
+            if (phone.setup.on()) phone.setup.view.lift();
+            else phone.unlock();
             return true;
         }
         Page page = uses() ? phone.page() : null;
@@ -578,6 +763,10 @@ final class PhoneScreen extends Screen {
         }
         if (OPhone.key.matchesKey(input)) {
             phone.press(client);
+            return true;
+        }
+        if (OPhone.fold != null && OPhone.fold.matchesKey(input)) {
+            phone.fold();
             return true;
         }
         if (page != null && (page.plays() || !walks(input)) && page.key(input)) return true;

@@ -1,10 +1,7 @@
 package com.studiobing.ophone;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.FilterMode;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.GpuSampler;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.world.ClientWorld;
@@ -12,37 +9,48 @@ import net.minecraft.util.Util;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.world.Heightmap;
+import net.minecraft.world.LightType;
 import net.minecraft.world.World;
 import org.joml.Vector2f;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 
-/** The world like a model on a table. Dragging moves it, the wheel zooms, and a tap picks a place. */
+/**
+ * The world like a model on a table, which goes all the way up behind the clock. Dragging moves it, the wheel zooms, and a tap picks a place. Everything
+ * else is on the {@link MapSheet} over it, except for the weather and the two buttons for the map itself.
+ */
 final class MapsPage extends Page {
     private static final int ROUTE = Canvas.BLUE;
     private static final float CLOSEST = 4, FARTHEST = 0.125F;
+    /** How fast somebody walks, in blocks a minute. */
+    private static final double WALKS = 4.317 * 60;
 
-    /** The place on the map in the middle of the screen, or wherever the player is. See {@link Tracer}. */
+    /** The place on the map in the middle of what's free of it, or wherever the player is. See {@link Tracer}. */
     private double x, v;
+    /** How far it still has to go there, so it never jumps. */
+    private double slipX, slipV;
     private boolean follows = true;
     /** How many of the phone's pixels a block is wide. */
     private float zoom = 1;
     private Places.@Nullable Place picked;
-    /** The list of places is open, and how far it has come up. */
-    private boolean listing;
-    private final Pull list = new Pull(), card = new Pull();
-    private Places.@Nullable Place carded;
-    private boolean dragging;
-    private @Nullable Vector2f last;
-    private float moved;
-    private final Field name = new Field(24), search = new Field(60);
+    private float balloon;
     private long drawn;
+    final MapSheet sheet = new MapSheet(this);
+    private final MapHome home = new MapHome(this);
+    private final MapGoing going = new MapGoing(this);
+    private final MapSearch search = new MapSearch(this);
+    private final MapPlace card = new MapPlace(this);
+    private final MapModes modes = new MapModes(this);
+    final AroundView around = new AroundView(this);
     private final PlaceSheet share;
+    private final Popup menu = new Popup();
+    private @Nullable Ask ask;
 
     MapsPage(Phone phone) {
         super(phone, App.MAPS);
@@ -51,16 +59,24 @@ final class MapsPage extends Page {
 
     @Override
     void closed() {
-        name.focused = false;
         share.close();
+        menu.close();
+        sheet.close(search);
+        around.close();
+        if (ask != null) ask.close();
+    }
+
+    /** All of the glass is a picture then, so the clock is as white as on one. */
+    @Override
+    boolean pale() {
+        return super.pale() && around.covers() < 0.5F;
     }
 
     @Override
     boolean back() {
-        if (share.back()) return true;
-        if (name.focused) name.focused = false;
-        else if (listing) shut();
-        else if (picked != null) picked = null;
+        if (ask != null && ask.typing()) ask.close();
+        else if (menu.close() || share.back() || around.back()) return true;
+        else if (sheet.deep()) sheet.close(sheet.panel());
         else return false;
         return true;
     }
@@ -70,37 +86,324 @@ final class MapsPage extends Page {
         return world == null ? null : Atlas.name(world);
     }
 
-    /** What's on the map right now. */
-    private List<Places.Place> here() {
+    // ---------------------------------------------------------------- what's on the sheet
+
+    /** What's on it while nothing else was opened. */
+    MapPanel base() {
+        return phone.places.target() == null ? home : going;
+    }
+
+    Places.@Nullable Place picked() {
+        return picked;
+    }
+
+    /** Its card is gone. */
+    void dropped() {
+        picked = null;
+    }
+
+    /** The place whose card can be seen right now. */
+    Places.@Nullable Place shown() {
+        return sheet.panel() == card ? picked : null;
+    }
+
+    // ---------------------------------------------------------------- for looking around
+
+    /** The ground in the middle of the map, or null if there's no world. */
+    double @Nullable [] center() {
+        ClientPlayerEntity player = MinecraftClient.getInstance().player;
+        if (player == null) return null;
+        if (follows) return new double[]{player.getX(), player.getZ()};
+        int[] ground = phone.atlas.under((int) Math.floor(x), (int) Math.floor(v));
+        return new double[]{ground[0] + 0.5, ground[1] + 0.5};
+    }
+
+    /** The map goes to where somebody has walked to. */
+    void center(double toX, double toZ) {
+        follows = false;
+        slip(toX, phone.atlas.show((int) Math.floor(toX), (int) Math.floor(toZ)) + 0.5);
+    }
+
+    /** Whether the map doesn't move right now. */
+    boolean rests() {
+        return !(down && moved) && !follows && Math.hypot(slipX, slipV) < 0.5;
+    }
+
+    /** The name of the closest place, or null if none is that near. */
+    @Nullable String named(String world, double x, double z, double most) {
+        return here(world).stream().filter(one -> one.far(x, z) < most).min(Comparator.comparingDouble(one -> one.far(x, z))).map(this::title).orElse(null);
+    }
+
+    /** Nothing that was drawn before can be pressed anymore. */
+    void cover() {
+        taps.clear();
+    }
+
+    /** Whether there's something to press there. */
+    boolean over(Vector2f at) {
+        return taps.stream().anyMatch(one -> one.has(at));
+    }
+
+    /** Goes there. */
+    void look(Places.Place place) {
+        share.close();
+        sheet.close(search);
+        pick(place);
+        phone.places.guides.seen(place);
+        follows = false;
         String world = world();
-        List<Places.Place> here = new ArrayList<>(phone.places.all());
-        Places.Place death = Places.death();
-        if (death != null) here.addFirst(death);
-        here.removeIf(place -> !place.world().equals(world));
-        return here;
+        if (place.world().equals(world)) slip(place.x() + 0.5, phone.atlas.show(place.x(), place.z()) + 0.5);
+    }
+
+    private void pick(Places.Place place) {
+        if (!place.equals(picked)) balloon = 0;
+        picked = place;
+        home.lower();
+        card.stop = 1;
+        sheet.show(card);
+    }
+
+    /** @param sign what a place is wanted for, or null to just look for one */
+    void search(@Nullable MapSign sign) {
+        if (sign == null) search.begin(Canvas.say("search_maps"), null);
+        else switch (sign) {
+            case HOME -> search.begin(Canvas.say("maps.add_home"), phone.places.guides::home);
+            case WORK -> search.begin(Canvas.say("maps.add_work"), phone.places.guides::work);
+            default -> search.begin(Canvas.say("maps.add_place"), this::save);
+        }
+        sheet.show(search);
+    }
+
+    void choose(String hint, Consumer<Places.Place> then) {
+        search.begin(hint, then);
+        sheet.show(search);
+    }
+
+    void dictate() {
+        search(null);
+        search.listen();
+    }
+
+    void list(MapList.Kind kind, Guides.@Nullable Guide guide) {
+        sheet.show(new MapList(this, kind, guide));
+    }
+
+    void share(Places.Place place) {
+        share.open(Pin.of(place, phone.atlas));
+    }
+
+    void go(Places.Place place) {
+        phone.places.guides.seen(place);
+        phone.places.go(place);
+        sheet.clear();
+        home.lower();
+        follow();
+    }
+
+    // ---------------------------------------------------------------- what can be done with a place
+
+    /** The next thing is to give it a name. */
+    void save(Places.Place place) {
+        boolean named = !place.name().equals(Canvas.say("dropped_pin")) && !place.name().equals(Canvas.say("maps.here"));
+        ask = Ask.name(Canvas.say("maps.save_place"), named ? place.name() : Canvas.say("place", phone.places.all().size() + 1), Canvas.say("save"), name -> {
+            Places.Place saved = place.named(name);
+            phone.places.add(saved);
+            phone.places.guides.renamed(place, name);
+            if (picked != null && Guides.same(picked, place)) picked = saved;
+        });
+    }
+
+    void rename(Places.Place place) {
+        Places.Place saved = MapSign.saved(phone, place);
+        if (saved == null) return;
+        ask = Ask.name(Canvas.say("rename"), saved.name(), Canvas.say("save"), name -> {
+            phone.places.rename(saved, name);
+            if (picked != null && Guides.same(picked, saved)) picked = saved.named(name);
+        });
+    }
+
+    private void delete(Places.Place place) {
+        Places.Place saved = MapSign.saved(phone, place);
+        if (saved == null) return;
+        phone.places.remove(saved);
+        if (picked != null && Guides.same(picked, saved)) sheet.close(card);
+    }
+
+    void favorite(Places.Place place) {
+        toggle(phone.places.guides.favorites(), place);
+    }
+
+    void toggle(Guides.Guide guide, Places.Place place) {
+        if (guide.has(place)) phone.places.guides.remove(guide, place);
+        else phone.places.guides.add(guide, place);
+    }
+
+    void create() {
+        ask = Ask.name(Canvas.say("maps.new_guide"), "", Canvas.say("maps.create"), phone.places.guides::create);
+    }
+
+    void clear() {
+        ask = Ask.sure(Canvas.say("maps.clear") + "?", "", Canvas.say("clear"), phone.places.guides::clear);
+    }
+
+    /**
+     * The menu behind the three dots.
+     *
+     * @param in    the list it's in, or null on its own card
+     * @param guide the one that's open
+     */
+    void options(Places.Place place, MapList.@Nullable Kind in, Guides.@Nullable Guide guide, float x, float y) {
+        Guides guides = phone.places.guides;
+        boolean saved = MapSign.saved(phone, place) != null, favorite = guides.favorites().has(place);
+        Places.Place bed = guides.home(), work = guides.work();
+        List<Popup.Choice> all = new ArrayList<>();
+        if (in != null) {
+            all.add(new Popup.Choice(Canvas.Mark.WALK, "directions", () -> go(place)));
+            all.add(new Popup.Choice(Canvas.Mark.SHARE, "share", () -> share(place)));
+            all.add(new Popup.Choice(favorite ? Canvas.Mark.STAR : Canvas.Mark.STAR_OUT, favorite ? "remove_favorite" : "add_favorite", () -> favorite(place)));
+        } else all.add(new Popup.Choice(Canvas.Mark.ALBUMS, "maps.add_to_guide", () -> list(MapList.Kind.CHOOSE, null)));
+        boolean isWork = MapHome.at(work, place);
+        if (guides.choseHome() && MapHome.at(bed, place)) all.add(new Popup.Choice(Canvas.Mark.HOUSE, "maps.remove_home", () -> guides.home(null)));
+        else if (!MapHome.at(bed, place)) all.add(new Popup.Choice(Canvas.Mark.HOUSE, "maps.set_home", () -> guides.home(place)));
+        all.add(new Popup.Choice(Canvas.Mark.BRIEFCASE, isWork ? "maps.remove_work" : "maps.set_work", () -> guides.work(isWork ? null : place)));
+        if (in == MapList.Kind.RECENTS) all.add(new Popup.Choice(Canvas.Mark.MINUS, "maps.remove_recent", true, () -> guides.forget(place)));
+        if (in == MapList.Kind.GUIDE && guide != null) all.add(new Popup.Choice(Canvas.Mark.MINUS, "maps.remove_guide", true, () -> guides.remove(guide, place)));
+        if (saved && (in == null || in == MapList.Kind.PLACES)) {
+            if (in != null) all.add(new Popup.Choice(Canvas.Mark.PENCIL, "rename", () -> rename(place)));
+            all.add(new Popup.Choice(Canvas.Mark.TRASH, "delete", true, () -> delete(place)));
+        }
+        menu(x, y, all);
+    }
+
+    void options(Guides.Guide guide, float x, float y) {
+        Guides guides = phone.places.guides;
+        menu(x, y, List.of(
+            new Popup.Choice(Canvas.Mark.PENCIL, "rename", () -> ask = Ask.name(Canvas.say("rename"), guide.name, Canvas.say("save"), name -> guides.rename(guide, name))),
+            new Popup.Choice(Canvas.Mark.TRASH, "delete", true, () -> ask = Ask.sure(Canvas.say("maps.delete_guide"), guide.name, Canvas.say("delete"), () -> {
+                guides.delete(guide);
+                if (sheet.panel() instanceof MapList list && list.guide == guide) sheet.close(list);
+            }))));
+    }
+
+    /** Downwards from the button if there's room for it. */
+    private void menu(float x, float y, List<Popup.Choice> all) {
+        menu.open(x, y, y + Popup.high(all.size()) > Canvas.END, all);
+    }
+
+    // ---------------------------------------------------------------- what's said about a place
+
+    /** What it's called now, as it could have got a name since. */
+    String title(Places.Place place) {
+        Places.Place saved = MapSign.saved(phone, place);
+        return saved == null ? place.name() : saved.name();
+    }
+
+    String far(Places.Place place) {
+        var player = MinecraftClient.getInstance().player;
+        if (player == null) return "";
+        if (!place.world().equals(world())) return FindMyPage.dimension(place.world());
+        double far = place.far(player.getX(), player.getZ());
+        return far < 10_000 ? Toward.blocks(far) : Canvas.say("blocks", String.format(java.util.Locale.ROOT, far < 999_500 ? "%.0fk" : "%.1fm", far < 999_500 ? far / 1000 : far / 1e6));
+    }
+
+    /** Where it is and how far away, for a second line. */
+    String about(Places.Place place) {
+        return place.x() + ", " + place.z() + "  " + far(place);
+    }
+
+    /** How long it takes to walk there, or nothing if nobody can. */
+    String time(Places.Place place) {
+        var player = MinecraftClient.getInstance().player;
+        if (player == null || !place.world().equals(world())) return "";
+        int minutes = (int) Math.max(1, Math.ceil(place.far(player.getX(), player.getZ()) / WALKS - 0.2));
+        return minutes < 60 ? Canvas.say("just_minutes", minutes) : minutes < 600 ? Canvas.say("hours_minutes", minutes / 60, minutes % 60) : Canvas.say("hours", String.format(java.util.Locale.ROOT, "%,d", minutes / 60));
+    }
+
+    String count(int places) {
+        return places == 1 ? Canvas.say("maps.one_place") : Canvas.say("maps.count", places);
+    }
+
+    /** The ones in this world, the closest first. */
+    List<Places.Place> closest(List<Places.Place> places) {
+        var player = MinecraftClient.getInstance().player;
+        String world = world();
+        if (player == null) return List.of();
+        return places.stream().filter(place -> place.world().equals(world)).sorted(Comparator.comparingDouble(place -> place.far(player.getX(), player.getZ()))).toList();
+    }
+
+    /** What's on the map right now, each only once. The ones that come first have their names on top. */
+    private List<Places.Place> here() {
+        return here(world());
+    }
+
+    private List<Places.Place> here(@Nullable String world) {
+        Guides guides = phone.places.guides;
+        List<Places.Place> all = new ArrayList<>(), some = new ArrayList<>();
+        some.add(guides.home());
+        some.add(guides.work());
+        some.add(Places.death());
+        some.addAll(phone.places.all());
+        for (Guides.Guide guide : guides.all()) some.addAll(guide.places);
+        for (Places.Place one : some) if (one != null && one.world().equals(world) && all.stream().noneMatch(there -> Guides.same(there, one))) all.add(one);
+        return all;
     }
 
     // ---------------------------------------------------------------- the finger
 
+    /** Everything that can be pressed on the map and its sheet. They take the finger themselves, as most of it also moves something. */
+    private final List<Canvas.Spot> taps = new ArrayList<>();
+    private Canvas.@Nullable Spot pressed;
+    private boolean down, sheeted, moved, looks;
+    private final Vector2f start = new Vector2f(), last = new Vector2f(), speed = new Vector2f();
+    private long before, stirred;
+
+    /** @return whether the mouse is on it */
+    boolean tap(Canvas c, Canvas.Spot spot) {
+        if (!Canvas.bare && !phone.again && spot.width() > 0 && spot.height() > 0) taps.add(spot);
+        return c.mouse != null && spot.has(c.mouse) && !(down && moved) && !covered();
+    }
+
+    /** Something's in front of all of it. */
+    private boolean covered() {
+        return share.isOpen() || menu.isOpen() || ask != null;
+    }
+
     @Override
     boolean touches(Vector2f at) {
-        return !listing && !share.isOpen() && at.y >= Canvas.Y && at.y < Canvas.BOTTOM;
+        return !covered() && at.y >= Canvas.Y && at.y < Canvas.BOTTOM;
     }
 
     @Override
     void down(Vector2f at) {
-        name.focused = false;
-        dragging = true;
-        last = new Vector2f(at);
-        moved = 0;
+        down = true;
+        moved = false;
+        start.set(at);
+        last.set(at);
+        speed.set(0, 0);
+        before = stirred = Util.getMeasuringTimeMs();
+        pressed = null;
+        for (Canvas.Spot one : taps) if (one.has(at)) pressed = one;
+        looks = around.down(at);
+        sheeted = !looks && sheet.has(at);
+        if (sheeted) sheet.down(at);
     }
 
     @Override
     void drag(Vector2f at) {
-        if (!dragging || last == null) return;
-        moved += at.distance(last);
-        if (moved > 2) {
+        if (!down) return;
+        long now = Util.getMeasuringTimeMs();
+        if (now > before) {
+            speed.lerp(new Vector2f(at).sub(last).div(now - before), 0.5F);
+            before = now;
+        }
+        if (at.distance(last) > 0.3F) stirred = now;
+        if (at.distance(start) > 2.5F) moved = true;
+        if (sheeted) sheet.drag(at);
+        else if (looks) {
+            if (moved) around.drag(at.x - last.x, at.y - last.y);
+        } else if (moved) {
             follows = false;
+            slipX = slipV = 0;
             x -= (at.x - last.x) / zoom;
             v -= (at.y - last.y) / zoom / LOW;
         }
@@ -109,88 +412,113 @@ final class MapsPage extends Page {
 
     @Override
     void up(Vector2f at) {
-        if (!dragging) return;
-        dragging = false;
-        if (moved > 2) return;
+        if (!down) return;
+        down = false;
+        // Without having moved for a moment it isn't a flick anymore.
+        if (Util.getMeasuringTimeMs() - stirred > 90) speed.set(0, 0);
+        if (sheeted) sheet.up(speed);
+        boolean press = !moved && pressed != null;
+        if (looks) around.up(at, moved ? speed : press ? new Vector2f() : null);
+        if (press) {
+            if (pressed.has(at)) pressed.action().run();
+        } else if (!moved && !sheeted && !looks) ground(at);
+    }
+
+    @Override
+    void lost() {
+        if (!down) return;
+        down = false;
+        if (sheeted) sheet.up(new Vector2f());
+        if (looks) around.up(last, new Vector2f());
+    }
+
+    /** A tap on the map itself. */
+    private void ground(Vector2f at) {
         Places.Place near = null;
+        float least = 4.5F;
         for (Places.Place place : here()) {
-            // A pin's point is on the place, and the rest of it is above.
-            float px = showX(place.x() + 0.5), py = showY(place) - 4;
-            if (Math.abs(px - at.x) < 5 && Math.abs(py - at.y) < 6) near = place;
+            float far = (float) Math.hypot(showX(place.x() + 0.5) - at.x, showY(place) - at.y);
+            if (far < least) {
+                least = far;
+                near = place;
+            }
         }
+        for (Label one : labels) if (near == null && one.has(at)) near = one.place;
         String world = world();
-        if (near != null) picked = near;
-        else if (picked != null) picked = null;
+        if (near != null) look(near);
+        else if (sheet.deep()) sheet.clear();
         else if (world != null) {
-            int[] ground = phone.atlas.under((int) Math.floor(x + (at.x - Canvas.MIDDLE) / zoom), (int) Math.floor(v + (at.y - middle()) / zoom / LOW));
-            picked = new Places.Place(Canvas.say("dropped_pin"), world, ground[0], ground[1]);
+            int[] ground = phone.atlas.under((int) Math.floor(x + (at.x - across()) / zoom), (int) Math.floor(v + (at.y - middle()) / zoom / LOW));
+            pick(new Places.Place(Canvas.say("dropped_pin"), world, ground[0], ground[1]));
         }
     }
 
     @Override
     void wheel(Vector2f at, double down) {
-        if (share.isOpen()) return;
-        if (listing) {
-            super.wheel(at, down);
+        if (covered()) return;
+        if (around.has(at)) {
+            around.wheel(down);
+            return;
+        }
+        if (sheet.has(at)) {
+            sheet.wheel(at, (float) down);
             return;
         }
         float to = Within.of(zoom * (float) Math.pow(1.25, -down), FARTHEST, CLOSEST);
         if (!follows) {
             // What's under the mouse stays there.
-            x += (at.x - Canvas.MIDDLE) * (1 / zoom - 1 / to);
+            x += (at.x - across()) * (1 / zoom - 1 / to);
             v += (at.y - middle()) * (1 / zoom - 1 / to) / LOW;
         }
         zoom = to;
     }
 
     @Override
-    boolean typing() {
-        return name.focused || searches();
+    void across(Vector2f at, double right) {
+        if (!covered() && !around.large() && sheet.has(at)) sheet.across(at, (float) right);
+    }
+
+    @Override
+    @Nullable Sheet sheet(Vector2f from, float down) {
+        return share.isOpen() ? share.sheet(down) : null;
     }
 
     private boolean searches() {
-        return listing && search.focused;
+        return sheet.panel() == search;
+    }
+
+    @Override
+    boolean typing() {
+        return ask != null ? ask.typing() : searches() && search.field.focused;
     }
 
     @Override
     void type(String text) {
-        if (!searches()) {
-            name.type(text);
-            return;
-        }
-        search.type(text);
-        scroll.at = 0;
+        if (ask != null) ask.type(text);
+        else if (searches()) search.type(text);
     }
 
     @Override
     boolean key(KeyInput input) {
-        if (searches()) {
-            if (!input.isEnter()) return search.key(input);
-            // The first one is what was meant.
-            Places.Place typed = typed();
-            List<Places.Place> all = found();
-            if (typed != null) look(typed);
-            else if (!search.text.isBlank() && !all.isEmpty()) look(all.getFirst());
-            return true;
-        }
-        if (!name.focused) return false;
-        if (!input.isEnter()) return name.key(input);
-        name.focused = false;
-        if (picked == null || name.text.isBlank()) return true;
-        Places.Place renamed = picked.named(name.text);
-        phone.places.rename(picked, name.text);
-        picked = renamed;
+        if (ask != null) ask.key(input);
+        else if (searches()) search.key(input);
+        else return false;
         return true;
     }
 
-    // ---------------------------------------------------------------- how it looks
+    // ---------------------------------------------------------------- where things are
 
-    private static float middle() {
-        return Canvas.Y + Canvas.HEIGHT / 2F;
+    /** The middle of the part of the map that's free, which goes up and down with the sheet. */
+    private float middle() {
+        return (Canvas.TOP + Canvas.BOTTOM - sheet.takes()) / 2;
+    }
+
+    private float across() {
+        return (MapSheet.right() + Canvas.RIGHT) / 2;
     }
 
     private float showX(double block) {
-        return (float) ((block - x) * zoom) + Canvas.MIDDLE;
+        return (float) ((block - x) * zoom) + across();
     }
 
     private float showY(double down) {
@@ -208,6 +536,21 @@ final class MapsPage extends Page {
             downs.clear();
         }
         return showY(downs.computeIfAbsent(place, one -> phone.atlas.show(one.x(), one.z())) + 0.5);
+    }
+
+    private void follow() {
+        ClientPlayerEntity player = MinecraftClient.getInstance().player;
+        follows = true;
+        if (player != null) slip(player.getX(), down(player));
+    }
+
+    /** Moves the map there. What's too far away to be seen on the way is there at once. */
+    private void slip(double toX, double toV) {
+        slipX = x - toX;
+        slipV = v - toV;
+        if (Math.hypot(slipX, slipV) * zoom > 300) slipX = slipV = 0;
+        x = toX + slipX;
+        v = toV + slipV;
     }
 
     /** How far down the map the player is. They're always on the ground there, so neither jumping, flying nor digging moves them away from their place. */
@@ -256,122 +599,191 @@ final class MapsPage extends Page {
     private static double stood, wants;
     private static long looked;
 
-    /** The map is as dark as it is outside, and the top of it always is. */
-    @Override
-    boolean pale() {
-        return false;
+    /** How dark it is outside, from 0 to 1. */
+    static float darkness() {
+        // At night the lamps are what's left to see.
+        ClientWorld world = MinecraftClient.getInstance().world;
+        boolean sky = world != null && world.getDimension().hasSkyLight() && !world.getDimension().hasCeiling();
+        return sky ? 1 - Math.clamp((float) (Weather.height(world.getTimeOfDay()) + 0.12) / 0.4F, 0, 1) : 0;
     }
 
-    /** But what comes up from below is as light as everything else. */
+    float dark() {
+        Float always = phone.look().mapLight.dark;
+        return always == null ? darkness() : always;
+    }
+
+    // ---------------------------------------------------------------- how it looks
+
     @Override
-    boolean paleBelow() {
-        return super.pale() && (listing || picked != null || share.isOpen() || phone.places.target() != null);
+    boolean back(Canvas c) {
+        // Its middle is where the page has it.
+        ground(c, across() + (phone.pane(this).width() - Canvas.WIDTH) / 2F);
+        c.fade(Canvas.X, Canvas.Y, Canvas.WIDTH, Pose.STATUS + 24, 0, shade(0.5F), shade(0.35F), shade(0));
+        return true;
+    }
+
+    private void ground(Canvas c, float across) {
+        map(c, phone.atlas, Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, 0, x + (Canvas.MIDDLE - across) / zoom, v + (Canvas.Y + Canvas.HEIGHT / 2F - middle()) / zoom / LOW, zoom, dark());
+    }
+
+    /** What makes the top of the map dark enough for a white clock, or light enough for a black one. */
+    private static int shade(float strong) {
+        return Math.round(255 * strong) << 24 | (Canvas.isDark() ? 0x0E1620 : 0xFFFFFF);
     }
 
     @Override
     void draw(Canvas c) {
+        if (!Canvas.bare && !phone.again) taps.clear();
+        long now = System.nanoTime();
+        float seconds = Math.min((now - drawn) / 1e9F, 0.1F);
+        drawn = now;
+        sheet.go(seconds);
+        if (!Canvas.bare) around.go(seconds);
         ClientPlayerEntity player = MinecraftClient.getInstance().player;
+        float stays = (float) Math.exp(-9 * seconds);
         if (player != null && follows) {
-            x = player.getX();
-            v = down(player);
+            x = player.getX() + (slipX *= stays);
+            v = down(player) + (slipV *= stays);
+        } else {
+            x -= slipX * (1 - stays);
+            v -= slipV * (1 - stays);
+            slipX *= stays;
+            slipV *= stays;
         }
-        map(c, phone.atlas, Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, 0, x, v, zoom);
+        // Glass needs all of it behind itself, also where the map is already there.
+        if (!backed || Canvas.bare) ground(c, across());
 
         Places.Place target = phone.places.target();
         String world = world();
         if (target != null && player != null && target.world().equals(world)) route(c, showX(player.getX()), showY(down(player)), showX(target.x() + 0.5), showY(target));
-        for (Places.Place place : here()) if (!place.equals(picked)) pin(c, place, Canvas.RED);
-        if (picked != null && picked.world().equals(world)) pin(c, picked, Canvas.BLUE);
+        names(c, target);
         if (player != null) player(c, showX(player.getX()), showY(down(player)), player.getYaw());
-        // So the clock can be read on snow too.
-        c.fade(Canvas.X, Canvas.Y, Canvas.WIDTH, Pose.STATUS + 6, 0, 0xA0000000, 0x78000000, 0x00000000);
+        balloon = Phone.toward(balloon, 1, seconds * 16);
+        if (picked != null && picked.world().equals(world)) chosen(c, picked);
+        around.marker(c, across(), middle());
 
-        long now = System.nanoTime();
-        float seconds = Math.min((now - drawn) / 1e9F, 0.1F);
-        drawn = now;
-        over(c, player, target, seconds);
+        // The clock can be read on everything then, also on snow.
+        if (!backed) {
+            c.haze(Pose.STATUS - 0.5F);
+            c.fade(Canvas.X, Canvas.Y, Canvas.WIDTH, Pose.STATUS + 1, 0, shade(0.5F), shade(0.34F), shade(0));
+        }
+        weather(c);
+        buttons(c);
+        around.map(c, seconds, dark());
+        if (sheet.solid > 0 && !MapSheet.beside()) c.rect(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, Math.round(0x66 * sheet.solid) << 24 | (Canvas.isDark() ? 0 : 0x8A8A8E));
+        sheet.draw(c);
+        around.whole(c, seconds, dark());
+        over(c, seconds);
+    }
+
+    /** What has to be answered or closed first. */
+    private void over(Canvas c, float seconds) {
         share.draw(c, seconds);
+        menu.draw(c, seconds, true);
+        if (ask != null) ask.draw(c, seconds);
+        if (ask != null && ask.gone()) ask = null;
     }
 
-    /** What's in front of the map. */
-    private void over(Canvas c, @Nullable ClientPlayerEntity player, Places.@Nullable Place target, float seconds) {
-        list.go(listing, seconds * 15);
-        card.go(picked != null, seconds * 16);
-        if (picked != null) carded = picked;
-        if (list.part > 0) {
-            list(c, player);
-            return;
+    private record Label(Places.Place place, float x, float y, float wide, float high) {
+        boolean has(Vector2f at) {
+            return at.x >= x && at.x < x + wide && at.y >= y && at.y < y + high;
         }
-        if (!follows) {
-            float x = Canvas.RIGHT - 9, y = Canvas.TOP + 9;
-            c.glass(x - 6, y - 6, 12, 12, 6, c.lit(c.spot(x - 6, y - 6, 12, 12, () -> follows = true)) ? Canvas.GRAY : Canvas.sheet());
-            c.mark(Canvas.Mark.ARROW, x - 4, y - 4, 8, Canvas.BLUE);
-        }
-        if (card.part > 0 && carded != null) card(c, carded, player);
-        else if (target != null) going(c, target, player);
-        else {
-            // The search at the bottom, which comes up with all the places.
-            float y = Canvas.END - 15;
-            Canvas.Spot spot = c.spot(Canvas.X + 3, y, Canvas.WIDTH - 6, 14, () -> {
-                open();
-                search.focused = true;
-            });
-            c.glass(Canvas.X + 3, y, Canvas.WIDTH - 6, 14, 7, c.lit(spot) ? Canvas.GRAY : Canvas.sheet());
-            c.mark(Canvas.Mark.SEARCH, Canvas.X + 7.5F, y + 4, 6, Canvas.SOFT);
-            c.text(c.fit(Canvas.say("search_maps"), 0.46F, Canvas.WIDTH - 24), Canvas.X + 16, y + 7 - 3.5F * 0.46F, 0.46F, Canvas.SOFT);
+
+        boolean over(Label other) {
+            return x < other.x + other.wide && other.x < x + wide && y < other.y + other.high && other.y < y + high;
         }
     }
 
-    @Override
-    @Nullable Sheet sheet(Vector2f from, float down) {
-        if (share.isOpen()) return share.sheet(down);
-        if (listing) return down > 0 && from.y >= LIST && (from.y < LIST + 14 || scroll.at == 0) ? sheet(list, Canvas.BOTTOM - LIST, open -> listing = open) : null;
-        if (picked != null) return down > 0 && from.y >= Canvas.BOTTOM - CARD ? sheet(card, CARD, open -> {
-            if (!open) picked = null;
-        }) : null;
-        if (down > 0 || phone.places.target() != null || from.y < Canvas.END - 15) return null;
-        open();
-        return sheet(list, Canvas.BOTTOM - LIST, open -> listing = open);
-    }
+    private final List<Label> labels = new ArrayList<>();
 
-    /** Goes there. */
-    void look(Places.Place place) {
-        picked = place;
-        follows = false;
-        shut();
-        name.focused = false;
-        share.close();
-        x = place.x() + 0.5;
-        // Above the card that comes up.
-        v = phone.atlas.show(place.x(), place.z()) + 0.5 + 15 / zoom / LOW;
-    }
-
-    private void open() {
-        listing = true;
-        scroll.at = 0;
-        search.set("", false);
-        search.focused = false;
-    }
-
-    private void shut() {
-        listing = search.focused = false;
-    }
-
-    /** What the numbers in the search lead to, which is a place that's there already if there's one. */
-    private Places.@Nullable Place typed() {
-        String world = world();
-        Places.Place typed = world == null ? null : Places.typed(search.text, world);
-        if (typed == null) return null;
-        for (Places.Place one : phone.places.all()) if (one.x() == typed.x() && one.z() == typed.z() && one.world().equals(typed.world()) && (typed.y() == null || typed.y().equals(one.y()))) return one;
-        return typed;
-    }
-
-    /** The places with what's in the search in their name. */
-    private List<Places.Place> found() {
-        String text = search.text.strip().toLowerCase(Locale.ROOT);
+    /** All places with their names, as far as there's room for those. */
+    private void names(Canvas c, Places.@Nullable Place target) {
+        labels.clear();
+        boolean names = phone.look().mapNames;
         List<Places.Place> all = here();
-        if (!text.isEmpty()) all.removeIf(place -> !place.name().toLowerCase(Locale.ROOT).contains(text));
-        return all;
+        if (target != null && target.world().equals(world()) && all.stream().noneMatch(one -> Guides.same(one, target))) all.addFirst(target);
+        float radius = 1.6F, size = 0.215F;
+        for (Places.Place place : all) {
+            if (picked != null && Guides.same(place, picked)) continue;
+            float px = showX(place.x() + 0.5), py = showY(place);
+            if (px < Canvas.X - 40 || px > Canvas.RIGHT + 4 || py < Canvas.Y - 4 || py > Canvas.BOTTOM + 4) continue;
+            MapSign sign = MapSign.of(phone, place);
+            List<String> lines = lines(c, title(place), size);
+            float wide = 0, step = 1.86F, high = lines.size() * step;
+            for (String line : lines) wide = Math.max(wide, c.boldWidth(line) * size);
+            Label label = new Label(place, px - radius, py - Math.max(radius, high / 2), 2 * radius + 0.5F + wide, Math.max(2 * radius, high));
+            if (names && labels.stream().noneMatch(label::over)) {
+                for (int i = 0; i < lines.size(); i++) sign.name(c, lines.get(i), px + radius + 0.5F, py - high / 2 + i * step + (step - 7 * size) / 2, size);
+                labels.add(label);
+            }
+            sign.dot(c, px, py, radius);
+        }
+    }
+
+    /** On one line, or on two if it's long. */
+    private static List<String> lines(Canvas c, String name, float size) {
+        float most = 17;
+        if (c.boldWidth(name) * size <= most || !name.contains(" ")) return List.of(c.boldFit(name, size, most * 1.5F));
+        int cut = -1;
+        for (int i = name.indexOf(' '); i > 0; i = name.indexOf(' ', i + 1)) if (cut < 0 || Math.abs(i - name.length() / 2) < Math.abs(cut - name.length() / 2)) cut = i;
+        return List.of(c.boldFit(name.substring(0, cut), size, most * 1.3F), c.boldFit(name.substring(cut + 1), size, most * 1.3F));
+    }
+
+    private void chosen(Canvas c, Places.Place place) {
+        float px = showX(place.x() + 0.5), py = showY(place), size = 0.235F;
+        MapSign sign = MapSign.of(phone, place);
+        sign.balloon(c, px, py, balloon);
+        String name = c.boldFit(title(place), size, 34);
+        if (phone.look().mapNames) sign.name(c, name, px - c.boldWidth(name) * size / 2, py + 1.6F, size);
+    }
+
+    /** What it's like outside, and how light it is where the player stands, which is what decides whether monsters can appear there. */
+    private void weather(Canvas c) {
+        ClientPlayerEntity player = MinecraftClient.getInstance().player;
+        if (player == null) return;
+        Weather now = phone.weather.now();
+        World world = player.getEntityWorld();
+        BlockPos at = player.getBlockPos();
+        int lamps = world.getLightLevel(LightType.BLOCK, at), light = Math.max(lamps, world.getDimension().hasSkyLight() ? world.getLightLevel(LightType.SKY, at) - world.getAmbientDarkness() : 0);
+        var rules = world.getDimension();
+        boolean safe = light > rules.monsterSpawnLightTest().getMax() || lamps > rules.monsterSpawnBlockLightLimit() && rules.monsterSpawnBlockLightLimit() < 15;
+        String warm = phone.degrees(now.warm), under = Canvas.say("maps.light", Math.max(0, light));
+        float size = 0.34F, small = 0.205F, wide = Math.max(Math.max(10.8F, c.width(under) * small + 4), c.width(warm) * size + 6), high = 8, left = MapSheet.right() + 3.9F, top = Canvas.Y + 11.1F;
+        boolean lit = tap(c, new Canvas.Spot(left, top, wide, high, () -> phone.open(App.WEATHER)));
+        c.glass(left, top, wide, high, 2.2F, glass(lit));
+        c.sky(now.sky, left + 0.75F, top + 0.7F, 4.3F, Canvas.isDark() ? Canvas.WHITE : 0xFF5A6470);
+        c.firm(warm, left + 4.9F, top + 2.95F - 3.5F * size, size, Canvas.INK);
+        c.firm(under, left + 1.25F, top + 6.05F - 3.5F * small, small, Canvas.INK);
+        c.disc(left + wide - 1.9F, top + 6.05F, 0.62F, safe ? 0xFF5FE07F : 0xFFFF6B5E);
+    }
+
+    static int glass(boolean lit) {
+        return Canvas.isDark() ? lit ? 0xA84E6078 : 0x963A4C62 : lit ? 0xB8FFFFFF : 0x8CF6FAFD;
+    }
+
+    /** How the map looks, and the way back to the player. They go along with the sheet, and stay behind it once it's higher than half of the glass. */
+    private void buttons(Canvas c) {
+        float wide = 8.7F, high = 17.1F, left = Canvas.RIGHT - 3.9F - wide, top = MapSheet.beside() ? Canvas.TOP + 1 : Canvas.BOTTOM - sheet.takes() - 3 - high;
+        if (sheet.solid > 0.9F && !MapSheet.beside()) return;
+        boolean first = tap(c, new Canvas.Spot(left - 1, top - 1, wide + 2, high / 2 + 1, () -> {
+            if (sheet.panel() == modes) sheet.close(modes);
+            else {
+                home.lower();
+                sheet.show(modes);
+            }
+        })), second = tap(c, new Canvas.Spot(left - 1, top + high / 2, wide + 2, high / 2 + 1, this::follow));
+        c.glass(left, top, wide, high, wide / 2, glass(false));
+        float middle = left + wide / 2;
+        if (first || second) c.disc(middle, top + (first ? 4.35F : 12.75F), 3.7F, 0x24FFFFFF);
+        c.mark(phone.look().mapLight.mark, middle - 2.15F, top + 4.35F - 2.15F, 4.3F, Canvas.INK);
+        arrow(c, middle - 0.1F, top + 12.9F, Canvas.isDark() ? Canvas.WHITE : 0xFF0A7AFF);
+    }
+
+    /** Only its outline, unless the map goes along with the player. */
+    private void arrow(Canvas c, float x, float y, int color) {
+        float[] at = {x + 1.72F, y - 1.72F, x + 0.2F, y + 1.95F, x - 0.1F, y + 0.1F, x - 1.95F, y - 0.2F};
+        if (follows) c.mesh(at, new int[]{0, 1, 2, 0, 2, 3}, color);
+        c.path(at, 0.42F, true, color);
     }
 
     /** It's looked at a little more from above than the map is made, which makes room for the walls without making everything flat. */
@@ -379,11 +791,7 @@ final class MapsPage extends Page {
 
     /** Draws a part of the world, also for the little one on the home screen. */
     static void map(Canvas c, Atlas atlas, float left, float top, float width, float height, float round, double x, double v, float zoom) {
-        // At night the lamps are what's left to see.
-        ClientWorld world = MinecraftClient.getInstance().world;
-        boolean sky = world != null && world.getDimension().hasSkyLight() && !world.getDimension().hasCeiling();
-        float night = sky ? 1 - Math.clamp((float) (Weather.height(world.getTimeOfDay()) + 0.12) / 0.4F, 0, 1) : 0;
-        map(c, atlas, left, top, width, height, round, x, v, zoom, night);
+        map(c, atlas, left, top, width, height, round, x, v, zoom, darkness());
     }
 
     /** @param night how dark it is, from 0 to 1 */
@@ -392,19 +800,14 @@ final class MapsPage extends Page {
         double fromX = x - width / 2 / zoom, fromV = v - height / 2 / down, toX = x + width / 2 / zoom, toV = v + height / 2 / down;
         int dark = Canvas.mix(Canvas.WHITE, 0xFF46558A, night) & 0xFFFFFF;
         paper(c, left, top, width, height, round, fromX, fromV, zoom);
-        // Close up, every pixel stays sharp.
-        GpuSampler sampler = zoom * c.paint.scale() > 6 ? RenderSystem.getSamplerCache().get(FilterMode.NEAREST) : Art.smooth();
-        for (int rv = (int) Math.floor(fromV / Atlas.SIZE); rv <= Math.floor(toV / Atlas.SIZE); rv++) {
-            for (int rx = (int) Math.floor(fromX / Atlas.SIZE); rx <= Math.floor(toX / Atlas.SIZE); rx++) {
-                Atlas.Picture picture = atlas.picture(rx, rv);
-                if (picture == null) continue;
-                double startX = Math.max(fromX, (double) rx * Atlas.SIZE), startV = Math.max(fromV, (double) rv * Atlas.SIZE);
-                double endX = Math.min(toX, (rx + 1.0) * Atlas.SIZE), endV = Math.min(toV, (rv + 1.0) * Atlas.SIZE);
-                float u1 = (float) (startX / Atlas.SIZE - rx), v1 = (float) (startV / Atlas.SIZE - rv), u2 = (float) (endX / Atlas.SIZE - rx), v2 = (float) (endV / Atlas.SIZE - rv);
-                float x1 = left + (float) ((startX - fromX) * zoom), y1 = top + (float) ((startV - fromV) * down), x2 = left + (float) ((endX - fromX) * zoom), y2 = top + (float) ((endV - fromV) * down);
-                c.tile(picture.day(), sampler, Math.round(255 * picture.in()) << 24 | dark, left, top, width, height, round, x1, y1, x2, y2, u1, v1, u2, v2);
-                if (night > 0 && picture.glow() != null) c.tile(picture.glow(), sampler, Math.round(255 * night * picture.in()) << 24 | 0xFFFFFF, left, top, width, height, round, x1, y1, x2, y2, u1, v1, u2, v2);
-            }
+        for (Tiles.Part part : atlas.tiles.parts(fromX, fromV, toX, toV, zoom * c.paint.scale())) {
+            double startX = Math.max(fromX, part.x()), startV = Math.max(fromV, part.v()), endX = Math.min(toX, part.x() + part.size()), endV = Math.min(toV, part.v() + part.size());
+            if (endX <= startX || endV <= startV) continue;
+            double by = part.uSize() / part.size();
+            float u1 = (float) (part.u() + (startX - part.x()) * by), v1 = (float) (part.uv() + (startV - part.v()) * by), u2 = (float) (part.u() + (endX - part.x()) * by), v2 = (float) (part.uv() + (endV - part.v()) * by);
+            float x1 = left + (float) ((startX - fromX) * zoom), y1 = top + (float) ((startV - fromV) * down), x2 = left + (float) ((endX - fromX) * zoom), y2 = top + (float) ((endV - fromV) * down);
+            c.crisp(part.day(), Math.round(255 * part.in()) << 24 | dark, left, top, width, height, round, x1, y1, x2, y2, u1, v1, u2, v2);
+            if (night > 0 && part.glow() != null) c.crisp(part.glow(), Math.round(255 * night * part.in()) << 24 | 0xFFFFFF, left, top, width, height, round, x1, y1, x2, y2, u1, v1, u2, v2);
         }
     }
 
@@ -425,17 +828,12 @@ final class MapsPage extends Page {
         }
     }
 
-    /** The blue dot, with a beam toward where the player looks. */
+    /** A blue dot in a ring, with a beam toward where the player looks. */
     static void player(Canvas c, float x, float y, float yaw) {
-        double turn = Math.toRadians(yaw);
-        float dx = (float) -Math.sin(turn), dy = (float) Math.cos(turn);
-        c.shape(new float[]{x + dx * 6.4F, x - dy * 2.6F + dx * 1.6F, x + dy * 2.6F + dx * 1.6F}, new float[]{y + dy * 6.4F, y + dx * 2.6F + dy * 1.6F, y - dx * 2.6F + dy * 1.6F}, Canvas.BLUE);
-        c.disc(x, y, 3.7F, Canvas.WHITE);
-        c.disc(x, y, 2.8F, Canvas.BLUE);
-    }
-
-    private void pin(Canvas c, Places.Place place, int color) {
-        pin(c, showX(place.x() + 0.5), showY(place), 1, color);
+        c.turned(Art.BEAM, x, y, 7.8F, (yaw + 180) / 360);
+        for (float soft = 0.75F; soft > 0.1F; soft -= 0.25F) c.disc(x, y + 0.1F, 2 + soft, 0x12000000);
+        c.disc(x, y, 2, Canvas.isDark() ? 0xFFC8C8CD : Canvas.WHITE);
+        c.disc(x, y, 1.45F, Canvas.isDark() ? 0xFF3F8FF7 : 0xFF0A7BFF);
     }
 
     /** @param y where its point is */
@@ -449,136 +847,5 @@ final class MapsPage extends Page {
         // Only the dots that can be on the screen.
         int most = Math.min(400, (int) (far / 3));
         for (int i = 2; i < most; i++) c.disc(x1 + (x2 - x1) * i * 3 / far, y1 + (y2 - y1) * i * 3 / far, 0.85F, ROUTE);
-    }
-
-    private static String far(Places.Place place, @Nullable ClientPlayerEntity player) {
-        String world = world();
-        if (player == null || !place.world().equals(world)) return "";
-        return Canvas.say("blocks", Math.round(place.far(player.getX(), player.getZ())));
-    }
-
-    /** What comes up from below about a place. */
-    private void card(Canvas c, Places.Place place, @Nullable ClientPlayerEntity player) {
-        float y = Canvas.BOTTOM - CARD * card.part, high = CARD;
-        c.spot(Canvas.X, y, Canvas.WIDTH, high, () -> {
-        });
-        sheet(c, y);
-        boolean saved = phone.places.all().contains(place), death = place.equals(Places.death());
-        float size = 0.6F, small = 0.43F;
-        if (name.focused) name.draw(c, Canvas.X + 3, y + 4, Canvas.WIDTH - 28, 10, "", Canvas.GRAY);
-        else {
-            c.bold(c.boldFit(place.name(), size, Canvas.WIDTH - 33), Canvas.X + 5, y + 5, size, Canvas.INK);
-            if (saved) c.spot(Canvas.X, y + 2, Canvas.WIDTH - 26, 11, () -> {
-                name.set(place.name(), true);
-                name.focused = true;
-            });
-        }
-        String far = far(place, player);
-        String at = place.at() + (far.isEmpty() ? "" : "  " + far);
-        c.text(at, Canvas.X + 5, y + 14, Math.min(small, (Canvas.WIDTH - 10) / c.width(at)), Canvas.SOFT);
-        c.round(Canvas.Mark.CROSS, Canvas.RIGHT - 8, y + 4, 9, Canvas.GRAY, Canvas.SOFT, () -> picked = null);
-        float middle = Canvas.RIGHT - 18.5F;
-        boolean lit = c.lit(c.spot(middle - 5, y + 3, 10, 11, () -> {
-            name.focused = false;
-            share.open(Pin.of(place, phone.atlas));
-        }));
-        c.disc(middle, y + 8.5F, 4.5F, lit ? Canvas.mix(Canvas.GRAY, Canvas.WHITE, 0.2F) : Canvas.GRAY);
-        c.mark(Canvas.Mark.SHARE, middle - 3, y + 5.3F, 6, Canvas.SOFT);
-        c.button(Canvas.say("directions"), Canvas.X + 3, y + 21, death ? Canvas.WIDTH - 6 : 41, 13, Canvas.BLUE, () -> {
-            phone.places.go(place);
-            picked = null;
-            follows = true;
-        });
-        if (!death) c.button(Canvas.say(saved ? "delete" : "save"), Canvas.X + 46, y + 21, 23, 13, Canvas.GRAY, () -> {
-            if (saved) {
-                phone.places.remove(place);
-                picked = null;
-                return;
-            }
-            Places.Place named = place.named(Canvas.say("place", phone.places.all().size() + 1));
-            phone.places.add(named);
-            picked = named;
-            // The next thing is to give it a name.
-            name.set(named.name(), true);
-            name.focused = true;
-        });
-    }
-
-    private static final float LIST = Canvas.Y + 60, CARD = 43;
-
-    private static void sheet(Canvas c, float y) {
-        c.box(Canvas.X, y, Canvas.WIDTH, Canvas.BOTTOM - y, Math.min(7, (Canvas.BOTTOM - y) / 2), Canvas.CARD);
-    }
-
-    /** What shows that it can be pulled. */
-    private static void handle(Canvas c, float y) {
-        if (y < Canvas.BOTTOM - 3) c.box(Canvas.MIDDLE - 5, y + 1.4F, 10, 1, 0.5F, Canvas.FAINT);
-    }
-
-    /** On the way: how far it still is, and the way to stop. */
-    private void going(Canvas c, Places.Place target, @Nullable ClientPlayerEntity player) {
-        float high = 24, y = Canvas.BOTTOM - high;
-        c.spot(Canvas.X, y, Canvas.WIDTH, high, () -> {
-        });
-        sheet(c, y);
-        String far = far(target, player);
-        float size = 0.6F;
-        c.bold(far.isEmpty() ? Canvas.say("another_world") : far, Canvas.X + 5, y + 4, size, Canvas.INK);
-        c.text(c.fit(target.name(), 0.43F, 44), Canvas.X + 5, y + 12, 0.43F, Canvas.SOFT);
-        c.button(Canvas.say("end"), Canvas.RIGHT - 23, y + 4, 20, 12, Canvas.RED, () -> phone.places.go(null));
-    }
-
-    private void list(Canvas c, @Nullable ClientPlayerEntity player) {
-        float y = Canvas.BOTTOM - (Canvas.BOTTOM - LIST) * list.part, row = 15, from = y + 17;
-        c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, this::shut);
-        c.spot(Canvas.X, y, Canvas.WIDTH, Canvas.BOTTOM - y, () -> {
-        });
-        sheet(c, y);
-        Places.Place typed = typed();
-        List<Places.Place> all = found();
-        all.remove(typed);
-        scroll.fit((all.size() + (typed == null ? 0 : 1)) * row + Pose.HOME, Canvas.BOTTOM - from);
-        c.clip(from, Canvas.BOTTOM);
-        float at = from - scroll.at, size = 0.5F, small = 0.42F;
-        if (typed != null) {
-            boolean there = phone.places.all().contains(typed);
-            c.row(Canvas.X, at, Canvas.WIDTH, row, () -> look(typed));
-            c.disc(Canvas.X + 9, at + row / 2, 5, there ? Canvas.RED : Canvas.BLUE);
-            c.mark(Canvas.Mark.PIN, Canvas.X + 5, at + row / 2 - 4, 8, Canvas.WHITE);
-            String title = there ? typed.name() : typed.at();
-            // Numbers are never cut, or they'd be other ones.
-            c.bold(title, Canvas.X + 17, at + 3, Math.min(size, (Canvas.WIDTH - 20) / c.boldWidth(title)), Canvas.INK);
-            String far = far(typed, player);
-            c.text(c.fit(there ? typed.at() : far.isEmpty() ? typed.name() : far, small, Canvas.WIDTH - 20), Canvas.X + 17, at + 8.6F, small, Canvas.SOFT);
-            c.rect(Canvas.X + 17, at + row - 0.25F, Canvas.WIDTH - 17, 0.25F, Canvas.LINE);
-            at += row;
-        }
-        for (Places.Place place : all) {
-            c.row(Canvas.X, at, Canvas.WIDTH, row, () -> look(place));
-            c.disc(Canvas.X + 9, at + row / 2, 5, place.equals(Places.death()) ? Canvas.GRAY : Canvas.RED);
-            c.mark(place.equals(Places.death()) ? Canvas.Mark.DEATH : Canvas.Mark.PIN, Canvas.X + 5, at + row / 2 - 4, 8, Canvas.WHITE);
-            String far = far(place, player);
-            c.text(c.fit(place.name(), size, Canvas.WIDTH - 22 - c.width(far) * small), Canvas.X + 17, at + 5.5F, size, Canvas.INK);
-            c.right(far, Canvas.RIGHT - 3, at + 5.8F, small, Canvas.SOFT);
-            c.rect(Canvas.X + 17, at + row - 0.25F, Canvas.WIDTH - 17, 0.25F, Canvas.LINE);
-            at += row;
-        }
-        c.clip();
-        if (all.isEmpty() && typed == null && !Places.typing(search.text)) c.lines(Canvas.say(search.text.isBlank() ? "no_places" : "no_results"), 100, 0.5F, Canvas.SOFT);
-        c.box(Canvas.X, y, Canvas.WIDTH, 17, 7, Canvas.CARD);
-        float left = Canvas.X + 4, wide = Canvas.WIDTH - 18, top = y + 4, high = 10;
-        c.spot(left, top, wide, high, () -> search.focused = true);
-        c.box(left, top, wide, high, high / 2, Canvas.FILL);
-        c.mark(Canvas.Mark.SEARCH, left + 3, top + 2.5F, 5, Canvas.SOFT);
-        search.draw(c, left + 6, top, wide - (search.text.isEmpty() ? 7 : 13), high, Canvas.say("search_maps"), 0);
-        if (!search.text.isEmpty()) {
-            boolean lit = c.lit(c.spot(left + wide - 9, top, 9, high, () -> {
-                search.set("", false);
-                search.focused = true;
-            }));
-            c.disc(left + wide - 5, top + high / 2, 2.4F, lit ? Canvas.SOFT : Canvas.FAINT);
-            c.mark(Canvas.Mark.CROSS, left + wide - 6.5F, top + high / 2 - 1.5F, 3, Canvas.CARD);
-        }
-        c.round(Canvas.Mark.CROSS, Canvas.RIGHT - 8, y + 4.5F, 9, Canvas.GRAY, Canvas.SOFT, this::shut);
     }
 }

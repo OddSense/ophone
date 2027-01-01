@@ -26,7 +26,16 @@ final class MemosPage extends Page {
         }
     }
 
-    private static final float ROW = 14.5F, MORE = 31, SIDE = 4, LEFT = Canvas.X + SIDE, RIGHT = Canvas.RIGHT - SIDE, WIDE = RIGHT - LEFT, HEAD = 12, HIGH = 18, BAR = Canvas.END - HIGH - 1, REVEAL = 15;
+    private static final float ROW = 14.5F, MORE = 31, SIDE = 4, LEFT = Canvas.X + SIDE, HEAD = 12, HIGH = 18, BAR = Canvas.END - HIGH - 1, REVEAL = 15;
+    private static float RIGHT, WIDE;
+
+    static {
+        Canvas.fit(() -> {
+            RIGHT = Canvas.RIGHT - SIDE;
+            WIDE = RIGHT - LEFT;
+        });
+    }
+
     /** Where the wave of the open one is in its row, and how high. */
     private static final float WAVE = 14, TALL = 9;
     /** Where the sheets end up: the one that records, and the one for the speed. */
@@ -47,6 +56,7 @@ final class MemosPage extends Page {
     private final Field name = new Field(60);
     private float slid;
     private boolean menu, records, chooses, sure;
+    private final Bloom bloom = new Bloom(), alert = new Bloom();
     private final Pull sheet = new Pull(), speeds = new Pull(), asks = new Pull();
     private final Slider slider = new Slider();
     private final MemoEditor editor;
@@ -342,7 +352,10 @@ final class MemosPage extends Page {
             flows += (take.seconds() - flows) * Math.min(1, seconds * 6);
         }
         slide.draw(c, () -> folder(c, before), () -> folder(c, folder));
-        if (menu && memos.open() != null) menu(c, memos.open());
+        if (bloom.go(menu && memos.open() != null)) {
+            if (menu && memos.open() != null) menu(c, memos.open());
+            else bloom.leave(c);
+        }
         Sheets.draw(c, speeds.part, SPEED, () -> chooses = false, () -> speed(c));
         if (speeds.part == 0) slider.gone();
         if (take != null || sheet.part > 0) Sheets.draw(c, sheet.part, RECORD, () -> records = false, () -> recording(c, take));
@@ -351,7 +364,7 @@ final class MemosPage extends Page {
             sure = false;
             if (doomed != null) memos.forget(doomed);
         })));
-        if (memos.trouble()) trouble(c);
+        if (alert.go(memos.trouble())) trouble(c);
     }
 
     private void folder(Canvas c, @Nullable Folder which) {
@@ -553,15 +566,15 @@ final class MemosPage extends Page {
             menu = false;
             return;
         }
-        c.cover();
-        c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, () -> menu = false);
         float wide = 47, line = 11.5F, high = 5 * line, x = RIGHT - wide, y = Within.of(row.y + 10, Canvas.LIST, Canvas.END - high - 2);
-        c.glass(x, y, wide, high, 6, Canvas.sheet());
-        choice(c, Canvas.Mark.PENCIL, "rename", x, y, wide, line, Canvas.INK, () -> rename(memo));
-        choice(c, memo.favorite ? Canvas.Mark.HEART : Canvas.Mark.HEART_OUT, memo.favorite ? "unfavorite" : "favorite", x, y + line, wide, line, Canvas.INK, () -> memos.favorite(memo));
-        choice(c, Canvas.Mark.CUT, "edit_recording", x, y + 2 * line, wide, line, Canvas.INK, () -> editor.open(memo));
-        choice(c, Canvas.Mark.FOLDER, "show_in_folder", x, y + 3 * line, wide, line, Canvas.INK, () -> memos.show(memo));
-        choice(c, Canvas.Mark.TRASH, "delete", x, y + 4 * line, wide, line, Canvas.RED, () -> delete(memo));
+        boolean favorite = memo.favorite;
+        bloom.draw(c, Bloom.Plate.disc(RIGHT - 3, row.y + 5.4F, 6.2F), new Bloom.Plate(x, y, wide, high, 6), Canvas.sheet(), false, () -> menu = false, on -> {
+            choice(on, Canvas.Mark.PENCIL, "rename", x, y, wide, line, Canvas.INK, () -> rename(memo));
+            choice(on, favorite ? Canvas.Mark.HEART : Canvas.Mark.HEART_OUT, favorite ? "unfavorite" : "favorite", x, y + line, wide, line, Canvas.INK, () -> memos.favorite(memo));
+            choice(on, Canvas.Mark.CUT, "edit_recording", x, y + 2 * line, wide, line, Canvas.INK, () -> editor.open(memo));
+            choice(on, Canvas.Mark.FOLDER, "show_in_folder", x, y + 3 * line, wide, line, Canvas.INK, () -> memos.show(memo));
+            choice(on, Canvas.Mark.TRASH, "delete", x, y + 4 * line, wide, line, Canvas.RED, () -> delete(memo));
+        });
     }
 
     private void choice(Canvas c, Canvas.Mark mark, String key, float x, float y, float wide, float high, int color, Runnable action) {
@@ -601,14 +614,11 @@ final class MemosPage extends Page {
 
     /** Nothing can be recorded, in the middle of everything as an iPhone says it. */
     private void trouble(Canvas c) {
-        c.cover();
-        c.rect(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, 0x59000000);
-        c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, () -> {
-        });
         float wide = 56, high = 37, x = Canvas.MIDDLE - wide / 2, y = 62;
-        c.glass(x, y, wide, high, 8, Canvas.sheet());
-        c.mark(Canvas.Mark.MIC_OFF, Canvas.MIDDLE - 3.5F, y + 4, 7, Canvas.INK);
-        c.boldCentered(Canvas.say("no_microphone"), Canvas.MIDDLE, y + 14.6F, Math.min(0.44F, (wide - 8) / c.boldWidth(Canvas.say("no_microphone"))), Canvas.INK);
-        c.button(Canvas.say("ok"), x + 5, y + high - 14.5F, wide - 10, 10.5F, Canvas.BLUE, memos::understood);
+        alert.alert(c, new Bloom.Plate(x, y, wide, high, 8), Canvas.sheet(), 0x59, null, on -> {
+            on.mark(Canvas.Mark.MIC_OFF, Canvas.MIDDLE - 3.5F, y + 4, 7, Canvas.INK);
+            on.boldCentered(Canvas.say("no_microphone"), Canvas.MIDDLE, y + 14.6F, Math.min(0.44F, (wide - 8) / on.boldWidth(Canvas.say("no_microphone"))), Canvas.INK);
+            on.button(Canvas.say("ok"), x + 5, y + high - 14.5F, wide - 10, 10.5F, Canvas.BLUE, memos::understood);
+        });
     }
 }

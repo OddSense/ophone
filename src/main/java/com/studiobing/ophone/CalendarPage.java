@@ -36,6 +36,7 @@ final class CalendarPage extends Page {
     private LocalDate day = LocalDate.now();
     private Calendar.@Nullable One shown;
     private boolean menu, deletes;
+    private final Bloom bloom = new Bloom(), grows = new Bloom();
     private long drawn;
 
     /** Looking for events. */
@@ -437,7 +438,7 @@ final class CalendarPage extends Page {
         back(c, String.valueOf(month.getYear()), this::up);
         tools(c, true);
         now(c);
-        if (menu) Pieces.menu(c, List.of(
+        if (bloom.go(menu)) Pieces.menu(c, bloom, Bloom.Plate.disc(Canvas.RIGHT - 27.3F, Pieces.LINE, BUTTON), List.of(
             new Pieces.Choice(Canvas.Mark.LIST, Canvas.say("calendar.list"), !calendar.names(), () -> calendar.names(false)),
             new Pieces.Choice(Canvas.Mark.CALENDAR, Canvas.say("calendar.names"), calendar.names(), () -> calendar.names(true)),
             new Pieces.Choice(Canvas.Mark.MOON, Canvas.say("minecraft_days"), calendar.world(), () -> calendar.world(!calendar.world()))), Canvas.RIGHT - 52, Pieces.LINE + 6.5F, 48, () -> menu = false);
@@ -538,7 +539,7 @@ final class CalendarPage extends Page {
         c.titleButton(Canvas.Mark.BACK, false, () -> go(under));
         String edit = Canvas.say("edit");
         Pieces.word(c, edit, Canvas.RIGHT - 3.3F - Pieces.wide(c, edit), Pieces.LINE, Canvas.INK, () -> editor.edit(one));
-        if (deletes) Pieces.menu(c, List.of(
+        if (grows.go(deletes)) Pieces.menu(c, grows, new Bloom.Plate(Canvas.MIDDLE - 14, at + Rows.ROW / 2 - BUTTON / 2, 28, BUTTON, BUTTON / 2), List.of(
             new Pieces.Choice(null, Canvas.say("only_this_event"), false, Canvas.RED, () -> deleted(() -> calendar.skip(one))),
             new Pieces.Choice(null, Canvas.say("all_future_events"), false, Canvas.RED, () -> deleted(() -> calendar.end(one)))), Canvas.MIDDLE - 23, Math.min(at - 28, Canvas.END - 30), 46, () -> deletes = false);
     }

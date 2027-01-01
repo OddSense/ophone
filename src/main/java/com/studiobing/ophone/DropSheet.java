@@ -70,7 +70,7 @@ final class DropSheet {
 
     void draw(Canvas c, float seconds) {
         // It belongs to the photos below it.
-        if (phone.page() == null || phone.page().app != App.PHOTOS || phone.shade.over == Shade.Over.APPS) open = false;
+        if (phone.page() == null || phone.page().app != App.PHOTOS && phone.page().app != App.FREEFORM || phone.shade.over == Shade.Over.APPS) open = false;
         pull.go(open && !phone.locked(), seconds * 14);
         if (pull.part > 0.004F) people(c);
         AirDrop.Offer offer = question();
@@ -176,6 +176,7 @@ final class DropSheet {
         float picture = offer.look.look == null ? 0 : 42, high = 13 + lines.size() * 5 + (picture > 0 ? picture + 3 : 0) + 16, x = Canvas.MIDDLE - WIDE / 2, y = 79 - high / 2, size = 1.12F - 0.12F * part;
         Paint.Shift was = c.paint.shift();
         c.paint.shift(new Paint.Shift(was.x() + Canvas.MIDDLE * (1 - size), was.y() + (y + high / 2) * (1 - size), size));
+        c.paint.strong(part);
         c.glass(x, y, WIDE, high, 8, Canvas.sheet());
         c.boldCentered("AirDrop", Canvas.MIDDLE, y + 5, 0.5F, Canvas.INK);
         for (int i = 0; i < lines.size(); i++) c.centered(lines.get(i), Canvas.MIDDLE, y + 11.5F + i * 5, 0.42F, Canvas.INK);
@@ -195,6 +196,7 @@ final class DropSheet {
             if (phone.airdrop.answer(offer, true)) consent.ask(() -> phone.airdrop.answer(offer, true));
         });
         c.paint.shift(was);
+        c.paint.strong(1);
     }
 
     private static void choice(Canvas c, String key, float x, float y, float wide, int color, int ink, Runnable action) {

@@ -9,6 +9,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static com.studiobing.ophone.web.ChromeTest.js;
+import static com.studiobing.ophone.web.ChromeTest.shows;
 import static com.studiobing.ophone.web.ChromeTest.tab;
 import static com.studiobing.ophone.web.ChromeTest.until;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -71,10 +72,10 @@ class FullScreenTest {
             full(web, "after the home screen");
 
             web.open(Site.PLUTO);
-            until("another app", 20, () -> tab(web) != null && tab(web).site == Site.PLUTO);
+            until("another app", 20, () -> shows(web, Site.PLUTO));
             Thread.sleep(1500);
             web.open(Site.GOOGLE);
-            until("it's back", 10, () -> tab(web) != null && tab(web).site == Site.GOOGLE);
+            until("it's back", 10, () -> shows(web, Site.GOOGLE));
             full(web, "after another app");
 
             // Discord does that by itself once it's linked.

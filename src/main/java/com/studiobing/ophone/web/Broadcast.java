@@ -46,7 +46,7 @@ public final class Broadcast implements Chrome.Events {
         void run() throws IOException;
     }
 
-    private static final String PLACE = "https://live.invalid/", PAGE = "<!doctype html><meta charset=\"utf-8\"><script>" + Tab.read("live.js") + "</script>";
+    private static final String PLACE = "https://live.invalid/", PAGE = "<!doctype html><meta charset=\"utf-8\"><script>" + Tab.hearing("live.js") + "</script>";
     /** Two browsers can't have the same folder, and one takes a moment to go away. So they take turns with two of them, and nobody has to wait. */
     private static final Map<Path, Broadcast> LAST = new ConcurrentHashMap<>();
     private static int turn;
@@ -216,7 +216,7 @@ public final class Broadcast implements Chrome.Events {
 
     /** Opens the microphone. Only once the player is live. */
     public void listen() {
-        say("live.listen()");
+        say("live.listen(" + Web.which() + ")");
     }
 
     public void mute(boolean is) {

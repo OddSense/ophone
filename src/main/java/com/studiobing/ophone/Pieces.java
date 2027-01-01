@@ -70,6 +70,38 @@ final class Pieces {
         c.box(middleX - 1.4F, middleY - 0.28F, 2.8F, 0.56F, 0.28F, Canvas.WHITE);
     }
 
+    /** What's written in a field, in as many lines as it takes and with its caret, which goes where it's pressed. Returns how many lines there are. */
+    static int area(Canvas c, Field field, float x, float y, float room, float size, float line, int least, Runnable focus) {
+        List<int[]> lines = lines(field, room, size);
+        org.joml.Vector2f mouse = c.mouse == null ? null : new org.joml.Vector2f(c.mouse);
+        c.spot(x - 2, y - 2, room + 4, Math.max(least, lines.size()) * line + 3, () -> {
+            focus.run();
+            if (mouse == null) return;
+            int[] one = lines.get(Within.of((int) ((mouse.y - y) / line), 0, lines.size() - 1));
+            int at = one[0], end = Math.min(one[1], field.text.length());
+            while (at < end) {
+                int next = at + Character.charCount(field.text.codePointAt(at));
+                if (mouse.x - x < (c.width(field.text.substring(one[0], at)) + c.width(field.text.substring(one[0], next))) / 2 * size) break;
+                at = next;
+            }
+            field.put(at);
+        });
+        int caret = field.caret();
+        for (int i = 0; i < lines.size(); i++) {
+            int from = lines.get(i)[0], to = Math.min(lines.get(i)[1], field.text.length());
+            String text = field.text.substring(from, to);
+            if (field.all() && field.focused) c.box(x - 0.5F, y + i * line - 0.6F, c.width(text) * size + 1, line, 0.6F, Canvas.mix(Canvas.BLUE, Canvas.BLUE & 0xFFFFFF, 0.65F));
+            c.text(text, x, y + i * line, size, Canvas.INK);
+            boolean here = caret >= from && (i == lines.size() - 1 || caret < lines.get(i + 1)[0]);
+            if (field.focused && !field.all() && here && net.minecraft.util.Util.getMeasuringTimeMs() / 500 % 2 == 0) c.rect(x + c.width(field.text.substring(from, Within.of(caret, from, to))) * size, y + i * line - 0.5F, 0.5F, 8 * size, Canvas.BLUE);
+        }
+        return lines.size();
+    }
+
+    static List<int[]> lines(Field field, float room, float size) {
+        return Letters.REGULAR.rows(field.text, room / size);
+    }
+
     /** One line of a menu. */
     record Choice(Canvas.Mark mark, String text, boolean on, int color, Runnable action) {
         Choice(Canvas.Mark mark, String text, boolean on, Runnable action) {
@@ -77,14 +109,20 @@ final class Pieces {
         }
     }
 
-    /** A small menu of glass on top of everything else, by its top corner on one side. Next to it closes it. */
-    static void menu(Canvas c, List<Choice> all, float x, float y, float wide, Runnable close) {
-        float row = 11.4F, high = all.size() * row + 3;
+    private static final float CHOICE = 11.4F;
+
+    static float high(int choices) {
+        return choices * CHOICE + 3;
+    }
+
+    /** A small menu of glass on top of everything else, by its top left corner, that comes out of a button. Next to it closes it. */
+    static void menu(Canvas c, Bloom bloom, Bloom.Plate button, List<Choice> all, float x, float y, float wide, Runnable close) {
+        bloom.draw(c, button, new Bloom.Plate(x, y, wide, high(all.size()), 6.4F), Canvas.sheet(), true, close, on -> choices(on, all, x, y, wide, close));
+    }
+
+    private static void choices(Canvas c, List<Choice> all, float x, float y, float wide, Runnable close) {
+        float row = CHOICE;
         boolean checks = all.stream().anyMatch(Choice::on);
-        c.cover();
-        c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, close);
-        for (float i = 0.6F; i < 4; i += 0.6F) c.box(x - i, y - i + 1, wide + 2 * i, high + 2 * i, 6 + i, 0x05000000);
-        c.glass(x, y, wide, high, 6.4F, Canvas.sheet());
         for (int i = 0; i < all.size(); i++) {
             Choice one = all.get(i);
             float top = y + 1.5F + i * row, left = x + (checks ? 9.6F : 4);

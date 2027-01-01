@@ -14,7 +14,18 @@ import java.util.Map;
  * The one that's really open shows what it does right now, and every other one the last thing it has shown.
  */
 final class Deck {
-    private static final float SMALL = 0.61F, WIDE = Canvas.WIDTH * SMALL, HIGH = Canvas.HEIGHT * SMALL, STEP = WIDE + 4, TOP = 36, FIRST = Canvas.MIDDLE - WIDE / 2, ROUND = Canvas.ROUND - 3;
+    private static final float SMALL = 0.61F, HIGH = Canvas.HEIGHT * SMALL, TOP = 36;
+    private static float WIDE, STEP, FIRST, ROUND;
+
+    static {
+        Canvas.fit(() -> {
+            WIDE = Canvas.WIDTH * SMALL;
+            STEP = WIDE + 4;
+            FIRST = Canvas.MIDDLE - WIDE / 2;
+            ROUND = Math.max(4, Canvas.ROUND - 3);
+        });
+    }
+
     /** In the phone's pixels a second, and what one that's on its way out gains every second. */
     private static final float SLOWEST = 260, FASTEST = 1300, FASTER = 1100;
 
@@ -274,6 +285,6 @@ final class Deck {
 
     /** What the app shows right now, but nothing in it can be pressed. */
     private void live(Canvas c, float x, float y, Card card) {
-        c.still(phone.stills.live(phone.page(), c.paint.scale()), x, y, Canvas.WIDTH * card.size, Canvas.HEIGHT * card.size, card.round(), Canvas.WHITE);
+        c.still(phone.stills.live(on -> phone.show(on, phone.page()), c.paint.scale()), x, y, Canvas.WIDTH * card.size, Canvas.HEIGHT * card.size, card.round(), Canvas.WHITE);
     }
 }

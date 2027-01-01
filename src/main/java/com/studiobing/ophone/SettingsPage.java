@@ -22,17 +22,20 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /** Everything about the phone that can be changed: a list of topics, and a page for each. */
 final class SettingsPage extends Page {
     private enum Part {
-        MAIN, CONNECTIONS, BATTERY, DISPLAY, HOME, WALLPAPER, GALLERY, PHOTOS, TRY, SIRI, BODY, HAND, CAPTURE, NOTICES, SOUNDS, MESSAGES, CAMERA, PRIVACY, ACCOUNTS, UPDATE, ABOUT;
+        MAIN, CONNECTIONS, BATTERY, DISPLAY, HOME, WALLPAPER, GALLERY, PHOTOS, TRY, SIRI, BODY, HAND, ACTION, CAPTURE, NOTICES, SOUNDS, RINGTONE, ALERT, MICROPHONE, MESSAGES, CAMERA, PRIVACY, ACCOUNTS, UPDATE, ABOUT, SCREEN_TIME, SOS, SOS_CONTACTS, LIVE, MEASURE;
 
         String title() {
             return Canvas.say("settings." + name().toLowerCase(Locale.ROOT));
         }
     }
 
+    /** How far the phone on the model page is tilted, in degrees. */
+    static final float TILT = 9;
     private final Turntable table = new Turntable();
     private final Deque<Part> way = new ArrayDeque<>();
     private final Map<Part, Scroll> scrolls = new EnumMap<>(Part.class);
@@ -42,12 +45,18 @@ final class SettingsPage extends Page {
     private long drawn = Util.getMeasuringTimeMs();
     private final Slider volume = new Slider(), light = new Slider(), size = new Slider();
     private final HandView hand;
+    private final ScreenTimeView screenTime;
+    private final SosView sosView;
+    private final ActView action;
     /** The wallpaper that's being looked at before it's used. */
     private String trying = Wallpaper.of(Wallpaper.USUAL);
 
     SettingsPage(Phone phone) {
         super(phone, App.SETTINGS);
         hand = new HandView(phone);
+        screenTime = new ScreenTimeView(phone, this::ask);
+        sosView = new SosView(phone, () -> go(Part.SOS_CONTACTS));
+        action = new ActView(phone);
         way.push(Part.MAIN);
         for (Part part : Part.values()) scrolls.put(part, new Scroll());
     }
@@ -65,6 +74,9 @@ final class SettingsPage extends Page {
         scrolls.get(to).at = 0;
         slide.go(true);
         if (to == Part.UPDATE) phone.update.look();
+        if (to == Part.SCREEN_TIME) screenTime.start();
+        if (to == Part.ACTION) action.start();
+        if (to == Part.SOS) phone.sos.look();
     }
 
     @Override
@@ -73,6 +85,7 @@ final class SettingsPage extends Page {
             ask.close();
             return true;
         }
+        if (part() == Part.SCREEN_TIME && screenTime.back() || part() == Part.ACTION && action.back()) return true;
         if (way.size() < 2) return false;
         before = way.pop();
         slide.go(false);
@@ -89,6 +102,11 @@ final class SettingsPage extends Page {
         else if (how.equals("body")) jump(Part.BODY);
         else if (how.equals("hand")) jump(Part.HAND);
         else if (how.equals("capture")) jump(Part.CAPTURE);
+        else if (how.equals("action")) jump(phone.look().handset.action() == null ? Part.MAIN : Part.ACTION);
+        else if (how.equals("screentime")) jump(Part.SCREEN_TIME);
+        else if (how.equals("sos")) jump(Part.SOS);
+        else if (how.equals("live")) jump(Part.LIVE);
+        else if (how.equals("camera")) jump(Part.CAMERA);
         else if (how.equals("update") || how.equals("install")) {
             jump(Part.UPDATE);
             // The page may still have been there from the last time.
@@ -104,36 +122,72 @@ final class SettingsPage extends Page {
         way.push(to);
         slide.stop();
         scrolls.get(to).at = 0;
+        if (to == Part.SCREEN_TIME) screenTime.start();
+        if (to == Part.ACTION) action.start();
+        if (to == Part.SOS) phone.sos.look();
     }
 
     @Override
     void opened() {
         phone.photos.refresh();
-        for (String own : Wallpaper.OWN) Art.ahead(Wallpaper.file(own));
+        Walls.ahead();
     }
 
     @Override
     void closed() {
         phone.settings.keep();
         table.close();
+        action.closed();
+        action.forget();
+        screenTime.closed();
         ask = null;
     }
 
     @Override
     boolean pale() {
-        return super.pale() && part() != Part.TRY;
+        return super.pale() && part() != Part.TRY && part() != Part.ACTION;
     }
 
     @Override
     void slide(float by) {
-        if (ask == null) scrolls.get(part()).by(by);
+        if (ask != null) return;
+        if (part() == Part.SCREEN_TIME) screenTime.slide(by);
+        else if (part() == Part.ACTION) action.list.by(by);
+        else scrolls.get(part()).by(by);
+    }
+
+    @Override
+    void wheel(Vector2f at, double down) {
+        if (ask == null && part() == Part.SCREEN_TIME) screenTime.wheel(at, down);
+        else if (ask == null && part() == Part.ACTION) action.wheel(down);
+        else super.wheel(at, down);
+    }
+
+    @Override
+    boolean typing() {
+        return ask == null && part() == Part.SCREEN_TIME && screenTime.typing();
+    }
+
+    @Override
+    void type(String text) {
+        screenTime.type(text);
+    }
+
+    @Override
+    boolean key(net.minecraft.client.input.KeyInput input) {
+        return screenTime.key(input);
+    }
+
+    /** A question from one of the topics that are in files of their own. */
+    private void ask(Ask question) {
+        ask = question;
     }
 
     // ---------------------------------------------------------------- the finger
 
     @Override
     boolean touches(Vector2f at) {
-        return ask == null && (volume.has(at) || light.has(at) || size.has(at) || hand.has(at));
+        return ask == null && (volume.has(at) || light.has(at) || size.has(at) || hand.has(at) || part() == Part.SCREEN_TIME && screenTime.touches(at) || part() == Part.ACTION && action.touches(at));
     }
 
     @Override
@@ -141,6 +195,8 @@ final class SettingsPage extends Page {
         if (volume.has(at)) phone.settings.volume(volume.grab(at, phone.settings.muted() ? 0 : phone.settings.volume()));
         else if (light.has(at)) bright(light.grab(at, phone.look().brightness));
         else if (size.has(at)) large(size.grab(at, HandView.part(phone.look())));
+        else if (part() == Part.SCREEN_TIME) screenTime.down(at);
+        else if (part() == Part.ACTION) action.down(at);
         else hand.down(at);
     }
 
@@ -150,6 +206,8 @@ final class SettingsPage extends Page {
         if (light.held()) bright(light.to(at));
         if (size.held()) large(size.to(at));
         hand.drag(at);
+        screenTime.drag(at);
+        action.drag(at);
     }
 
     @Override
@@ -158,7 +216,14 @@ final class SettingsPage extends Page {
         light.let();
         size.let();
         hand.let();
+        screenTime.up(at);
+        action.up(at);
         phone.settings.keep();
+    }
+
+    @Override
+    @Nullable Sheet sheet(Vector2f from, float down) {
+        return ask == null && part() == Part.ACTION ? action.sheet(from, down) : super.sheet(from, down);
     }
 
     private void large(float to) {
@@ -194,6 +259,14 @@ final class SettingsPage extends Page {
             trying(c);
             return;
         }
+        if (part == Part.SCREEN_TIME) {
+            screenTime.draw(c);
+            return;
+        }
+        if (part == Part.ACTION) {
+            Canvas.always(true, () -> action.draw(c));
+            return;
+        }
         c.grouped();
         boolean main = part == Part.MAIN;
         float from = main ? Canvas.LARGE : Canvas.LIST;
@@ -216,19 +289,26 @@ final class SettingsPage extends Page {
             case CAPTURE -> capture(r);
             case NOTICES -> notices(r);
             case SOUNDS -> sounds(r);
+            case RINGTONE -> tones(r, Tones.rings(), phone.tones.ringtone(), name -> look().ring = name);
+            case ALERT -> tones(r, Tones.alerts(), phone.tones.alertTone(), name -> look().alert = name);
+            case MICROPHONE -> microphone(r);
             case MESSAGES -> messages(r);
             case CAMERA -> camera(r);
             case PRIVACY -> privacy(r);
             case ACCOUNTS -> accounts(r);
             case UPDATE -> update(r);
             case ABOUT -> about(r);
+            case SOS -> sosView.draw(r);
+            case SOS_CONTACTS -> sosView.contacts(r);
+            case LIVE -> live(r);
+            case MEASURE -> measure(r);
             default -> {
             }
         }
         scroll.fit(r.y - start + 8, Canvas.BOTTOM - from - 3);
         c.clip();
         if (main) c.large(app.title());
-        else c.title(part.title(), phone::back);
+        else c.title(part == Part.SOS_CONTACTS ? c.boldFit(sosView.title(), 0.5F, Canvas.WIDTH - 30) : part.title(), phone::back);
     }
 
     private Look look() {
@@ -271,20 +351,25 @@ final class SettingsPage extends Page {
             .more(Canvas.Mark.WIFI, 0xFF0A84FF, Control.WIFI.title(), onOff(look.wifi && !look.airplane), to(Part.CONNECTIONS))
             .more(Canvas.Mark.BLUETOOTH, 0xFF0A84FF, Control.BLUETOOTH.title(), onOff(look.bluetooth), to(Part.CONNECTIONS))
             .more(Canvas.Mark.BATTERY, 0xFF34C759, Part.BATTERY.title(), Math.round(look.charge) + "%", to(Part.BATTERY)).end();
-        r.card(8).more(Canvas.Mark.CONTRAST_AA, 0xFF0A84FF, Part.DISPLAY.title(), "", to(Part.DISPLAY))
+        boolean acts = look.handset.action() != null;
+        r.card(acts ? 9 : 8).more(Canvas.Mark.CONTRAST_AA, 0xFF0A84FF, Part.DISPLAY.title(), "", to(Part.DISPLAY))
             .more(Canvas.Mark.APPS, 0xFF5856D6, Part.HOME.title(), "", to(Part.HOME))
             .more(Canvas.Mark.IMAGE, 0xFF32ADE6, Part.WALLPAPER.title(), "", to(Part.WALLPAPER))
-            .more(Canvas.Mark.PHONE, 0xFF000000 | Canvas.mix(look.body.color, 0, 0.15F), Part.BODY.title(), look.body.title(), to(Part.BODY))
-            .more(Canvas.Mark.CROP, 0xFFFF9500, Part.HAND.title(), "", to(Part.HAND))
+            .more(Canvas.Mark.PHONE, 0xFF8E8E93, Part.BODY.title(), look.handset.title, to(Part.BODY));
+        if (acts) r.more(Canvas.Mark.HAND, 0xFF0A84FF, Part.ACTION.title(), look.act.title(), to(Part.ACTION));
+        r.more(Canvas.Mark.CROP, 0xFFFF9500, Part.HAND.title(), "", to(Part.HAND))
             .more(Canvas.Mark.CAMERA, 0xFF5856D6, Part.CAPTURE.title(), "", to(Part.CAPTURE))
             .more(Canvas.Mark.LOCK, 0xFF48484C, Canvas.say("settings.lock"), "", phone::editLock)
             .more(Canvas.Mark.SIRI, 0xFFB04AE8, Part.SIRI.title(), "", to(Part.SIRI)).end();
-        r.card(4).more(Canvas.Mark.BELL, 0xFFFF3B30, Part.NOTICES.title(), "", to(Part.NOTICES))
+        r.card(6).more(Canvas.Mark.BELL, 0xFFFF3B30, Part.NOTICES.title(), "", to(Part.NOTICES))
             .more(Canvas.Mark.SOUND, 0xFFFF2D55, Part.SOUNDS.title(), "", to(Part.SOUNDS))
+            .more(Canvas.Mark.HOURGLASS, 0xFF5E5CE6, Part.SCREEN_TIME.title(), "", to(Part.SCREEN_TIME))
+            .more(Canvas.Mark.SOS, 0xFFFF3B30, Part.SOS.title(), "", to(Part.SOS))
             .toggle(Canvas.Mark.MOON, 0xFF5E5CE6, Canvas.say("quiet"), settings.quiet(), () -> settings.quiet(!settings.quiet()))
             .toggle(Canvas.Mark.THERMOMETER, 0xFFFF9500, Canvas.say("fahrenheit"), settings.fahrenheit(), () -> settings.fahrenheit(!settings.fahrenheit())).end();
-        r.card(6).more(Canvas.Mark.CHAT, 0xFF34C759, Part.MESSAGES.title(), "", to(Part.MESSAGES))
+        r.card(7).more(Canvas.Mark.CHAT, 0xFF34C759, Part.MESSAGES.title(), "", to(Part.MESSAGES))
             .more(Canvas.Mark.CAMERA, 0xFF8E8E93, Part.CAMERA.title(), "", to(Part.CAMERA))
+            .app(App.MEASURE, look.scales.title(), to(Part.MEASURE))
             .more(Canvas.Mark.SHIELD, 0xFF0A84FF, Part.PRIVACY.title(), "", to(Part.PRIVACY))
             .more(Canvas.Mark.KEY, 0xFF8E8E93, Part.ACCOUNTS.title(), "", to(Part.ACCOUNTS))
             .more(Canvas.Mark.GEAR, 0xFF8E8E93, Part.UPDATE.title(), "", to(Part.UPDATE))
@@ -302,23 +387,24 @@ final class SettingsPage extends Page {
     private void battery(Rows r) {
         Look look = look();
         Canvas c = r.c;
-        r.tall(24);
-        int color = look.charge <= 20 ? Canvas.RED : look.saver ? Canvas.YELLOW : Canvas.GREEN;
+        boolean full = phone.battery.fills() < 0.5F;
+        r.tall(full ? 24 : 28.5F);
         c.bold(Math.round(look.charge) + "%", Rows.LEFT + 4, r.y + 4, 1.1F, Canvas.INK);
-        String left = length(Math.round(look.charge / (look.saver ? Battery.OUT / 2 : Battery.OUT) / 60_000));
-        c.text(left, Rows.LEFT + 4, r.y + 15.4F, 0.36F, Canvas.SOFT);
+        c.text(length("battery_lasts", phone.battery.lasts()), Rows.LEFT + 4, r.y + 15.4F, 0.36F, Canvas.INK);
+        if (!full) c.text(length("battery_fills", phone.battery.fills()), Rows.LEFT + 4, r.y + 20.6F, 0.36F, Canvas.SOFT);
         float x = Rows.RIGHT - 29, wide = 22, high = 11;
         c.box(x, r.y + 6.5F, wide, high, 3.4F, Canvas.GRAY);
-        c.part(x, r.y + 6.5F, wide, high, 3.4F, x, r.y, x + wide * look.charge / 100, r.y + 24, color);
+        c.part(x, r.y + 6.5F, wide, high, 3.4F, x, r.y, x + wide * look.charge / 100, r.y + 24, look.charge <= 20 ? Canvas.RED : Canvas.GREEN);
         c.box(x + wide + 0.7F, r.y + 10.2F, 1.5F, 3.6F, 0.75F, Canvas.GRAY);
         r.end();
-        r.card(2).toggle(null, 0, Canvas.say("battery_percent"), look.percent, set(() -> look.percent = !look.percent))
-            .toggle(null, 0, Control.LOW_POWER.title(), look.saver, set(() -> look.saver = !look.saver)).end();
+        r.card(1).toggle(null, 0, Canvas.say("battery_percent"), look.percent, set(() -> look.percent = !look.percent)).end();
         r.gap(-4).foot(Canvas.say("battery_info"));
     }
 
-    private static String length(int minutes) {
-        return minutes < 60 ? Canvas.say("minutes_left", minutes) : Canvas.say("hours_left", minutes / 60, minutes % 60);
+    /** "42 min of use left", to the nearest minute. */
+    static String length(String key, float minutes) {
+        int all = Math.round(minutes);
+        return Canvas.say(key, all < 1 ? Canvas.say("under_minute") : all < 60 ? Canvas.say("just_minutes", all) : Canvas.say("hours_minutes", all / 60, all % 60));
     }
 
     // ---------------------------------------------------------------- how it looks
@@ -374,35 +460,57 @@ final class SettingsPage extends Page {
             .toggle(null, 0, Canvas.say("blur_home"), look.blur, set(() -> look.blur = !look.blur)).end();
     }
 
+    /** How much of the picture's height the phone on the model page has, so it's never cut off while it's turning. */
+    static float size(Model model, float open, float wide, float high) {
+        return Math.min(Math.min(0.8F, Turntable.fits(model, open, TILT)), wide * 0.9F / high * model.high / Math.max(model.high * 0.4F, model.wide(open)));
+    }
+
     private void body(Rows r) {
         Look look = look();
-        Look.Body[] all = Look.Body.values();
+        Handset now = look.handset;
         Canvas c = r.c;
         // The phone itself, which turns slowly, so its back can be seen too.
-        r.tall(58);
+        float high = 58;
+        r.tall(high + 13);
         if (!phone.again) {
             float turn = (Util.getMeasuringTimeMs() % 14_000) / 14_000F;
             // Longer on the back than on the front.
             float degrees = 360 * turn + 180 - 26 * MathHelper.sin(turn * MathHelper.TAU);
-            table.draw(Math.round(Rows.WIDE * 12), 58 * 12, degrees, 9, 0, 0.86F, look.body.color, look.flashlight, phone.mirror);
+            Model model = Model.of(now);
+            table.draw(Math.round(Rows.WIDE * 12), Math.round(high * 12), degrees, TILT, 0, size(model, phone.open(), Rows.WIDE, high), Wear.of(look), phone.open(), look.flashlight, phone.mirror);
         }
-        if (table.view() != null) c.image(table.view(), FilterMode.LINEAR, Rows.LEFT, r.y, Rows.WIDE, 58, Rows.ROUND, 0, 1, 1, 0);
+        if (table.view() != null) c.image(table.view(), FilterMode.LINEAR, Rows.LEFT, r.y, Rows.WIDE, high, Rows.ROUND, 0, 1, 1, 0);
+        c.boldCentered(now.title, Canvas.MIDDLE, r.y + high + 1, 0.52F, Canvas.INK);
+        c.centered(look.finish().title, Canvas.MIDDLE, r.y + high + 7, 0.38F, Canvas.SOFT);
         r.end();
-        float each = Rows.WIDE / 4, row = 19;
-        int rows = (all.length + 3) / 4;
-        r.tall(rows * row + 4);
-        for (int i = 0; i < all.length; i++) {
-            Look.Body one = all[i];
-            float middle = Rows.LEFT + (i % 4 + 0.5F) * each, y = r.y + 3 + i / 4 * row;
-            boolean lit = c.lit(c.spot(middle - each / 2, y, each, row, set(() -> look.body = one)));
-            if (one == look.body || lit) c.disc(middle, y + 6, 6.2F, one == look.body ? Canvas.BLUE : Canvas.GRAY);
-            if (one == look.body || lit) c.disc(middle, y + 6, 5.4F, Canvas.CARD);
-            int color = 0xFF000000 | one.color;
-            // The same shine as on the phone itself.
-            c.fade(middle - 4.6F, y + 1.4F, 9.2F, 9.2F, 4.6F, Canvas.mix(color, Canvas.WHITE, 0.45F), color, Canvas.mix(color, Canvas.BLACK, 0.3F), Canvas.mix(color, Canvas.WHITE, 0.15F));
-            c.centered(one.title(), middle, y + 13.4F, 0.33F, one == look.body ? Canvas.INK : Canvas.SOFT);
+        if (now.folds()) r.card(1).act(Canvas.say(look.opened ? "phone.close" : "phone.open"), Canvas.BLUE, phone::fold).end();
+        r.head(Canvas.say("colors"));
+        int across = Canvas.columns(6);
+        float step = Rows.WIDE / across, row = 12;
+        r.tall((Finish.LIST.length + across - 1) / across * row + 2);
+        for (int i = 0; i < Finish.LIST.length; i++) {
+            Finish one = Finish.LIST[i];
+            swatch(c, Rows.LEFT + (i % across + 0.5F) * step, r.y + 1 + (i / across + 0.5F) * row, one.metal, one.back, one == look.finish(), () -> look.shade = one);
+        }
+        r.end().head(Canvas.say("models")).card(Handset.LIST.length);
+        for (Handset one : Handset.LIST) {
+            r.check(one, look.finish(), one == now, () -> {
+                if (one != look.handset) phone.become(one);
+            });
         }
         r.end();
+    }
+
+    /** A color to choose, with the same shine as on the phone itself. */
+    private void swatch(Canvas c, float x, float y, int metal, int back, boolean on, Runnable action) {
+        boolean lit = c.lit(c.spot(x - 5.4F, y - 5.4F, 10.8F, 10.8F, set(action)));
+        if (on || lit) {
+            c.disc(x, y, 5.3F, on ? Canvas.BLUE : Canvas.GRAY);
+            c.disc(x, y, 4.6F, Canvas.CARD);
+        }
+        int color = 0xFF000000 | back, edge = 0xFF000000 | metal;
+        c.fade(x - 3.9F, y - 3.9F, 7.8F, 7.8F, 3.9F, Canvas.mix(edge, Canvas.WHITE, 0.4F), Canvas.mix(edge, Canvas.BLACK, 0.12F), Canvas.mix(edge, Canvas.BLACK, 0.3F));
+        c.fade(x - 3.3F, y - 3.3F, 6.6F, 6.6F, 3.3F, Canvas.mix(color, Canvas.WHITE, 0.22F), color, Canvas.mix(color, Canvas.BLACK, 0.12F));
     }
 
     // ---------------------------------------------------------------- wallpapers
@@ -424,10 +532,10 @@ final class SettingsPage extends Page {
                 c.frost(Canvas.wall, x, y, wide, high, 4.4F, Canvas.WHITE);
             } else Wallpaper.draw(c, phone, now, x, y, wide, high, 4.4F, Canvas.WHITE);
             if (lock) {
-                c.centered(Canvas.DAY.format(LocalDateTime.now()), middle, y + 6.4F, 0.17F, Canvas.WHITE);
-                LockScreen.clock(c, LocalDateTime.now(), look.font, middle, y + 9, 0.75F, look.color);
+                c.centered(Canvas.DAY.format(LocalDateTime.now()), middle, y + 6.4F, 0.17F, look.dial.ink(Wallpaper.own(phone, now), false));
+                TimeGlass.draw(c, look.dial, TimeGlass.now(), middle, y + 8.9F, TimeGlass.HIGH / 3, wide - 4, Wallpaper.own(phone, now), new float[]{x, y, wide, high});
             } else {
-                List<App> some = List.of(App.CALENDAR, App.PHOTOS, App.CAMERA, App.CLOCK, App.WEATHER, App.NOTES, App.MAPS, App.STORE, App.CALLS, App.MESSAGES, App.MUSIC, App.SETTINGS);
+                List<App> some = List.of(App.CALENDAR, App.PHOTOS, App.CAMERA, App.CLOCK, App.WEATHER, App.NOTES, App.MAPS, App.STORE, App.CALLS, App.MESSAGES, App.JUKEBOX, App.SETTINGS);
                 for (int j = 0; j < some.size(); j++) c.home(some.get(j), x + 2.2F + j % 4 * 5.4F, j < 8 ? y + 5.5F + j / 4 * 6.6F : y + high - 7, 4.3F);
             }
             c.rim(x, y, wide, high, 4.4F, 0.9F);
@@ -460,8 +568,10 @@ final class SettingsPage extends Page {
             r.head(Canvas.say("app.photos"));
             tiles(r, photos.stream().limit(3).map(photo -> photo.getFileName().toString()).toList(), 38, false);
         }
-        r.head(Canvas.say("collection"));
-        tiles(r, Wallpaper.OWN.stream().map(Wallpaper::of).toList(), 42, true);
+        for (Wallpaper.Group group : Wallpaper.GROUPS) {
+            r.head(Canvas.say(group.title()));
+            tiles(r, group.words(), 42, true);
+        }
         r.head(Canvas.say("colors"));
         List<String> colors = new ArrayList<>();
         for (int i = 0; i < Wallpaper.COLORED; i++) colors.add(Wallpaper.of(i));
@@ -477,21 +587,22 @@ final class SettingsPage extends Page {
 
     private void tiles(Rows r, List<String> all, float high, boolean named) {
         Canvas c = r.c;
-        float gap = 2.4F, wide = (Rows.WIDE - 2 * gap) / 3, row = high + (named ? 7 : 2.4F);
+        int across = Canvas.columns(3);
+        float gap = 2.4F, wide = (Rows.WIDE + gap) / across - gap, row = high + (named ? 7 : 2.4F);
         String now = Wallpaper.now(phone);
         for (int i = 0; i < all.size(); i++) {
             String one = all.get(i);
-            float x = Rows.LEFT + i % 3 * (wide + gap), y = r.y + i / 3 * row;
+            float x = Rows.LEFT + i % across * (wide + gap), y = r.y + i / across * row;
             if (y > Canvas.BOTTOM || y + row < Canvas.LIST) continue;
             boolean lit = c.lit(c.spot(x, y, wide, high, () -> attempt(one)));
             if (one.equals(now)) c.box(x - 0.9F, y - 0.9F, wide + 1.8F, high + 1.8F, 4.6F, Canvas.BLUE);
-            Wallpaper.draw(c, phone, one, x, y, wide, high, 3.8F, Canvas.WHITE);
-            if (named) c.boldCentered(Canvas.TIME.format(LocalDateTime.now()), x + wide / 2, y + 5, 0.5F, 0xF2FFFFFF);
+            if (named) Wallpaper.small(c, phone, one, x, y, wide, high, 3.8F, 5, 0.5F);
+            else Wallpaper.draw(c, phone, one, x, y, wide, high, 3.8F, Canvas.WHITE);
             c.rim(x, y, wide, high, 3.8F, 0.7F);
             if (lit) c.box(x, y, wide, high, 3.8F, 0x26FFFFFF);
             if (named) c.centered(Wallpaper.title(one), x + wide / 2, y + high + 1.6F, 0.33F, Canvas.SOFT);
         }
-        r.gap((all.size() + 2) / 3 * row + 4);
+        r.gap((all.size() + across - 1) / across * row + 4);
     }
 
     /** The whole library, to choose one. */
@@ -499,9 +610,10 @@ final class SettingsPage extends Page {
         Canvas c = r.c;
         List<Path> all = phone.photos.pictures();
         if (all.isEmpty()) c.lines(Canvas.say("no_photos"), 80, 0.5F, Canvas.SOFT);
-        float gap = 0.6F, wide = (Canvas.WIDTH - 2 * gap) / 3;
+        int across = Canvas.columns(3);
+        float gap = 0.6F, wide = (Canvas.WIDTH + gap) / across - gap;
         for (int i = 0; i < all.size(); i++) {
-            float x = Canvas.X + i % 3 * (wide + gap), y = r.y - 3 + i / 3 * (wide + gap);
+            float x = Canvas.X + i % across * (wide + gap), y = r.y - 3 + i / across * (wide + gap);
             if (y > Canvas.BOTTOM || y + wide < Canvas.LIST) continue;
             Path photo = all.get(i);
             boolean lit = c.lit(c.spot(x, y, wide, wide, () -> attempt(photo.getFileName().toString())));
@@ -510,7 +622,7 @@ final class SettingsPage extends Page {
             if (small != null) PhotosPage.picture(c, small, x, y, wide, wide, 0);
             if (lit) c.rect(x, y, wide, wide, 0x40FFFFFF);
         }
-        r.gap((all.size() + 2) / 3 * (wide + gap));
+        r.gap((all.size() + across - 1) / across * (wide + gap));
     }
 
     /** As large as it's going to be, with the clock on it. */
@@ -518,8 +630,8 @@ final class SettingsPage extends Page {
         Look look = look();
         Wallpaper.draw(c, phone, trying, Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, 0, Canvas.WHITE);
         c.fade(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, 0, 0x40000000, 0x0D000000, 0x0D000000, 0x66000000);
-        c.boldCentered(Canvas.DAY.format(LocalDateTime.now()), Canvas.MIDDLE, 27, 0.44F, look.color);
-        LockScreen.clock(c, LocalDateTime.now(), look.font, Canvas.MIDDLE, 34, 2.25F, look.color);
+        c.boldCentered(Canvas.DAY.format(LocalDateTime.now()), Canvas.MIDDLE, 27, 0.44F, look.dial.ink(Wallpaper.own(phone, trying), false));
+        TimeGlass.draw(c, look.dial, TimeGlass.now(), Canvas.MIDDLE, 34, TimeGlass.HIGH, Canvas.WIDTH - 12, Wallpaper.own(phone, trying), null);
         String title = Wallpaper.title(trying);
         if (!title.isEmpty()) c.label(title, Canvas.MIDDLE, 128, 0.42F);
         glass(c, Canvas.say("cancel"), Canvas.X + 5, 0x66505058, Canvas.WHITE, phone::back);
@@ -571,13 +683,23 @@ final class SettingsPage extends Page {
     private void notices(Rows r) {
         Look look = look();
         Settings settings = phone.settings;
-        boolean discord = phone.has(App.DISCORD);
-        r.card(discord ? 3 : 2).toggle(null, 0, Canvas.say("quiet"), settings.quiet(), () -> settings.quiet(!settings.quiet()))
+        List<App> telling = Phone.TELLING.stream().filter(phone::has).toList();
+        r.card(2 + telling.size()).toggle(null, 0, Canvas.say("quiet"), settings.quiet(), () -> settings.quiet(!settings.quiet()))
             .toggle(null, 0, Canvas.say("previews"), look.previews, set(() -> look.previews = !look.previews));
-        if (discord) r.toggle(null, 0, Canvas.say("discord_notes"), settings.discord(), () -> phone.discord(!settings.discord()));
+        for (App app : telling) r.toggle(null, 0, Canvas.say("alerts." + app.id), settings.alerts(app.site), () -> phone.alerts(app, !settings.alerts(app.site)));
         r.end();
         r.head(Canvas.say("not_contact")).card(2).toggle(null, 0, Canvas.say("unknown_callers"), look.unknownCalls, set(() -> look.unknownCalls = !look.unknownCalls))
             .toggle(null, 0, Canvas.say("unknown_senders"), look.unknownMessages, set(() -> look.unknownMessages = !look.unknownMessages)).end();
+        r.card(1).more(null, 0, Part.LIVE.title(), "", to(Part.LIVE)).end();
+    }
+
+    /** What goes on in the game, in the island and on the lock screen. */
+    private void live(Rows r) {
+        r.card(Goings.Kind.values().length);
+        for (Goings.Kind kind : Goings.Kind.values()) r.toggle(kind.mark, kind.color, kind.title(), phone.goings.shows(kind), set(() -> {
+            if (!look().quietGoings.remove(kind)) look().quietGoings.add(kind);
+        }));
+        r.end();
     }
 
     private void sounds(Rows r) {
@@ -585,15 +707,55 @@ final class SettingsPage extends Page {
         Settings settings = phone.settings;
         r.head(Control.VOLUME.title()).card(2).slide(volume, settings.muted() ? 0 : settings.volume(), Canvas.Mark.SPEAKER, Canvas.Mark.SOUND, Canvas.BLUE)
             .toggle(null, 0, Canvas.say("silent"), settings.muted(), () -> settings.muted(!settings.muted())).end();
-        r.head(Canvas.say("ringtone")).card(Look.RINGTONES);
-        for (int i = 0; i < Look.RINGTONES; i++) {
-            int one = i;
-            r.check(Canvas.say("ringtone." + i), look.ringtone == i, set(() -> {
-                look.ringtone = one;
-                Notices.ring(one);
-            }));
+        r.card(2).more(null, 0, Part.RINGTONE.title(), phone.tones.ringtone().title(), to(Part.RINGTONE)).more(null, 0, Part.ALERT.title(), phone.tones.alertTone().title(), to(Part.ALERT)).end();
+        r.card(1).more(null, 0, Part.MICROPHONE.title(), look.microphone == null ? Canvas.say("automatic") : look.microphone, () -> {
+            Microphones.look();
+            go(Part.MICROPHONE);
+        }).end();
+    }
+
+    /** Whoever chooses one hears it, for as long as they're here. */
+    private void tones(Rows r, List<Tones.Choice> all, Tones.Choice on, Consumer<String> choose) {
+        phone.tones.keep();
+        for (boolean classic : new boolean[]{false, true}) {
+            List<Tones.Choice> some = all.stream().filter(one -> one.classic() == classic).toList();
+            if (some.isEmpty()) continue;
+            if (classic) r.head(Canvas.say("classic"));
+            r.card(some.size());
+            for (Tones.Choice one : some) {
+                if (r.y > Canvas.BOTTOM || r.y + Rows.ROW < Canvas.TOP) r.skip();
+                else r.check(one.title(), one == on, set(() -> {
+                    choose.accept(one.name());
+                    phone.tones.show(one);
+                }));
+            }
+            r.end();
         }
+    }
+
+    private void microphone(Rows r) {
+        String on = look().microphone;
+        List<String> all = Microphones.names();
+        r.card(1).check(Canvas.say("automatic"), on == null, use(null)).end();
+        // One that's unplugged stays chosen for when it's back.
+        boolean gone = on != null && !all.contains(on);
+        if (all.isEmpty() && !gone) return;
+        r.card(all.size() + (gone ? 1 : 0));
+        if (gone) r.check(on, true, use(on));
+        for (String one : all) r.check(one, one.equals(on), use(one));
         r.end();
+        if (gone) r.foot(Canvas.say("microphone_gone"));
+        Look look = look();
+        if (!look.speaksMessages && !look.speaksCalls) return;
+        // Whoever has allowed it once can take that back here.
+        r.head(Canvas.say("allowed")).card(2).app(App.MESSAGES, look.speaksMessages, set(() -> look.speaksMessages = !look.speaksMessages)).app(App.CALLS, look.speaksCalls, set(() -> look.speaksCalls = !look.speaksCalls)).end();
+    }
+
+    private Runnable use(@Nullable String microphone) {
+        return set(() -> {
+            look().microphone = microphone;
+            phone.microphone();
+        });
     }
 
     private void messages(Rows r) {
@@ -612,6 +774,7 @@ final class SettingsPage extends Page {
             r.gap(-4).foot(Canvas.say("player_list_info")).gap(3);
         }
         r.card(1).toggle(null, 0, Canvas.say("receipts"), look.receipts, set(() -> look.receipts = !look.receipts)).end();
+        r.card(1).toggle(null, 0, Canvas.say("play_effects"), look.effects, set(() -> look.effects = !look.effects)).end();
     }
 
     private void camera(Rows r) {
@@ -619,6 +782,19 @@ final class SettingsPage extends Page {
         boolean videos = Boolean.TRUE.equals(look.voiceInVideos), screen = Boolean.TRUE.equals(look.voiceOnScreen);
         r.head(Canvas.say("record_voice")).card(2).toggle(null, 0, Canvas.say("videos"), videos, set(() -> look.voiceInVideos = !videos))
             .toggle(null, 0, Canvas.say("recordings"), screen, set(() -> look.voiceOnScreen = !screen)).end();
+        r.card(1).toggle(null, 0, Canvas.say("live_photos"), look.live, set(() -> {
+            look.live = !look.live;
+            look.liveOn = true;
+        })).end();
+        r.gap(-4).foot(Canvas.say("live_info")).gap(3);
+        if (look.live) r.head(Canvas.say("preserve_settings")).card(1).toggle(null, 0, Canvas.say("live_photo"), look.liveKept, set(() -> look.liveKept = !look.liveKept)).end();
+    }
+
+    private void measure(Rows r) {
+        Look look = look();
+        r.head(Canvas.say("measure.units")).card(Scales.values().length);
+        for (Scales one : Scales.values()) r.check(one.title(), look.scales == one, set(() -> look.scales = one));
+        r.end();
     }
 
     private void privacy(Rows r) {
@@ -724,9 +900,10 @@ final class SettingsPage extends Page {
         int apps = 0;
         for (App one : App.values()) if (phone.has(one)) apps++;
         MinecraftClient client = MinecraftClient.getInstance();
-        r.card(3).fact(Canvas.say("name"), client.player == null ? "oPhone" : client.player.getGameProfile().name()).fact(Canvas.say("version"), version()).fact(Canvas.say("model"), "oPhone 17 Pro").end();
+        r.card(3).fact(Canvas.say("name"), client.player == null ? "oPhone" : client.player.getGameProfile().name()).fact(Canvas.say("version"), version()).fact(Canvas.say("model"), look().handset.title).end();
         r.card(4).fact(Canvas.say("songs"), String.valueOf(phone.music.songs().size())).fact(Canvas.say("app.photos"), String.valueOf(phone.photos.pictures().size()))
             .fact(Canvas.say("videos"), String.valueOf(phone.photos.all().size() - phone.photos.pictures().size())).fact(Canvas.say("apps"), String.valueOf(apps)).end();
+        r.card(1).act(Canvas.say("setup.again"), Canvas.BLUE, phone.setup::again).end();
     }
 
     private static @Nullable String found;

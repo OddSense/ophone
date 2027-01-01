@@ -445,6 +445,11 @@ final class Stage {
         if (x >> 4 == chunk.getPos().x && z >> 4 == chunk.getPos().z) set(chunk, at, x, y, z, state);
     }
 
+    /** Something of a test's own, where the player already is. */
+    static void in(int x, int y, int z, BlockState state) {
+        set((WorldChunk) MinecraftClient.getInstance().world.getChunkManager().getChunk(x >> 4, z >> 4, ChunkStatus.FULL, true), new BlockPos.Mutable(), x, y, z, state);
+    }
+
     private static void set(WorldChunk chunk, BlockPos.Mutable at, int x, int y, int z, BlockState state) {
         // Straight into it, as nothing should react.
         var section = chunk.getSection(chunk.getSectionIndex(y));

@@ -21,7 +21,6 @@ public final class Side implements Far.Ear, Far.Shelf, AutoCloseable {
     final List<String> strangers = new CopyOnWriteArrayList<>();
     public final Map<String, Far.State> states = new ConcurrentHashMap<>();
     final List<String> path = new CopyOnWriteArrayList<>();
-    final List<UUID> moved = new CopyOnWriteArrayList<>();
     private final Set<UUID> friends = new HashSet<>(), blocked = new HashSet<>();
     public Far far;
 
@@ -96,11 +95,6 @@ public final class Side implements Far.Ear, Far.Shelf, AutoCloseable {
     public void state(UUID with, String id, Far.State state) {
         states.put(id, state);
         path.add(state.name());
-    }
-
-    @Override
-    public void moved(UUID with) {
-        moved.add(with);
     }
 
     @Override

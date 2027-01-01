@@ -9,7 +9,20 @@ import java.util.Random;
 
 /** The weather in front of a sky that looks like the one outside. */
 final class WeatherPage extends Page {
-    private static final float SIDE = Canvas.X + 3, WIDE = Canvas.WIDTH - 6, HEAD = 52, GAP = 3, STEP = 11.5F, SUN_STEP = 16, ROW = 11.5F, TILE = (WIDE - GAP) / 2;
+    private static final float SIDE = Canvas.X + 3, HEAD = 52, GAP = 3, STEP = 11.5F, SUN_STEP = 16, ROW = 11.5F;
+    private static float WIDE, TILE;
+    /** How many tiles are next to each other. */
+    private static int TILES;
+
+    static {
+        Canvas.fit(() -> {
+            WIDE = Canvas.WIDTH - 6;
+            // There are six of them.
+            TILES = Canvas.WIDTH > 200 ? 6 : 2;
+            TILE = (WIDE + GAP) / TILES - GAP;
+        });
+    }
+
     private static final int SOFT = 0x99FFFFFF, WET = 0xFFA6E2FF;
 
     /** The hours go sideways. */
@@ -68,12 +81,19 @@ final class WeatherPage extends Page {
     }
 
     @Override
-    void draw(Canvas c) {
+    boolean back(Canvas c) {
         Weather w = phone.weather.now();
         sky(c, w, Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, 0);
         moving(c, w);
+        return true;
+    }
+
+    @Override
+    void draw(Canvas c) {
+        Weather w = phone.weather.now();
+        if (!backed) back(c);
         boolean outside = !w.hours.isEmpty();
-        float length = HEAD + (outside ? 38 + GAP + 10 + Weather.DAYS * ROW + 2 + GAP + 3 * (TILE + GAP) : TILE + GAP) + Pose.HOME + 4;
+        float length = HEAD + (outside ? 38 + GAP + 10 + Weather.DAYS * ROW + 2 + GAP + 6 / TILES * (TILE + GAP) : TILE + GAP) + Pose.HOME + 4;
         scroll.fit(length, Canvas.BOTTOM - Canvas.TOP);
         c.clip(Canvas.TOP, Canvas.BOTTOM);
         float y = Canvas.TOP + 5 - scroll.at;
@@ -90,16 +110,16 @@ final class WeatherPage extends Page {
             days(c, w, y, glass);
             y += 12 + Weather.DAYS * ROW + GAP;
         }
-        float right = SIDE + TILE + GAP;
-        feels(c, w, SIDE, y, glass);
-        water(c, w, right, y, glass);
-        if (outside) {
-            y += TILE + GAP;
-            sun(c, w, SIDE, y, glass);
-            moon(c, w, right, y, glass);
-            y += TILE + GAP;
-            burns(c, w, SIDE, y, glass);
-            next(c, w, right, y, glass);
+        for (int i = 0; i < (outside ? 6 : 2); i++) {
+            float x = SIDE + i % TILES * (TILE + GAP), at = y + i / TILES * (TILE + GAP);
+            switch (i) {
+                case 0 -> feels(c, w, x, at, glass);
+                case 1 -> water(c, w, x, at, glass);
+                case 2 -> sun(c, w, x, at, glass);
+                case 3 -> moon(c, w, x, at, glass);
+                case 4 -> burns(c, w, x, at, glass);
+                default -> next(c, w, x, at, glass);
+            }
         }
         c.clip();
     }
@@ -161,7 +181,7 @@ final class WeatherPage extends Page {
             most = Math.max(most, day.high());
         }
         double all = Math.max(1, most - least);
-        float at = y + 10, from = SIDE + 37, wide = 15;
+        float at = y + 10, from = SIDE + 37, wide = WIDE - 51;
         for (int i = 0; i < w.days.size(); i++) {
             Weather.Day day = w.days.get(i);
             c.rect(SIDE + 3, at - 0.6F, WIDE - 6, 0.25F, 0x33FFFFFF);
@@ -179,6 +199,28 @@ final class WeatherPage extends Page {
             }
             c.boldRight(warm(day.high()), SIDE + WIDE - 2.5F, at + 3.7F, 0.43F, Canvas.WHITE);
             at += ROW;
+        }
+    }
+
+    /** The same on a widget, with as many days as there's room for. */
+    static void days(Canvas c, Phone phone, Weather w, float x, float y, float wide, float high) {
+        double least = Double.MAX_VALUE, most = -Double.MAX_VALUE;
+        for (Weather.Day day : w.days) {
+            least = Math.min(least, day.low());
+            most = Math.max(most, day.high());
+        }
+        double all = Math.max(1, most - least);
+        float each = 6.2F, from = x + 27, room = wide - 36;
+        for (int i = 0; i < Math.min((int) (high / each), w.days.size()); i++) {
+            Weather.Day day = w.days.get(i);
+            float at = y + i * each, low = from + room * (float) ((day.low() - least) / all), end = from + room * (float) ((day.high() - least) / all);
+            c.rect(x, at - 0.3F, wide, 0.2F, 0x33FFFFFF);
+            c.bold(i == 0 ? Canvas.say("today") : Canvas.say("day", day.number()), x, at + 1.7F, 0.34F, Canvas.WHITE);
+            c.sky(day.sky(), x + 12, at + 0.3F, 5.2F);
+            c.boldRight(phone.degrees(day.low()), from - 1.4F, at + 1.7F, 0.34F, SOFT);
+            c.box(from, at + 2.4F, room, 1.2F, 0.6F, 0x40000000);
+            c.across(low, at + 2.4F, Math.max(1.2F, end - low), 1.2F, 0.6F, heat(day.low()), heat(day.high()));
+            c.boldRight(phone.degrees(day.high()), x + wide, at + 1.7F, 0.34F, Canvas.WHITE);
         }
     }
 
@@ -291,7 +333,7 @@ final class WeatherPage extends Page {
     private static final int[] NIGHT = {0xFF050A1F, 0xFF131D42, 0xFF2B3866}, DAY = {0xFF1B63C4, 0xFF4390DF, 0xFF8AC4F2}, EDGE = {0xFF28366F, 0xFF8A5C8F, 0xFFF0A070};
     private static final int[] RAIN = {0xFF39424F, 0xFF566273, 0xFF7B8899}, NETHER = {0xFF1D0506, 0xFF5B1410, 0xFFB5401C}, END = {0xFF08060F, 0xFF1C1430, 0xFF3A2C58};
 
-    private static int[] colors(Weather w) {
+    static int[] colors(Weather w) {
         if (w.place == Weather.Place.NETHER) return NETHER;
         if (w.place == Weather.Place.END) return END;
         double height = Weather.height(w.time);

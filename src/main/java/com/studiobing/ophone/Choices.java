@@ -10,21 +10,22 @@ final class Choices {
         }
     }
 
-    private static final float ROW = 11, SIDE = 1.6F, TEXT = 0.42F;
+    private static final float ROW = 11, SIDE = 1.6F, TEXT = 0.42F, BUTTON = 9.4F, GAP = 1;
     private List<Choice> all = List.of();
     private float x, y;
     private boolean right, up, open;
-    private final Pull pull = new Pull();
+    private final Bloom bloom = new Bloom();
 
     /** @param x the button's middle. On the right half of the glass, the menu ends there, on the left it starts there. */
     void open(float x, float y, boolean up, Choice... all) {
+        // Back to the same button, it turns around on its way out.
+        if (x != this.x || y != this.y || up != this.up) bloom.hide();
         this.all = List.of(all);
         this.x = x;
         this.y = y;
         this.up = up;
         right = x > Canvas.MIDDLE;
         open = true;
-        pull.part = 0;
     }
 
     boolean close() {
@@ -38,20 +39,18 @@ final class Choices {
     }
 
     void draw(Canvas c, float seconds) {
-        pull.go(open, seconds * 20);
-        if (pull.part < 0.02F) return;
-        c.cover();
-        if (open) c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, this::close);
+        if (!bloom.go(open)) return;
         float wide = 34, high = all.size() * ROW + 2 * SIDE;
         for (Choice one : all) wide = Math.max(wide, c.width(one.text) * TEXT + 18);
-        float left = Within.of(right ? x + 5 - wide : x - 5, Canvas.X + 3, Canvas.RIGHT - 3 - wide), top = up ? y - high : y, size = 0.6F + 0.4F * pull.part, middle = right ? left + wide - 5 : left + 5, edge = up ? y : top;
-        Paint.Shift was = c.paint.shift();
-        c.paint.shift(new Paint.Shift(was.x() + middle * (1 - size), was.y() + edge * (1 - size), size));
-        c.box(left - 0.6F, top - 0.2F, wide + 1.2F, high + 1.4F, 6.4F, Math.round(0x1E * pull.part) << 24);
-        c.glass(left, top, wide, high, 6, Canvas.sheet());
-        float at = top + SIDE;
+        float left = Within.of(right ? x + 5 - wide : x - 5, Canvas.X + 3, Canvas.RIGHT - 3 - wide), top = up ? y - high : y;
+        Bloom.Plate from = Bloom.Plate.disc(Within.of(x, left + BUTTON / 2, left + wide - BUTTON / 2), up ? y + GAP + BUTTON / 2 : y - GAP - BUTTON / 2, BUTTON), to = new Bloom.Plate(left, top, wide, high, 6);
+        bloom.draw(c, from, to, Canvas.sheet(), true, this::close, on -> rows(on, to));
+    }
+
+    private void rows(Canvas c, Bloom.Plate on) {
+        float left = on.x(), at = on.y() + SIDE, wide = on.wide();
         for (Choice one : all) {
-            boolean lit = open && c.lit(c.spot(left, at, wide, ROW, () -> {
+            boolean lit = c.lit(c.spot(left, at, wide, ROW, () -> {
                 close();
                 one.action.run();
             }));
@@ -61,11 +60,10 @@ final class Choices {
             c.text(one.text, left + 13, at + ROW / 2 - 3.5F * TEXT, TEXT, color);
             at += ROW;
         }
-        c.paint.shift(was);
     }
 
     /** Whether it's still on its way out, too. */
     boolean shows() {
-        return open || pull.part > 0.02F;
+        return open || bloom.shows();
     }
 }

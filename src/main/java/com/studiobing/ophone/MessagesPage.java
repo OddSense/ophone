@@ -91,6 +91,10 @@ final class MessagesPage extends Page {
     private @Nullable GroupView group;
     private @Nullable NewMessage adds;
     private @Nullable PhotoView photo;
+    /** A game that's being played. */
+    private @Nullable MatchView match;
+    /** A poll that's being made. */
+    private @Nullable PollView poll;
     final Consent consent;
     /** A question that's in front of everything else. */
     private @Nullable Ask ask;
@@ -116,7 +120,7 @@ final class MessagesPage extends Page {
     }
 
     private View view() {
-        return photo != null ? photo : adds != null ? adds : group != null ? group : talk != null ? talk : fresh != null ? fresh : players != null ? players : list;
+        return photo != null ? photo : match != null ? match : poll != null ? poll : adds != null ? adds : group != null ? group : talk != null ? talk : fresh != null ? fresh : players != null ? players : list;
     }
 
     // ---------------------------------------------------------------- getting around
@@ -127,8 +131,10 @@ final class MessagesPage extends Page {
         ask = null;
         list.rest();
         fresh = adds = null;
-        group = null;
+        leave();
         photo = null;
+        match = null;
+        poll = null;
         if (players != null) players.closed();
         players = null;
         before = null;
@@ -153,9 +159,11 @@ final class MessagesPage extends Page {
         }
         go(true);
         fresh = adds = null;
-        group = null;
+        leave();
         photo = null;
-        talk = new TalkView(this, to, drafts.computeIfAbsent(to.name, name -> new Draft(to.everyone() ? Everyone.LONGEST : Chats.LONGEST * Chats.PARTS, !to.everyone())));
+        match = null;
+        poll = null;
+        talk = new TalkView(this, to, drafts.computeIfAbsent(to.name, name -> new Draft(Chats.LONGEST * Chats.PARTS, true)));
         phone.chats.read(to);
     }
 
@@ -176,7 +184,7 @@ final class MessagesPage extends Page {
 
     void write() {
         go(true);
-        fresh = new NewMessage(this, null, false);
+        fresh = new NewMessage(this, (NewMessage.Along) null);
         fresh.field().focused = true;
     }
 
@@ -193,6 +201,12 @@ final class MessagesPage extends Page {
         group = new GroupView(this, of);
     }
 
+    /** Whatever was being changed there and wasn't done stays like it was. */
+    private void leave() {
+        if (group != null) group.closed();
+        group = null;
+    }
+
     /** Somebody else for a group. */
     void add(Chats.Talk to) {
         go(true);
@@ -200,19 +214,12 @@ final class MessagesPage extends Page {
         adds.field().focused = true;
     }
 
-    /** Who everyone is. */
-    void people() {
-        go(true);
-        fresh = new NewMessage(this, null, true);
-        talk = null;
-    }
-
     /** To somebody else. */
     void forward(Path file) {
         go(true);
         photo = null;
         talk = null;
-        fresh = new NewMessage(this, new NewMessage.Along(file, null), false);
+        fresh = new NewMessage(this, new NewMessage.Along(file, null));
         fresh.field().focused = true;
     }
 
@@ -229,6 +236,18 @@ final class MessagesPage extends Page {
         photo = new PhotoView(this, in, line);
     }
 
+    /** Goes on with a game, or begins one. @param line the message with its newest turn, or null for a new one */
+    void play(Chats.Talk in, Match.Kind kind, Chats.@Nullable Line line) {
+        go(true);
+        match = new MatchView(this, in, kind, line);
+    }
+
+    /** Something for everybody in a conversation to choose from. */
+    void poll(Chats.Talk in) {
+        go(true);
+        poll = new PollView(this, in);
+    }
+
     void close(View view) {
         if (view == photo) photo = null;
         else back();
@@ -240,8 +259,13 @@ final class MessagesPage extends Page {
         if (phone.page() == this) slide.go(deeper);
     }
 
+    /** Begins to record in the conversation that's open. */
+    void speak() {
+        if (talk != null) talk.speak();
+    }
+
     boolean reading(String name) {
-        return talk != null && fresh == null && talk.talk.name.equals(name);
+        return talk != null && fresh == null && match == null && poll == null && talk.talk.name.equals(name);
     }
 
     @Override
@@ -255,9 +279,11 @@ final class MessagesPage extends Page {
     void fresh(NewMessage.Along along) {
         photo = null;
         talk = null;
-        group = null;
+        leave();
         adds = null;
-        fresh = new NewMessage(this, along, false);
+        match = null;
+        poll = null;
+        fresh = new NewMessage(this, along);
         fresh.field().focused = true;
         slide.stop();
     }
@@ -298,17 +324,12 @@ final class MessagesPage extends Page {
             return true;
         }
         go(false);
-        if (now == adds) adds = null;
-        else if (now == group) group = null;
-        else if (now == fresh) {
-            // The ones who everyone is belong to that conversation.
-            if (fresh.phones()) {
-                fresh = null;
-                show(Chats.EVERYONE);
-                slide.go(false);
-                before = now;
-            } else fresh = null;
-        } else if (now == players) {
+        if (now == match) match = null;
+        else if (now == poll) poll = null;
+        else if (now == adds) adds = null;
+        else if (now == group) leave();
+        else if (now == fresh) fresh = null;
+        else if (now == players) {
             players.closed();
             players = null;
         } else talk = null;
@@ -405,17 +426,12 @@ final class MessagesPage extends Page {
     // ---------------------------------------------------------------- how it looks
 
     static String title(String name) {
-        return name.equals(Chats.EVERYONE) ? Canvas.say("everyone") : ContactsLink.title(name.startsWith("?") ? name.substring(1) : name);
+        return ContactsLink.title(name.startsWith("?") ? name.substring(1) : name);
     }
 
-    /** Whoever it is, or two people for everybody. */
+    /** Whoever it is, or everybody in a group. */
     static void avatar(Canvas c, String name, float x, float y, float size) {
-        if (!name.equals(Chats.EVERYONE)) {
-            ContactsLink.face(c, name.startsWith("?") ? name.substring(1) : name, x, y, size);
-            return;
-        }
-        c.fade(x, y, size, size, size / 2, 0xFFA5ABB9, 0xFF858994);
-        c.mark(Canvas.Mark.PEOPLE, x + size * 0.14F, y + size * 0.14F, size * 0.72F, Canvas.WHITE);
+        ContactsLink.face(c, name.startsWith("?") ? name.substring(1) : name, x, y, size);
     }
 
     @Override
@@ -436,6 +452,9 @@ final class MessagesPage extends Page {
             else if (look.anywhere && !look.toldListed && !told) {
                 told = true;
                 consent.list();
+            } else if (!told && phone.profiles.asks()) {
+                told = true;
+                consent.photo();
             }
         }
         consent.draw(c, seconds);

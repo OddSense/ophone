@@ -32,7 +32,13 @@ final class Cutting {
     private record Tool(Canvas.Mark mark, String text, boolean on, Runnable action) {
     }
 
-    private static final float ABOVE = 27, UNDER = 91.5F, KEYS = 96.6F, PANEL = 101, TOOLS = 138.5F, TOOL = 13.6F, LEFT = Canvas.X + 11, ROOM = Canvas.WIDTH - 22, SLIDER = 127, LOOK = 12.6F;
+    private static final float ABOVE = 27, UNDER = 91.5F, KEYS = 96.6F, PANEL = 101, TOOLS = 138.5F, TOOL = 13.6F, LEFT = Canvas.X + 11, SLIDER = 127, LOOK = 12.6F;
+    private static float ROOM;
+
+    static {
+        Canvas.fit(() -> ROOM = Canvas.WIDTH - 22);
+    }
+
     private static final int PANE = 0xFF242427, LIT = 0xFF3A3A3E, KEPT = 80;
     static final int[] COLORS = {0xFFFFFFFF, 0xFF000000, 0xFFFF453A, 0xFFFF9F0A, 0xFFFFD60A, 0xFF30D158, 0xFF64D2FF, 0xFF0A84FF, 0xFFBF5AF2, 0xFFFF375F};
     private static final float[] SPEEDS = {0.25F, 0.5F, 1, 2, 4}, LOUDNESS = {0, 1, 2}, ZOOMS = {1, 2, 4, 8};

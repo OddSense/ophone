@@ -14,6 +14,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class EmojiTest {
+    /** The smiley in an empty message, next to the button for voice messages. */
+    private static final double FACE = Canvas.RIGHT - 17;
+
     /** Every one becomes one letter and back, also in the middle of words. */
     @Test
     void every() {
@@ -88,7 +91,7 @@ class EmojiTest {
             phone.talk("Zola");
             finger.pause(700);
             scene.shots.take("conversation");
-            finger.click(Canvas.RIGHT - 9, Canvas.END - 7);
+            finger.click(FACE, Canvas.END - 7);
             finger.pause(900);
             scene.shots.take("opens");
             scene.shots.large("emoji");
@@ -150,7 +153,7 @@ class EmojiTest {
             finger.pause(500);
             scene.shots.take("closed");
             phone.look().dark = !phone.look().dark;
-            finger.click(Canvas.RIGHT - 9, Canvas.END - 7);
+            finger.click(FACE, Canvas.END - 7);
             finger.pause(900);
             scene.shots.take("light");
             scene.shots.large("emoji-light");

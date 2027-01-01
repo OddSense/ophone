@@ -20,6 +20,7 @@ import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static com.studiobing.ophone.web.ChromeTest.js;
+import static com.studiobing.ophone.web.ChromeTest.shows;
 import static com.studiobing.ophone.web.ChromeTest.tab;
 import static com.studiobing.ophone.web.ChromeTest.until;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -114,7 +115,7 @@ class AnsweredTest {
     /** What the made-up site says to the phone. */
     private String visit(String path) throws Exception {
         web.open(Site.UBEREATS);
-        until("the site", 40, () -> tab(web) != null && tab(web).url.startsWith("http"));
+        until("the site", 40, () -> shows(web, Site.UBEREATS));
         Thread.sleep(500);
         web.go(page(path));
         until("the made-up one", 20, () -> tab(web) != null && tab(web).url.equals(page(path)) && !js(tab(web), "document.title").getAsString().isEmpty());
@@ -134,7 +135,7 @@ class AnsweredTest {
         // The way it was before.
         memory.answered(Site.UBEREATS, false);
         web.open(Site.GOOGLE);
-        until("another site", 20, () -> tab(web) != null && tab(web).site == Site.GOOGLE);
+        until("another site", 20, () -> shows(web, Site.GOOGLE));
         assertEquals("Just a moment...", visit("/before"));
         assertFalse(tab(web).computer);
         until("it asks", 10, () -> web.checks(Site.UBEREATS) && tab(web).shut);
@@ -178,7 +179,7 @@ class AnsweredTest {
         // To everyone else it's a phone, and that page stays the way it is.
         web.unlink(Site.UBEREATS);
         web.open(Site.GOOGLE);
-        until("another site", 20, () -> tab(web) != null && tab(web).site == Site.GOOGLE);
+        until("another site", 20, () -> shows(web, Site.GOOGLE));
         visit("/wide-phone");
         assertEquals(Web.WIDTH, js(tab(web), "screen.width").getAsInt());
     }

@@ -19,13 +19,45 @@ import java.util.Set;
 final class Layout {
     static final int ACROSS = 4, DOWN = 6, DOCK = 4, IN_FOLDER = 9, PAGES = 9;
 
+    /** How much of the screen a widget takes. */
+    enum Size {
+        SMALL(2, 2), MEDIUM(4, 2), LARGE(4, 4);
+
+        final int wide, high;
+
+        Size(int wide, int high) {
+            this.wide = wide;
+            this.high = high;
+        }
+    }
+
+    /** All of them, in the order they have in the list of an app. */
     enum Widget {
-        WEATHER(App.WEATHER), MAPS(App.MAPS), NOTES(App.NOTES), FITNESS(App.FITNESS);
+        WEATHER(App.WEATHER, Size.values()), MAPS(App.MAPS, Size.values()), NOTES(App.NOTES, Size.values()), FITNESS(App.FITNESS, Size.SMALL, Size.MEDIUM),
+        UP_NEXT(App.CALENDAR, Size.values()), MONTH(App.CALENDAR, Size.SMALL), CITY(App.CLOCK, Size.SMALL), CITIES(App.CLOCK, Size.MEDIUM),
+        PHOTOS(App.PHOTOS, Size.values()), BATTERIES(App.SETTINGS, Size.SMALL, Size.MEDIUM), CONTACT(App.CONTACTS, Size.SMALL), CONTACTS(App.CONTACTS, Size.MEDIUM),
+        JUKEBOX(App.JUKEBOX, Size.values()), TODAY(App.STORE, Size.values()), SUGGESTIONS(App.SETTINGS, Size.MEDIUM), GOOGLE(App.GOOGLE, Size.SMALL, Size.MEDIUM),
+        APPLEMUSIC(App.APPLEMUSIC, Size.SMALL, Size.MEDIUM), SPOTIFY(App.SPOTIFY, Size.SMALL, Size.MEDIUM), YTMUSIC(App.YTMUSIC, Size.SMALL, Size.MEDIUM),
+        YOUTUBE(App.YOUTUBE, Size.MEDIUM), CHATGPT(App.CHATGPT, Size.SMALL, Size.MEDIUM), CLAUDE(App.CLAUDE, Size.SMALL, Size.MEDIUM),
+        REMINDERS(App.REMINDERS, Size.values()), SCREEN_TIME(App.SETTINGS, Size.values()), PEOPLE(App.FINDMY, Size.SMALL, Size.MEDIUM), PETS(App.FINDMY, Size.SMALL, Size.MEDIUM),
+        TRADES(App.WALLET, Size.MEDIUM), SHAZAM(App.SHAZAM, Size.SMALL, Size.MEDIUM);
 
         final App app;
+        final List<Size> sizes;
 
-        Widget(App app) {
+        Widget(App app, Size... sizes) {
             this.app = app;
+            this.sizes = List.of(sizes);
+        }
+
+        /** What's below it, which is its app. These don't really have one. */
+        String title() {
+            return app == App.SETTINGS ? name(this) : app.title();
+        }
+
+        /** Its own name, as an app can have more than one. */
+        static String name(Widget widget) {
+            return Canvas.say("widget." + widget.name().toLowerCase(java.util.Locale.ROOT));
         }
     }
 
@@ -36,8 +68,8 @@ final class Layout {
         @Nullable String folder;
         @Nullable List<App> apps;
         @Nullable Widget widget;
-        /** As wide as the screen. */
-        boolean large;
+        /** As wide as the screen, and also twice as high. */
+        boolean large, huge;
         /** On its page, from the top left. At the bottom only the order counts. */
         int x, y;
 
@@ -54,6 +86,12 @@ final class Layout {
             return item;
         }
 
+        static Item of(Widget widget, Size size) {
+            Item item = of(widget, size != Size.SMALL);
+            item.huge = size == Size.LARGE;
+            return item;
+        }
+
         static Item folder(String name, App... apps) {
             Item item = new Item();
             item.folder = name;
@@ -67,12 +105,16 @@ final class Layout {
             return this;
         }
 
+        Size size() {
+            return huge ? Size.LARGE : large ? Size.MEDIUM : Size.SMALL;
+        }
+
         int wide() {
-            return widget == null ? 1 : large ? 4 : 2;
+            return widget == null ? 1 : size().wide;
         }
 
         int high() {
-            return widget == null ? 1 : 2;
+            return widget == null ? 1 : size().high;
         }
 
         boolean small() {
@@ -102,7 +144,7 @@ final class Layout {
         page.add(Item.of(Widget.WEATHER, false).at(0, 0));
         page.add(Item.of(Widget.MAPS, false).at(2, 0));
         layout.pages.add(page);
-        for (App app : new App[]{App.CALENDAR, App.CLOCK, App.PHOTOS, App.WEATHER, App.MAPS, App.NOTES, App.MUSIC, App.STORE, App.FITNESS, App.CONTACTS, App.MEMOS, App.SETTINGS, App.CALCULATOR, App.COMPASS, App.CLIPS, App.CUBIT}) layout.add(Item.of(app), 0);
+        for (App app : new App[]{App.CALENDAR, App.CLOCK, App.PHOTOS, App.WEATHER, App.MAPS, App.NOTES, App.JUKEBOX, App.STORE, App.FITNESS, App.CONTACTS, App.MEMOS, App.SETTINGS, App.CALCULATOR, App.FINDMY, App.REMINDERS, App.WALLET, App.SHAZAM, App.FREEFORM, App.COMPASS, App.MEASURE, App.CLIPS, App.CUBIT, App.DEBUGGER}) layout.add(Item.of(app), 0);
         for (App app : installed) if (app.extra()) layout.install(app);
         for (App app : new App[]{App.CALLS, App.GOOGLE, App.MESSAGES, App.CAMERA}) layout.dock.add(Item.of(app));
         layout.known = EnumSet.allOf(App.class);
@@ -141,7 +183,13 @@ final class Layout {
             item.app = null;
             item.folder = null;
             item.apps = null;
-            return true;
+            // The file can say a size that it doesn't come in.
+            if (!item.widget.sizes.contains(item.size())) {
+                Size size = item.widget.sizes.getFirst();
+                item.large = size != Size.SMALL;
+                item.huge = size == Size.LARGE;
+            }
+            return has(item.widget.app);
         }
         if (item.apps != null) {
             item.app = null;
@@ -166,6 +214,8 @@ final class Layout {
 
     void uninstall(App app) {
         if (!installed.remove(app)) return;
+        // Its widgets go with it.
+        for (List<Item> page : pages) page.removeIf(item -> item.widget != null && item.widget.app == app);
         Item there = with(app);
         if (there == null) return;
         if (there.apps == null) take(there);

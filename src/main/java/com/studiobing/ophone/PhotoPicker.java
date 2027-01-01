@@ -9,14 +9,24 @@ import java.util.List;
 /** The photos on this phone, on a sheet from below, to choose some for a message. */
 final class PhotoPicker {
     private static final float HIGH = 98, HEAD = 14, GAP = 0.8F;
-    private static final int ACROSS = 3;
-    private static final float WIDE = (Canvas.WIDTH - (ACROSS - 1) * GAP) / ACROSS, TALL = 25;
+    private static int ACROSS;
+    private static final float TALL = 25;
+    private static float WIDE;
+
+    static {
+        Canvas.fit(() -> {
+            ACROSS = Canvas.columns(3);
+            WIDE = (Canvas.WIDTH - (ACROSS - 1) * GAP) / ACROSS;
+        });
+    }
 
     private final Phone phone;
     private final Draft draft;
     private final Page.Scroll scroll = new Page.Scroll();
     private final Pull pull = new Pull();
     private boolean open;
+    /** Whether it was closed with the cross, so nothing was meant to happen. */
+    boolean dropped;
 
     PhotoPicker(Phone phone, Draft draft) {
         this.phone = phone;
@@ -26,6 +36,7 @@ final class PhotoPicker {
     void open() {
         phone.photos.refresh();
         scroll.at = 0;
+        dropped = false;
         open = true;
     }
 
@@ -64,7 +75,7 @@ final class PhotoPicker {
             grid(c, top + HEAD);
             c.box(Canvas.MIDDLE - 5, top + 1.8F, 10, 1, 0.5F, Canvas.FAINT);
             c.boldCentered(Canvas.say("app.photos"), Canvas.MIDDLE, top + 5.6F, 0.48F, Canvas.INK);
-            c.glassMark(Canvas.Mark.CROSS, Canvas.X + 8.5F, top + 7.5F, 9, this::close);
+            c.glassMark(Canvas.Mark.CROSS, Canvas.X + 8.5F, top + 7.5F, 9, () -> dropped = close());
             if (draft.photos.isEmpty()) return;
             boolean lit = c.lit(c.spot(Canvas.RIGHT - 14, top + 2, 11, 11, this::close));
             c.disc(Canvas.RIGHT - 8.5F, top + 7.5F, 4.5F, lit ? Canvas.mix(Canvas.BLUE, Canvas.WHITE, 0.2F) : Canvas.BLUE);

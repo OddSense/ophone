@@ -42,8 +42,8 @@ final class Card {
         if (Math.abs(size - toSize) < 0.004F && Math.abs(x - toX) < 0.3F && Math.abs(y - toY) < 0.3F) set(toX, toY, toSize);
     }
 
-    /** How round it is on the glass. */
+    /** How round it is on the glass. On one with square corners it stays square. */
     float round() {
-        return Canvas.ROUND - 3 * Math.min(1, (1 - size) / 0.39F);
+        return Math.max(0, Canvas.ROUND - 3 * Math.min(1, (1 - size) / 0.39F));
     }
 }

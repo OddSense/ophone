@@ -8,6 +8,8 @@
 	if (!tell || window !== window.top || !globalThis.MediaDevices || !MediaDevices.prototype.getUserMedia) return;
 	const FRONT = {name: 'Front Camera', id: 'ophone-camera', facing: 'user'}, BACK = {name: 'Back Camera', id: 'ophone-camera-back', facing: 'environment'};
 	const GROUP = 'ophone', WIDE = 600, HIGH = 800, PACE = 15;
+/*HEAR*/
+	let which = '';
 	const devices = MediaDevices.prototype, tracks = MediaStreamTrack.prototype;
 	const real = devices.getUserMedia, list = devices.enumerateDevices, stop = tracks.stop, clone = tracks.clone, query = Permissions.prototype.query;
 	const waiting = {mic: [], cam: []}, live = {mic: new Set(), cam: new Set()}, answers = {}, asked = {mic: [], cam: []};
@@ -88,7 +90,7 @@
 			}
 		}
 		if (want.audio) await ask('mic');
-		const sound = want.audio ? await real.call(this, {audio: want.audio}) : null;
+		const sound = want.audio ? await openMicrophone((what) => real.call(this, what), () => list.call(this), want.audio, which) : null;
 		if (sound) for (const track of sound.getAudioTracks()) watch('mic', track);
 		const stream = want.video ? new MediaStream([...sound ? sound.getAudioTracks() : [], film()]) : sound;
 		count();
@@ -140,6 +142,7 @@
 		}
 		count();
 	};
+	document.addEventListener('phone-which', (event) => which = String(event.detail));
 	document.addEventListener('phone-mic', (event) => answer('mic', event.detail));
 	document.addEventListener('phone-cam', (event) => answer('cam', event.detail));
 	document.addEventListener('phone-turn', (event) => {

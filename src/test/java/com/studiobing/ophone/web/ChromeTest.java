@@ -92,6 +92,12 @@ class ChromeTest {
         }
     }
 
+    /** The one that's open is asked for once, as it can change at any moment. */
+    static boolean shows(Web web, Site site) {
+        Tab tab = tab(web);
+        return tab != null && tab.site == site;
+    }
+
     static JsonElement js(Tab tab, String code) {
         try {
             JsonObject answer = tab.send("Runtime.evaluate", "expression", code, "returnByValue", true).get(10, TimeUnit.SECONDS);

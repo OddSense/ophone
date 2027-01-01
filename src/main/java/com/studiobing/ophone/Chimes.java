@@ -1,11 +1,13 @@
 package com.studiobing.ophone;
 
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.sound.SoundEvents;
+import java.util.List;
+import java.util.function.Supplier;
+import java.util.stream.IntStream;
 
-/** What alarms and timers sound like. Each is a short tune on the game's own note blocks that starts over again. */
+/** What alarms and timers sound like. On a Mac these are some of Apple's own, and on other computers short tunes of this mod's own that start over again. */
 final class Chimes {
     static final int COUNT = 8;
+    private static final String[] NAMES = {"Radar", "Alarm", "Bell Tower", "Daybreak", "Harp", "Twinkle", "Crystals", "By The Seaside"};
     /** In ticks, how long each tune is with the quiet part at its end. */
     private static final int[] LONG = {40, 20, 48, 36, 40, 32, 24, 60};
     /** When each note comes, and how high it is, counted in half steps from the middle one. */
@@ -20,34 +22,20 @@ final class Chimes {
         {{0, 12}, {8, 11}, {16, 7}, {24, 4}, {32, 0}, {40, 4}}
     };
 
+    /** Always the same things, so they can be told apart from each other. */
+    private static final List<Supplier<short[]>> MADE = IntStream.range(0, COUNT).<Supplier<short[]>>mapToObj(i -> () -> Mallets.chime(i, LONG[i], NOTES[i])).toList();
+
     private Chimes() {
     }
 
+    static Tones.Choice of(int number) {
+        int which = Within.of(number, 0, COUNT - 1);
+        for (Tones.Choice one : Tones.rings()) if (one.name().equals(NAMES[which])) return one;
+        return new Tones.Choice("chime." + which, false, null, MADE.get(which));
+    }
+
     static String title(int which) {
-        return Canvas.say("chime." + Within.of(which, 0, COUNT - 1));
-    }
-
-    static int length(int which) {
-        return LONG[Within.of(which, 0, COUNT - 1)];
-    }
-
-    /** Whatever comes in this tick of the tune. */
-    static void play(int which, int tick) {
-        which = Within.of(which, 0, COUNT - 1);
-        int now = Math.floorMod(tick, LONG[which]);
-        for (int[] note : NOTES[which]) if (note[0] == now) Notices.sound(sound(which), (float) Math.pow(2, note[1] / 12.0), 0.8F);
-    }
-
-    private static SoundEvent sound(int which) {
-        return switch (which) {
-            case 1 -> SoundEvents.BLOCK_NOTE_BLOCK_BIT.value();
-            case 2 -> SoundEvents.BLOCK_NOTE_BLOCK_BELL.value();
-            case 3 -> SoundEvents.BLOCK_NOTE_BLOCK_XYLOPHONE.value();
-            case 4 -> SoundEvents.BLOCK_NOTE_BLOCK_HARP.value();
-            case 5 -> SoundEvents.BLOCK_NOTE_BLOCK_PLING.value();
-            case 6 -> SoundEvents.BLOCK_NOTE_BLOCK_COW_BELL.value();
-            case 7 -> SoundEvents.BLOCK_NOTE_BLOCK_FLUTE.value();
-            default -> SoundEvents.BLOCK_NOTE_BLOCK_CHIME.value();
-        };
+        Tones.Choice one = of(which);
+        return one.file() == null ? Canvas.say(one.name()) : one.title();
     }
 }

@@ -15,7 +15,13 @@ import java.util.Locale;
 
 /** One day: its week above, and everything on it on a line of 24 hours. */
 final class CalendarDay {
-    private static final float LETTERS = Head.UNDER + 0.6F, STRIP = LETTERS + 8.2F, DATE = STRIP + 6.4F, HOUR = 13, LEFT = Canvas.X + 12.5F, ROW = 6.6F, EACH = (Canvas.WIDTH - 6) / 7F, SIDE = Canvas.X + 3;
+    private static final float LETTERS = Head.UNDER + 0.6F, STRIP = LETTERS + 8.2F, DATE = STRIP + 6.4F, HOUR = 13, LEFT = Canvas.X + 12.5F, ROW = 6.6F, SIDE = Canvas.X + 3;
+    private static float EACH;
+
+    static {
+        Canvas.fit(() -> EACH = (Canvas.WIDTH - 6) / 7F);
+    }
+
     static final DateTimeFormatter LONG = DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy"), CLOCK = DateTimeFormatter.ofPattern(Canvas.HALVES ? "h a" : "H:mm");
     /** Something that can be pressed, and where it is now. */
     private record Hit(Calendar.One one, float x, float y, float wide, float high) {

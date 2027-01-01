@@ -15,7 +15,7 @@ final class ContactCard {
     private static final DateTimeFormatter BIRTHDAY = DateTimeFormatter.ofPattern("MMMM d");
     private static final float FACE = 32, FACE_Y = Canvas.TOP + 6, TILE = 14.5F, LINE = 14.2F, SHARE_TOP = 88;
 
-    private enum Asks { NOTHING, BLOCK, DELETE }
+    private enum Asks { NOTHING, BLOCK, DELETE, REPORT }
 
     private final Phone phone;
     private final ContactsView view;
@@ -72,6 +72,8 @@ final class ContactCard {
             behind[i] = Canvas.mix(above, Canvas.GROUND, part * part * (3 - 2 * part));
         }
         c.fade(Canvas.X, Canvas.Y, Canvas.WIDTH, 122, 0, behind);
+        phone.stripe = behind;
+        phone.stripeHigh = 122;
 
         float from = FACE_Y - scroll.at, y = from;
         phone.contacts.faces.portrait(c, who, Canvas.MIDDLE - FACE / 2, y, FACE);
@@ -116,6 +118,7 @@ final class ContactCard {
             for (int i = 0; i < lines.size(); i++) c.text(lines.get(i), Rows.LEFT + 3.6F, r.y + 7.2F + i * 4.6F, 0.42F, Canvas.INK);
             r.end();
         }
+        if (!me && !who.blocked && phone.lines.reaches(who.name)) r.card(1).act(Canvas.say("new_trade"), Canvas.BLUE, () -> phone.open(App.WALLET, "with:" + who.name)).end();
         Runnable sharing = () -> shares = true;
         if (me) r.card(1).act(Canvas.say("share_contact"), Canvas.BLUE, sharing).end();
         else if (!known) r.card(2).act(Canvas.say("create_contact"), Canvas.BLUE, () -> view.create(who)).act(Canvas.say("share_contact"), Canvas.BLUE, sharing).end();
@@ -124,7 +127,9 @@ final class ContactCard {
             phone.contacts.changed();
         }).end();
         if (!me) {
-            r.card(known ? 2 : 1);
+            boolean theirs = who.photo == null && phone.profiles.of(who) != null;
+            r.card((known ? 2 : 1) + (theirs ? 1 : 0));
+            if (theirs) r.act(Canvas.say("report_photo"), Canvas.RED, () -> asks = Asks.REPORT);
             if (who.blocked) r.act(Canvas.say("unblock_contact"), Canvas.BLUE, () -> phone.contacts.block(who, false));
             else r.act(Canvas.say("block_contact"), Canvas.RED, () -> asks = Asks.BLOCK);
             if (known) r.act(Canvas.say("delete_contact"), Canvas.RED, () -> asks = Asks.DELETE);
@@ -180,6 +185,15 @@ final class ContactCard {
 
     private void ask(Canvas c, Contacts.Contact who) {
         Runnable no = () -> asks = Asks.NOTHING;
+        if (asked == Asks.REPORT) {
+            List<Sheets.Choice> all = new java.util.ArrayList<>();
+            for (String why : CubitPage.REASONS) all.add(new Sheets.Choice(Canvas.say("cubit.why." + why), Canvas.RED, () -> {
+                no.run();
+                phone.profiles.report(who, why);
+            }));
+            Sheets.choose(c, question.part, Canvas.say("report_photo"), no, all);
+            return;
+        }
         if (asked == Asks.DELETE) Sheets.choose(c, question.part, "", no, List.of(new Sheets.Choice(Canvas.say("delete_contact"), Canvas.RED, () -> {
             no.run();
             phone.back();

@@ -2,7 +2,7 @@ package com.studiobing.ophone;
 
 import java.util.List;
 
-/** A small menu of glass next to what was pressed or held. Anywhere else closes it. */
+/** A small menu of glass that grows out of what was pressed or held. Anywhere else closes it. */
 final class Popup {
     record Choice(Canvas.Mark mark, String key, boolean red, Runnable action) {
         Choice(Canvas.Mark mark, String key, Runnable action) {
@@ -10,11 +10,11 @@ final class Popup {
         }
     }
 
-    private static final float ROW = 10.5F, SIDE = 1.5F, TEXT = 0.42F;
+    private static final float ROW = 10.5F, SIDE = 1.5F, TEXT = 0.42F, BUTTON = 9.4F, GAP = 1.3F;
     private List<Choice> all = List.of();
     private float x, y;
     private boolean right, up, open;
-    private final Pull pull = new Pull();
+    private final Bloom bloom = new Bloom();
 
     static float high(int choices) {
         return choices * ROW + 2 * SIDE;
@@ -23,13 +23,14 @@ final class Popup {
     /** @param x where one side of it is, the right one on the right half of the glass
      *  @param up whether that's its bottom */
     void open(float x, float y, boolean up, List<Choice> all) {
+        // Back to the same place, it turns around on its way out.
+        if (x != this.x || y != this.y || up != this.up) bloom.hide();
         this.all = List.copyOf(all);
         this.x = x;
         this.y = y;
         this.up = up;
         right = x > Canvas.MIDDLE;
         open = !all.isEmpty();
-        pull.part = 0;
     }
 
     boolean close() {
@@ -44,22 +45,19 @@ final class Popup {
 
     /** @param cover whether nothing else can be pressed, or only what was drawn since the last cover */
     void draw(Canvas c, float seconds, boolean cover) {
-        pull.go(open, seconds * 20);
-        if (pull.part < 0.02F) return;
-        if (cover) c.cover();
-        if (open && cover) c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, this::close);
+        if (!bloom.go(open)) return;
         float wide = 32, high = high(all.size());
         for (Choice one : all) wide = Math.max(wide, c.width(Canvas.say(one.key)) * TEXT + 17);
         float left = Within.of(right ? x - wide : x, Canvas.X + 3, Canvas.RIGHT - 3 - wide), top = Within.of(up ? y - high : y, Canvas.TOP, Canvas.END - high);
-        // It grows out of its corner.
-        float size = 0.6F + 0.4F * pull.part, cornerX = right ? left + wide : left, cornerY = up ? top + high : top;
-        Paint.Shift was = c.paint.shift();
-        c.paint.shift(new Paint.Shift(was.x() + cornerX * (1 - size) * was.size(), was.y() + cornerY * (1 - size) * was.size(), size * was.size()));
-        for (float soft = 0.5F; soft < 3; soft += 0.6F) c.box(left - soft, top - soft + 0.6F, wide + 2 * soft, high + 2 * soft, 6 + soft, Math.round(0x09 * pull.part) << 24);
-        c.glass(left, top, wide, high, 6, Canvas.sheet());
-        float at = top + SIDE;
+        // It only knows its corner, and the button is right behind that.
+        Bloom.Plate from = new Bloom.Plate(right ? left + wide - BUTTON : left, up ? top + high + GAP : top - GAP - BUTTON, BUTTON, BUTTON, BUTTON / 2), to = new Bloom.Plate(left, top, wide, high, 6);
+        bloom.draw(c, from, to, Canvas.sheet(), true, cover ? this::close : null, on -> rows(on, to));
+    }
+
+    private void rows(Canvas c, Bloom.Plate on) {
+        float left = on.x(), at = on.y() + SIDE, wide = on.wide();
         for (Choice one : all) {
-            boolean lit = open && c.lit(c.spot(left, at, wide, ROW, () -> {
+            boolean lit = c.lit(c.spot(left, at, wide, ROW, () -> {
                 close();
                 one.action.run();
             }));
@@ -69,11 +67,10 @@ final class Popup {
             c.text(Canvas.say(one.key), left + 12.4F, at + ROW / 2 - 3.5F * TEXT, TEXT, color);
             at += ROW;
         }
-        c.paint.shift(was);
     }
 
     /** Whether there's still something of it to be seen. */
     boolean shows() {
-        return open || pull.part > 0.02F;
+        return open || bloom.shows();
     }
 }

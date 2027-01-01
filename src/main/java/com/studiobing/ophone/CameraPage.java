@@ -1,6 +1,7 @@
 package com.studiobing.ophone;
 
 import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.blaze3d.textures.GpuTextureView;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.option.Perspective;
@@ -9,32 +10,58 @@ import net.minecraft.util.Util;
 import org.joml.Vector2f;
 import org.jspecify.annotations.Nullable;
 
+import java.nio.file.Path;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * A camera for what's in front of the player, or for the player. What it sees comes from the {@link Viewfinder}. Looking around needs the mouse, so the
  * camera is used with the phone held up and not with the finger, and a touch on the picture goes back to that.
  */
-final class CameraPage extends Page {
+final class CameraPage extends Page implements Through {
     enum Mode {
-        LAPSE, VIDEO, PHOTO;
+        LAPSE, SLOW, VIDEO, PHOTO, PORTRAIT, PANO,
+        /** Only looks, for questions about what's there. */
+        SIRI;
+
+        boolean films() {
+            return this == LAPSE || this == SLOW || this == VIDEO;
+        }
+
+        /** Whether there's a camera for it on the front. */
+        boolean turns() {
+            return this != PANO && this != SIRI;
+        }
 
         String title() {
             return Canvas.say("camera." + name().toLowerCase(Locale.ROOT));
         }
     }
 
-    private enum Grab { NOTHING, PICTURE, LIGHT, ZOOM, MODES }
+    private enum Grab { NOTHING, PICTURE, LIGHT, ZOOM, MODES, LOOK, LIGHTS, OPENING, SWEEP }
 
     /** Photos have another shape than videos, which go on below the buttons. */
     private static final float PHOTO = 21.5F, VIDEO = 14, KEYS = 128.8F, BAR = 145.6F, ZOOM = 111, RING = 6.5F, TURN = 9.4F;
-    private static final float[] STOPS = {0.5F, 1, 2, 5};
+    /** Where the lights for a portrait are, and in the middle of what a panorama sees. */
+    private static final float LIGHTS = 109.5F, BAND = PHOTO + Canvas.WIDTH / Photos.SHAPE / 2;
+    private static final float[] STOPS = {0.5F, 1, 2, 5}, CLOSE = {1, 2, 3};
     private static final float[] MARKS = {0.5F, 1, 2, 5, 10, 15};
-    private static final int BLINK = 130, FLIP = 420, SHAPE = 300, FOCUS = 2800, DIAL = 1300, GLOW = 260;
+    /** How close a portrait can be. */
+    private static final float NEAREST = 5;
+    private static final int BLINK = 130, FLIP = 420, SHAPE = 300, FOCUS = 2800, DIAL = 1300, GLOW = 260, SAYS = 1600;
     private static final int[] TIMERS = {0, 3, 5, 10};
     private static final float SMALL = 0.32F;
 
     final Viewfinder finder;
+    final Glance glance;
+    final Posing posing = new Posing();
+    final Sweep sweep = new Sweep();
+    final LiveTape tape;
+    private final Stencil stencil = new Stencil();
+    /** When the button for Live Photos was pressed last. */
+    private long said = -SAYS;
+    /** Whether a photo waits for the next picture of the world, as the game has forgotten how far away everything in this one is. */
+    private boolean waits;
     private final Frost soft = new Frost();
     private Mode mode = Mode.PHOTO, before = Mode.PHOTO;
     private boolean selfie;
@@ -42,7 +69,7 @@ final class CameraPage extends Page {
     /** When the last photo was taken, the camera turned, another mode began, and the finger touched something in the picture. */
     private long blink = -BLINK, flipped = -FLIP, shaped = -SHAPE, focused = -FOCUS, dialed = -DIAL;
     private int pictures;
-    private final Vector2f focus = new Vector2f(), start = new Vector2f();
+    private final Vector2f focus = new Vector2f(), start = new Vector2f(), last = new Vector2f();
     private float lightFrom, zoomFrom;
     private Grab grab = Grab.NOTHING;
     private boolean moved, dial;
@@ -50,6 +77,8 @@ final class CameraPage extends Page {
     private long fires, lit;
     private int second;
     private boolean lamp;
+    /** Whether the picture gets another shape with the next mode. */
+    private boolean blurs;
     private boolean flash, grid, options;
     private int timer;
     private final Pull panel = new Pull(), wide = new Pull();
@@ -61,6 +90,8 @@ final class CameraPage extends Page {
     CameraPage(Phone phone) {
         super(phone, App.CAMERA);
         finder = new Viewfinder(phone);
+        tape = new LiveTape(phone);
+        glance = new Glance(phone, new Live(phone, finder, () -> new float[]{Canvas.X, PHOTO, Canvas.WIDTH, high(Mode.SIRI)}));
     }
 
     /** Whether the player is in the picture. */
@@ -74,29 +105,66 @@ final class CameraPage extends Page {
     void opened() {
         phone.photos.refresh();
         phone.aim();
+        if (!phone.look().liveKept) phone.look().liveOn = true;
     }
 
     @Override
     void start(String how) {
-        if (phone.films.filming()) return;
+        if (busy()) return;
         if (how.equals("selfie") != selfie) turn();
-        to(how.equals("video") ? Mode.VIDEO : Mode.PHOTO);
+        to(switch (how) {
+            case "video" -> Mode.VIDEO;
+            case "siri" -> Mode.SIRI;
+            case "portrait" -> Mode.PORTRAIT;
+            case "slow" -> Mode.SLOW;
+            case "lapse" -> Mode.LAPSE;
+            case "pano" -> Mode.PANO;
+            default -> Mode.PHOTO;
+        });
     }
 
     @Override
     void closed() {
         phone.films.cut();
+        if (sweep.runs()) sweep();
+        glance.close();
         turn(false);
         lampOff();
         fires = lit = 0;
         options = dial = false;
         grab = Grab.NOTHING;
         finder.close();
+        posing.close();
         soft.close();
+        tape.close();
+        stencil.close();
+        waits = false;
     }
+
+    /** Whether what happens around a photo is filmed too. */
+    private boolean live() {
+        return mode == Mode.PHOTO && phone.look().live && phone.look().liveOn;
+    }
+
+    /** Whether it's in the middle of something that takes a while. */
+    private boolean busy() {
+        return phone.films.filming() || sweep.runs();
+    }
+
+    /** The world has just been drawn, and the game still knows how far away all of it is. */
+    void world() {
+        // Next to the hand, a selfie has a picture of its own.
+        if (finder.lensed()) return;
+        if (mode == Mode.PORTRAIT) posing.measure(posing.world.get(), phone.beam.sight(), finder, selfie, pace);
+        else if (shoot) stencil.measure(posing.world.get(), phone.beam.sight());
+    }
+
+    /** How long the last picture took, in seconds. */
+    private float pace;
 
     @Override
     boolean back() {
+        if (mode == Mode.SIRI && glance.back()) return true;
         if (!options) return false;
         options = false;
         return true;
@@ -106,7 +174,15 @@ final class CameraPage extends Page {
     void tick() {
         // Only while it's up, or the player couldn't see where they're going.
         turn(selfie && phone.up());
+        if (mode == Mode.SIRI && !phone.locked()) glance.open();
+        else glance.rest();
+        // It wants a yes, or to say what it does before it listens for the first time.
+        if (phone.siri.covers()) phone.finger();
         if (phone.films.filming() && phone.shut()) phone.films.cut();
+        if (sweep.runs() && phone.shut()) sweep();
+        tape.tick();
+        // Nobody's looking through it.
+        if (phone.shut() && !tape.rests()) tape.close();
     }
 
     private void turn(boolean around) {
@@ -121,7 +197,13 @@ final class CameraPage extends Page {
     }
 
     /** One that's still turning has to get there first. */
-    void flip() {
+    @Override
+    public void flip() {
+        if (mode == Mode.SIRI) {
+            glance.write();
+            return;
+        }
+        if (!mode.turns()) return;
         if (Util.getMeasuringTimeMs() - flipped >= FLIP) turn();
     }
 
@@ -129,7 +211,10 @@ final class CameraPage extends Page {
         soften();
         flipped = Util.getMeasuringTimeMs();
         selfie = !selfie;
+        tape.cut();
         finder.reset();
+        posing.forget();
+        finder.print = null;
         dial = false;
         focused = -FOCUS;
         tick();
@@ -141,8 +226,22 @@ final class CameraPage extends Page {
     }
 
     private void to(Mode other) {
-        if (other == mode || phone.films.filming()) return;
-        soften();
+        if (other == mode || busy()) return;
+        // The picture stays the same between those two.
+        blurs = mode.films() || other.films() || selfie;
+        if (blurs) soften();
+        if (mode == Mode.SIRI) glance.close();
+        // There's nothing to ask about from the front, and nothing to go around.
+        if (!other.turns() && selfie) turn();
+        if (other != Mode.PORTRAIT) posing.close();
+        finder.print = null;
+        // As close as that one gets, and not as far.
+        if (other == Mode.PORTRAIT && finder.zoom() < 1) finder.zoom(1, selfie);
+        if (other == Mode.SIRI || other == Mode.PANO) {
+            options = dial = false;
+            finder.light = 0;
+            focused = -FOCUS;
+        }
         before = mode;
         mode = other;
         fires = 0;
@@ -154,31 +253,64 @@ final class CameraPage extends Page {
         if (at >= 0 && at < Mode.values().length) to(Mode.values()[at]);
     }
 
-    void zoom(double in) {
-        finder.zoom(finder.zoom() * (float) Math.pow(1.15, in), selfie);
+    @Override
+    public Viewfinder finder() {
+        return finder;
+    }
+
+    @Override
+    public boolean sees() {
+        return true;
+    }
+
+    @Override
+    public void zoom(double in) {
+        if (sweep.runs()) return;
+        closer(finder.zoom() * (float) Math.pow(1.15, in));
         dialed = Util.getMeasuringTimeMs();
+    }
+
+    private void closer(float to) {
+        finder.zoom(mode == Mode.PORTRAIT ? Within.of(to, 1, NEAREST) : to, selfie);
     }
 
     @Override
     void wheel(Vector2f at, double down) {
-        zoom(-down);
+        if (mode == Mode.PORTRAIT && LightWheel.has(at, LIGHTS) && Math.abs(down) > 0.3) {
+            int by = down > 0 ? 1 : -1;
+            posing.style = posing.opens ? posing.style.f(Opening.next(posing.style.f(), by)) : posing.style.light(LightWheel.next(posing.style.light(), by));
+        } else zoom(-down);
     }
 
     @Override
     boolean key(KeyInput input) {
+        if (glance.writes()) {
+            glance.key(input);
+            return true;
+        }
         if (!input.isEnterOrSpace()) return false;
         shoot();
         return true;
     }
 
+    @Override
+    boolean typing() {
+        return glance.writes();
+    }
+
+    @Override
+    void type(String text) {
+        glance.field.type(text);
+    }
+
     // ---------------------------------------------------------------- the finger
 
     private static float top(Mode mode) {
-        return mode == Mode.PHOTO ? PHOTO : VIDEO;
+        return mode.films() ? VIDEO : PHOTO;
     }
 
     private static float high(Mode mode) {
-        return mode == Mode.PHOTO ? Canvas.WIDTH / Photos.SHAPE : (float) Canvas.WIDTH * Films.HEIGHT / Films.WIDTH;
+        return mode.films() ? (float) Canvas.WIDTH * Films.HEIGHT / Films.WIDTH : Canvas.WIDTH / Photos.SHAPE;
     }
 
     @Override
@@ -187,12 +319,21 @@ final class CameraPage extends Page {
     }
 
     private boolean modes(Vector2f at) {
-        return !phone.films.filming() && Math.abs(at.y - BAR) < TURN / 2 + 1 && Math.abs(at.x - Canvas.MIDDLE) < 21;
+        return !busy() && Math.abs(at.y - BAR) < TURN / 2 + 1 && Math.abs(at.x - Canvas.MIDDLE) < Math.max(20, shown / 2) + 1;
     }
 
     /** Whether it's on the row of lenses, or on the dial that comes out of it. */
     private boolean lenses(Vector2f at) {
-        return !selfie && (dial ? at.y > ZOOM - 15 : Math.abs(at.y - ZOOM) < 5.5F && Math.abs(at.x - Canvas.MIDDLE) < 20);
+        return !selfie && mode != Mode.SIRI && !sweep.runs() && (dial ? at.y > zoomed() - 15 && at.y < zoomed() + 6 : Math.abs(at.y - zoomed()) < 5.5F && Math.abs(at.x - Canvas.MIDDLE) < 20);
+    }
+
+    /** The lights are where the lenses are otherwise, so those are above them. */
+    private float zoomed() {
+        return mode == Mode.PORTRAIT ? ZOOM - 17 : ZOOM;
+    }
+
+    private float[] stops() {
+        return mode == Mode.PORTRAIT ? CLOSE : STOPS;
     }
 
     private boolean onPanel(Vector2f at) {
@@ -205,10 +346,20 @@ final class CameraPage extends Page {
         moved = false;
         lightFrom = finder.light;
         zoomFrom = finder.zoom();
+        last.set(at);
+        aims = mode;
+        stripFrom = strip;
+        if (mode == Mode.SIRI) {
+            grab = modes(at) ? Grab.MODES : Grab.LOOK;
+            return;
+        }
         if (onPanel(at)) {
             grab = light.has(at) ? Grab.LIGHT : Grab.NOTHING;
             if (grab == Grab.LIGHT) finder.light = light.grab(at, finder.light / 2 + 0.5F) * 2 - 1;
-        } else grab = modes(at) ? Grab.MODES : lenses(at) ? Grab.ZOOM : Grab.PICTURE;
+        } else grab = modes(at) ? Grab.MODES : lenses(at) ? Grab.ZOOM : mode == Mode.PORTRAIT && LightWheel.has(at, LIGHTS) ? posing.opens ? Grab.OPENING : Grab.LIGHTS
+            : mode == Mode.PANO && Sweep.has(at, BAND) ? Grab.SWEEP : Grab.PICTURE;
+        if (grab == Grab.LIGHTS) posing.wheel.down();
+        if (grab == Grab.OPENING) posing.opening.down(posing.style.f());
     }
 
     @Override
@@ -217,11 +368,22 @@ final class CameraPage extends Page {
         if (Math.abs(right) > 2 || Math.abs(down) > 2) moved = true;
         if (grab == Grab.LIGHT) finder.light = light.to(at) * 2 - 1;
         if (!moved) return;
+        if (grab == Grab.LOOK) {
+            // The world comes along with the finger.
+            var client = MinecraftClient.getInstance();
+            float turn = client.options.getFov().getValue() / high(mode) / finder.shown() / 0.15F;
+            if (client.player != null) client.player.changeLookDirection((last.x - at.x) * turn, (last.y - at.y) * turn);
+        }
+        last.set(at);
         if (grab == Grab.ZOOM) {
             dial = true;
             dialed = Util.getMeasuringTimeMs();
-            finder.zoom(zoomFrom * (float) Math.exp(-right / DIAL_STEP), false);
+            closer(zoomFrom * (float) Math.exp(-right / DIAL_STEP));
         }
+        if (grab == Grab.LIGHTS) posing.style = posing.style.light(posing.wheel.drag(right));
+        if (grab == Grab.OPENING) posing.style = posing.style.f(posing.opening.drag(right));
+        // A panorama has the light it started with.
+        if (sweep.runs()) return;
         if (grab == Grab.PICTURE && Math.abs(down) > Math.abs(right) * 1.3F) {
             grab = Grab.LIGHT;
             light.gone();
@@ -241,13 +403,24 @@ final class CameraPage extends Page {
         light.let();
         float right = at.x - start.x;
         if (was == Grab.MODES) {
-            if (moved) next(right > 4 ? -1 : right < -4 ? 1 : 0);
+            // A long way goes past several of them, and a short one to the next.
+            if (moved && aims != mode) to(aims);
+            else if (moved) next(right > 4 ? -1 : right < -4 ? 1 : 0);
             else for (Mode one : Mode.values()) if (places[one.ordinal()][0] <= at.x && at.x < places[one.ordinal()][1]) to(one);
         }
         if (was == Grab.ZOOM && !moved) {
             if (dial) dial = false;
             else tapLens(at.x);
         }
+        if (was == Grab.LIGHTS) posing.style = posing.style.light(posing.wheel.up(at, posing.style.light()));
+        if (was == Grab.SWEEP) {
+            // The arrow points the other way after a touch, and never on the way.
+            if (sweep.runs()) return;
+            if (!moved) sweep.right = !sweep.right;
+            else if (Math.abs(right) > 12) next(right > 0 ? -1 : 1);
+            return;
+        }
+        if (was == Grab.LOOK && !moved && !glance.tap(at)) phone.aim();
         if (was != Grab.PICTURE) return;
         if (moved && Math.abs(right) > 12) {
             next(right > 0 ? -1 : 1);
@@ -265,20 +438,29 @@ final class CameraPage extends Page {
 
     private void focus(Vector2f at) {
         float top = top(mode);
-        focus.set(Within.of(at.x, Canvas.X + 9, Canvas.RIGHT - 14), Within.of(at.y, top + 10, ZOOM - 14));
+        focus.set(Within.of(at.x, Canvas.X + 9, Canvas.RIGHT - 14), Within.of(at.y, top + 10, zoomed() - 14));
         focused = Util.getMeasuringTimeMs();
     }
 
     private void tapLens(float x) {
-        int at = Within.of((int) ((x - (Canvas.MIDDLE - STOPS.length * LENS / 2)) / LENS), 0, STOPS.length - 1);
-        finder.zoom(STOPS[at], false);
+        float[] stops = stops();
+        finder.zoom(stops[Within.of((int) ((x - (Canvas.MIDDLE - stops.length * LENS / 2)) / LENS), 0, stops.length - 1)], false);
     }
 
     // ---------------------------------------------------------------- taking something
 
-    void shoot() {
-        if (mode != Mode.PHOTO) {
+    @Override
+    public void shoot() {
+        if (mode == Mode.SIRI) {
+            glance.talk();
+            return;
+        }
+        if (mode.films()) {
             roll();
+            return;
+        }
+        if (mode == Mode.PANO) {
+            sweep();
             return;
         }
         if (fires != 0) {
@@ -297,10 +479,28 @@ final class CameraPage extends Page {
         else phone.voice(false, () -> roll(true));
     }
 
+    /** Starts to go around, or ends it. */
+    private void sweep() {
+        boolean on = !sweep.runs();
+        if (on) {
+            Facts.Fact fact = Facts.here(false, finder.zoom());
+            options = dial = false;
+            sweep.begin(finder, fact);
+            // Nobody can turn around with a finger on the glass.
+            phone.aim();
+            if (!sweep.runs()) return;
+        } else {
+            float light = finder.light;
+            sweep.end(finder, (image, fact) -> phone.photos.panorama(image, light, fact, file -> {
+            }));
+        }
+        Notices.sound(on ? SoundEvents.BLOCK_NOTE_BLOCK_CHIME.value() : SoundEvents.BLOCK_NOTE_BLOCK_BELL.value(), on ? 1.5F : 1.2F, 0.4F);
+    }
+
     private void roll(boolean on) {
         Notices.sound(on ? SoundEvents.BLOCK_NOTE_BLOCK_CHIME.value() : SoundEvents.BLOCK_NOTE_BLOCK_BELL.value(), on ? 1.5F : 1.2F, 0.4F);
         options = false;
-        if (on) phone.films.film(selfie, finder.zoom(), mode == Mode.LAPSE);
+        if (on) phone.films.film(selfie, finder.zoom(), mode == Mode.LAPSE ? Films.Kind.LAPSE : mode == Mode.SLOW ? Films.Kind.SLOW : Films.Kind.VIDEO);
         else phone.films.cut();
     }
 
@@ -327,8 +527,18 @@ final class CameraPage extends Page {
         Facts.Fact fact = Facts.here(selfie, finder.zoom());
         float crop = finder.crop(), light = finder.light;
         fact.seen.addAll(finder.players(Photos.SHAPE));
-        finder.take(image -> phone.photos.save(image, crop, light, fact, file -> {
-        }));
+        fact.scene = finder.scene(Photos.SHAPE);
+        // Whatever comes back first waits for the other one.
+        CompletableFuture<Path> saved = new CompletableFuture<>();
+        if (finder.lensed()) stencil.measure(finder.depth(), finder.sight());
+        // In the hand, the game draws that into the picture too.
+        GpuTextureView hand = finder.lensed() || phone.up() ? null : MinecraftClient.getInstance().getFramebuffer().getDepthAttachmentView();
+        stencil.cut(mode == Mode.PORTRAIT ? posing.far() : stencil.far(), finder, fact.scene, hand, which -> saved.thenAccept(photo -> phone.photos.cutouts(photo, which)));
+        if (live()) saved.thenAccept(tape.shoot());
+        if (mode == Mode.PORTRAIT && posing.ready()) {
+            Portrait how = posing.sitter.portrait(posing.style);
+            posing.take(finder, (image, far) -> phone.photos.portrait(image, far, crop, light, fact, how, saved::complete));
+        } else finder.take(image -> phone.photos.save(image, crop, light, fact, saved::complete));
     }
 
     // ---------------------------------------------------------------- drawing
@@ -352,7 +562,16 @@ final class CameraPage extends Page {
         c.rect(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, Canvas.BLACK);
         if (!phone.again) {
             finder.look(selfie, seconds);
+            pace = seconds;
+            if (mode == Mode.PORTRAIT) {
+                if (finder.lensed()) posing.measure(finder.depth(), finder.sight(), finder, selfie, seconds);
+                posing.develop(finder, seconds);
+                finder.print = posing.print();
+            }
             phone.films.see(finder);
+            if (sweep.runs() && sweep.see(finder)) sweep();
+            if (live() && now - flipped >= FLIP) tape.see(finder);
+            else if (!live() && !tape.rests()) tape.close();
             act(now);
         }
         boolean films = phone.films.filming();
@@ -363,7 +582,12 @@ final class CameraPage extends Page {
         if (grid) grid(c, top, high);
         if (now - focused < FOCUS) square(c, now);
         if (dial && now - dialed > DIAL && grab != Grab.ZOOM) dial = false;
-        if (!selfie && now - flipped > FLIP) lenses(c, now);
+        if (mode == Mode.SIRI) {
+            glance.draw(c, Math.min(top + high, KEYS - Glance.RING - 1.5F) - 2, seconds);
+            closer(c, now);
+        } else if (!selfie && !sweep.runs() && now - flipped > FLIP) lenses(c, now);
+        if (mode == Mode.PORTRAIT) portrait(c, seconds);
+        if (mode == Mode.PANO && shape > 0.6F) sweep.draw(c, finder, BAND);
         if (fires != 0) {
             String left = String.valueOf(Math.clamp((fires - now + 999) / 1000, 1, 10));
             c.label(left, Canvas.MIDDLE, top + high / 2 - 11, 3);
@@ -391,7 +615,12 @@ final class CameraPage extends Page {
             shoot = true;
         }
         if (!shoot) return;
-        shoot = false;
+        // One picture later, somebody can be lifted out of it.
+        if (!waits && !finder.lensed() && mode != Mode.PORTRAIT && !stencil.fresh()) {
+            waits = true;
+            return;
+        }
+        shoot = waits = false;
         photo();
         lampOff();
     }
@@ -400,7 +629,7 @@ final class CameraPage extends Page {
         float turn = Math.clamp((now - flipped) / (float) FLIP, 0, 1), side = Math.abs((float) Math.cos(Math.PI * turn)), wide = Canvas.WIDTH * side, x = Canvas.MIDDLE - wide / 2;
         if (turn >= 0.5F && turn < 1 || turn >= 1) finder.draw(c, x, top, wide, high);
         // On its way it's only as sharp as something that moves.
-        float blur = turn < 1 ? turn < 0.5F ? 1 : 1 - (turn - 0.5F) * 2 : 1 - shape;
+        float blur = turn < 1 ? turn < 0.5F ? 1 : 1 - (turn - 0.5F) * 2 : blurs ? 1 - shape : 0;
         if (blur > 0.01F && soft.ready()) {
             float part = Math.min(1, high(turn < 1 ? mode : before) / Canvas.HEIGHT);
             c.paint.image(soft.soft(), FilterMode.LINEAR, Paint.Side.front(x, top, wide, high), 0, 1, 1, 1 - part, Math.round(255 * blur) << 24 | 0xFFFFFF);
@@ -455,26 +684,27 @@ final class CameraPage extends Page {
             dial(c, zoom);
             return;
         }
-        float x = Canvas.MIDDLE - STOPS.length * LENS / 2;
-        c.box(x - 0.6F, ZOOM - LENS / 2 - 0.6F, STOPS.length * LENS + 1.2F, LENS + 1.2F, LENS / 2 + 0.6F, 0x38000000);
+        float[] stops = stops();
+        float x = Canvas.MIDDLE - stops.length * LENS / 2, y = zoomed();
+        c.box(x - 0.6F, y - LENS / 2 - 0.6F, stops.length * LENS + 1.2F, LENS + 1.2F, LENS / 2 + 0.6F, 0x38000000);
         // The one that's used is the last one that isn't too close.
         int on = 0;
-        for (int i = 0; i < STOPS.length; i++) if (finder.zoom() >= STOPS[i] - 0.01F) on = i;
-        for (int i = 0; i < STOPS.length; i++) {
-            boolean here = i == on, hover = c.mouse != null && Math.abs(c.mouse.y - ZOOM) < LENS / 2 && c.mouse.x >= x && c.mouse.x < x + LENS;
+        for (int i = 0; i < stops.length; i++) if (finder.zoom() >= stops[i] - 0.01F) on = i;
+        for (int i = 0; i < stops.length; i++) {
+            boolean here = i == on, hover = c.mouse != null && Math.abs(c.mouse.y - y) < LENS / 2 && c.mouse.x >= x && c.mouse.x < x + LENS;
             float middle = x + LENS / 2, round = here ? 3.9F : 2.9F, size = here ? 0.38F : 0.34F;
-            c.disc(middle, ZOOM, round, hover ? 0xB3303034 : 0x8C101012);
-            c.boldCentered(label(here ? zoom : STOPS[i], here), middle, ZOOM - 3.5F * size, size, here ? Canvas.YELLOW : Canvas.WHITE);
+            c.disc(middle, y, round, hover ? 0xB3303034 : 0x8C101012);
+            c.boldCentered(label(here ? zoom : stops[i], here), middle, y - 3.5F * size, size, here ? Canvas.YELLOW : Canvas.WHITE);
             x += LENS;
         }
     }
 
     /** A large wheel of which only the top can be seen. */
     private void dial(Canvas c, float zoom) {
-        float middle = Canvas.MIDDLE, y = ZOOM - 9 + ROUND, from = ZOOM - 14;
-        c.clip(from, mode == Mode.PHOTO ? PHOTO + high(Mode.PHOTO) : KEYS - RING - 1);
+        float middle = Canvas.MIDDLE, row = zoomed(), y = row - 9 + ROUND, from = row - 14;
+        c.clip(from, mode == Mode.PORTRAIT ? row + 5 : mode.films() ? KEYS - RING - 1 : PHOTO + high(Mode.PHOTO));
         c.disc(middle, y, ROUND + 4.5F, 0x80101012);
-        double least = Math.log(Viewfinder.WIDEST), most = Math.log(Viewfinder.CLOSEST), here = Math.log(zoom);
+        double least = Math.log(mode == Mode.PORTRAIT ? 1 : Viewfinder.WIDEST), most = Math.log(mode == Mode.PORTRAIT ? NEAREST : Viewfinder.CLOSEST), here = Math.log(zoom);
         for (float stop = 0; stop < MARKS.length - 1; stop++) {
             float a = MARKS[(int) stop], b = MARKS[(int) stop + 1];
             for (int i = 0; i <= 10; i++) {
@@ -483,7 +713,7 @@ final class CameraPage extends Page {
                 boolean large = i % 10 == 0;
                 float sin = (float) Math.sin(angle), cos = (float) Math.cos(angle), in = ROUND - (large ? 2.6F : 1.7F);
                 c.line(middle + sin * in, y - cos * in, middle + sin * ROUND, y - cos * ROUND, large ? 0.4F : 0.24F, large ? Canvas.WHITE : 0xB3FFFFFF);
-                if (large && i == 0 || i == 10 && b == MARKS[MARKS.length - 1]) {
+                if (large && i == 0 || i == 10 && b == (mode == Mode.PORTRAIT ? NEAREST : MARKS[MARKS.length - 1])) {
                     float round = ROUND - 6;
                     c.boldCentered(label(i == 0 ? a : b, false), middle + sin * round, y - cos * round - 1.2F, 0.33F, Canvas.WHITE);
                 }
@@ -491,10 +721,61 @@ final class CameraPage extends Page {
         }
         c.line(middle, y - ROUND - 2.4F, middle, y - ROUND + 2.6F, 0.5F, Canvas.YELLOW);
         String text = label(zoom, true);
-        c.box(middle - 5, ZOOM - 21.8F, 10, 6, 3, 0x99101012);
+        c.box(middle - 5, row - 21.8F, 10, 6, 3, 0x99101012);
         c.clip();
-        c.box(middle - 5, ZOOM - 21.8F, 10, 6, 3, 0x99101012);
-        c.boldCentered(text, middle, ZOOM - 18.8F - 3.5F * 0.4F, 0.4F, Canvas.YELLOW);
+        c.box(middle - 5, row - 21.8F, 10, 6, 3, 0x99101012);
+        c.boldCentered(text, middle, row - 18.8F - 3.5F * 0.4F, 0.4F, Canvas.YELLOW);
+    }
+
+    /** How close it is, for a moment after the wheel has turned. */
+    private void closer(Canvas c, long now) {
+        if (now - dialed > DIAL) return;
+        String text = label(finder.shown(), true);
+        c.box(Canvas.MIDDLE - 5, PHOTO + 3, 10, 6, 3, 0x99101012);
+        c.boldCentered(text, Canvas.MIDDLE, PHOTO + 6 - 3.5F * 0.4F, 0.4F, Canvas.YELLOW);
+    }
+
+    // ---------------------------------------------------------------- portraits
+
+    /** The lights, or how soft it is, and what's in the way of a good one. */
+    private void portrait(Canvas c, float seconds) {
+        Sitter.Trouble trouble = posing.trouble();
+        boolean ready = trouble == Sitter.Trouble.NONE;
+        if (posing.opens) {
+            c.box(Canvas.X + 8, LIGHTS - 4.2F, Canvas.WIDTH - 16, 8.4F, 4.2F, 0x73000000);
+            posing.opening.draw(c, posing.style.f(), Portrait.Style.USUAL.f(), LIGHTS, seconds);
+        } else if (!dial) posing.wheel.draw(c, posing.style.light(), LIGHTS, seconds, false);
+        if (!ready) hint(c, trouble.title(), PHOTO + 4.6F);
+        if (dial) return;
+        String title = posing.opens ? Portrait.label(posing.style.f()) : posing.style.light().title();
+        float size = 0.32F, wide = c.boldWidth(title) * size + 4.4F, y = LIGHTS - 8.2F;
+        c.box(Canvas.MIDDLE - wide / 2, y - 2.2F, wide, 4.4F, 1.3F, ready ? 0xFFFFD60A : 0x8C101012);
+        c.boldCentered(title, Canvas.MIDDLE, y - 3.5F * size + 0.1F, size, ready ? Canvas.BLACK : Canvas.WHITE);
+    }
+
+    private static void hint(Canvas c, String text, float y) {
+        float size = 0.36F, wide = c.width(text) * size + 6;
+        c.box(Canvas.MIDDLE - wide / 2, y - 2.6F, wide, 5.2F, 1.6F, 0x8C101012);
+        c.centered(text, Canvas.MIDDLE, y - 3.5F * size + 0.1F, size, Canvas.WHITE);
+    }
+
+    // ---------------------------------------------------------------- slow motion
+
+    /** How often it films every second, which a touch changes, and what the game has enough pictures for. */
+    private void speed(Canvas c, float y) {
+        int rate = phone.look().slowRate, shows = MinecraftClient.getInstance().getCurrentFps();
+        String text = Canvas.say("camera.rate", rate);
+        float size = 0.36F, wide = c.boldWidth(text) * size + 6;
+        boolean lit = c.lit(c.spot(Canvas.MIDDLE - wide / 2 - 1, y - 4, wide + 2, 8, () -> {
+            phone.look().slowRate = rate == 240 ? 120 : 240;
+            phone.settings.changed();
+        }));
+        pane(c, Canvas.MIDDLE - wide / 2, y - 3, wide, 6, lit ? LIGHTER : GLASS);
+        c.boldCentered(text, Canvas.MIDDLE, y - 3.5F * size + 0.1F, size, Canvas.WHITE);
+        float much = Slow.much(Math.min(rate, shows));
+        if (shows <= 0 || shows >= rate * 0.95F) return;
+        String times = String.format(Locale.ROOT, much >= 3.95F ? "%.0f" : "%.1f", much);
+        hint(c, much < 1.15F ? Canvas.say("camera.too_slow") : Canvas.say("camera.slower", times), y + 7);
     }
 
     // ---------------------------------------------------------------- the buttons
@@ -516,6 +797,7 @@ final class CameraPage extends Page {
     }
 
     private void above(Canvas c, boolean films) {
+        if (mode == Mode.SIRI || mode == Mode.PANO) return;
         float y = 17.6F;
         if (films) {
             int all = phone.films.filmed() / 1000;
@@ -526,9 +808,31 @@ final class CameraPage extends Page {
             if (phone.films.silent()) c.label(Canvas.say("no_microphone"), Canvas.MIDDLE, y + 5.4F, 0.36F);
             return;
         }
-        if (mode == Mode.PHOTO) key(c, flash ? Canvas.Mark.BOLT : Canvas.Mark.FLASH_OFF, Canvas.X + 8, y, 7, flash, () -> flash = !flash);
+        if (mode == Mode.SLOW) speed(c, y);
+        if (mode == Mode.PHOTO && phone.look().live) live(c, y);
+        if (mode == Mode.PORTRAIT) key(c, Canvas.Mark.APERTURE, Canvas.RIGHT - 16.4F, y, 7, posing.opens, () -> posing.opens = !posing.opens);
+        if (!mode.films()) key(c, flash ? Canvas.Mark.BOLT : Canvas.Mark.FLASH_OFF, Canvas.X + 8, y, 7, flash, () -> flash = !flash);
         else key(c, Canvas.Mark.BOLT, Canvas.X + 8, y, 7, phone.look().flashlight, () -> phone.lamp(!phone.look().flashlight));
         key(c, Canvas.Mark.OPTIONS, Canvas.RIGHT - 8, y, 7, options, () -> options = !options);
+    }
+
+    /** The button for Live Photos, and for a moment what it does now. While one is taken, that's there until it's over. */
+    private void live(Canvas c, float y) {
+        Look look = phone.look();
+        float x = Canvas.RIGHT - 16.4F, size = 7, in = size * 0.7F;
+        boolean on = look.liveOn, lit = c.lit(c.spot(x - size / 2 - 0.5F, y - size / 2 - 0.5F, size + 1, size + 1, () -> {
+            look.liveOn = !look.liveOn;
+            phone.settings.changed();
+            said = Util.getMeasuringTimeMs();
+        }));
+        pane(c, x - size / 2, y - size / 2, size, size, lit ? LIGHTER : GLASS);
+        c.mark(on ? Canvas.Mark.LIVE : Canvas.Mark.LIVE_OFF, x - in / 2, y - in / 2, in, on ? Canvas.YELLOW : Canvas.WHITE);
+        float since = Util.getMeasuringTimeMs() - said, part = on && tape.taking() ? 1 : Math.clamp(Math.min(since / 120, (SAYS - since) / 260), 0, 1);
+        if (part <= 0.02F) return;
+        String text = Canvas.say(on ? "camera.live" : "camera.live_off");
+        float tall = 0.32F, wide = c.boldWidth(text) * tall + 4.6F;
+        c.box(Canvas.MIDDLE - wide / 2, y - 2.2F, wide, 4.4F, 1.3F, Math.round(255 * part) << 24 | (on ? 0xFFD60A : 0x3A3A3E));
+        c.boldCentered(text, Canvas.MIDDLE, y - 3.5F * tall + 0.1F, tall, Math.round(255 * part) << 24 | (on ? 0 : 0xFFFFFF));
     }
 
     private static final float PANEL = 71, PANEL_HIGH = 32;
@@ -557,40 +861,48 @@ final class CameraPage extends Page {
     private final float[][] places = new float[Mode.values().length][2];
 
     private void below(Canvas c, long now, boolean films, float seconds) {
-        c.fade(Canvas.X, KEYS - 12, Canvas.WIDTH, Canvas.BOTTOM - KEYS + 12, 0, 0x00000000, mode == Mode.PHOTO ? 0x00000000 : 0x66000000, mode == Mode.PHOTO ? 0x00000000 : 0xA6000000);
-        shutter(c, now, films);
+        c.fade(Canvas.X, KEYS - 12, Canvas.WIDTH, Canvas.BOTTOM - KEYS + 12, 0, 0x00000000, mode.films() ? 0x66000000 : 0x00000000, mode.films() ? 0xA6000000 : 0x00000000);
+        boolean asks = mode == Mode.SIRI;
+        if (asks) glance.keys(c, KEYS);
+        else shutter(c, now, films);
         if (films) {
             // A photo in between.
             boolean lit = c.lit(c.spot(Canvas.X + 5, BAR - 5, 10, 10, () -> shoot = true));
             c.disc(Canvas.X + 9.5F, BAR, TURN / 2, Canvas.WHITE);
             c.disc(Canvas.X + 9.5F, BAR, TURN / 2 - 0.6F, Canvas.BLACK);
             c.disc(Canvas.X + 9.5F, BAR, lit ? 3.2F : 3.6F, Canvas.WHITE);
-        } else {
+        } else if (!sweep.runs()) {
             boolean open = c.mouse != null && modes(c.mouse) || grab == Grab.MODES;
             wide.go(open, seconds * 12);
-            modes(c, wide.part);
-            if (wide.part < 0.5F) last(c);
+            modes(c, wide.part, seconds);
+            if (!asks && wide.part < 0.5F) last(c);
         }
-        if (films || wide.part < 0.5F) key(c, Canvas.Mark.SWAP_CAMERA, Canvas.RIGHT - 9.5F, BAR, TURN, false, this::flip);
+        if ((films || wide.part < 0.5F) && mode.turns()) key(c, Canvas.Mark.SWAP_CAMERA, Canvas.RIGHT - 9.5F, BAR, TURN, false, this::flip);
     }
 
     private void shutter(Canvas c, long now, boolean films) {
         boolean lit = c.lit(c.spot(Canvas.MIDDLE - RING - 1, KEYS - RING - 1, 2 * RING + 2, 2 * RING + 2, this::shoot)), pressed = now - blink < 180;
-        if (mode == Mode.LAPSE) for (int i = 0; i < 60; i++) {
-            double angle = Math.PI * 2 * i / 60;
-            float sin = (float) Math.sin(angle), cos = (float) Math.cos(angle), in = RING - (i % 15 == 0 ? 1.3F : 0.8F);
-            boolean past = films && i < phone.films.filmed() / 1000 % 60;
-            c.line(Canvas.MIDDLE + sin * in, KEYS - cos * in, Canvas.MIDDLE + sin * RING, KEYS - cos * RING, 0.24F, past ? Canvas.RED : Canvas.WHITE);
+        // Slow motion has twice as many ticks, as there's more in every second.
+        int ticks = mode == Mode.LAPSE ? 60 : mode == Mode.SLOW ? 120 : 0;
+        for (int i = 0; i < ticks; i++) {
+            double angle = Math.PI * 2 * i / ticks;
+            float sin = (float) Math.sin(angle), cos = (float) Math.cos(angle), in = RING - (i % (ticks / 4) == 0 ? 1.3F : 0.8F);
+            boolean past = films && i < phone.films.filmed() * (ticks / 60) / 1000 % ticks;
+            c.line(Canvas.MIDDLE + sin * in, KEYS - cos * in, Canvas.MIDDLE + sin * RING, KEYS - cos * RING, ticks > 60 ? 0.15F : 0.24F, past ? Canvas.RED : Canvas.WHITE);
         }
-        else {
+        if (ticks == 0) {
             c.disc(Canvas.MIDDLE, KEYS, RING, Canvas.WHITE);
             c.disc(Canvas.MIDDLE, KEYS, RING - 0.62F, 0xFF000000);
         }
-        if (mode == Mode.PHOTO) {
+        if (sweep.runs()) {
+            c.box(Canvas.MIDDLE - 2.3F, KEYS - 2.3F, 4.6F, 4.6F, 1, Canvas.WHITE);
+            return;
+        }
+        if (!mode.films()) {
             c.disc(Canvas.MIDDLE, KEYS, pressed ? 4.7F : lit ? 5.1F : 5.35F, fires != 0 ? 0xFFB8B8BC : Canvas.WHITE);
             return;
         }
-        float half = (mode == Mode.LAPSE ? 4.7F : lit ? 5.1F : 5.35F) * (1 - rolling) + 2.5F * rolling;
+        float half = (ticks > 0 ? 4.7F : lit ? 5.1F : 5.35F) * (1 - rolling) + 2.5F * rolling;
         c.box(Canvas.MIDDLE - half, KEYS - half, 2 * half, 2 * half, half * (1 - rolling) + 1.1F * rolling, 0xFFFF3B30);
     }
 
@@ -618,26 +930,47 @@ final class CameraPage extends Page {
         }
     }
 
-    /** Two of them, or all when somebody wants another one. */
-    private void modes(Canvas c, float part) {
-        float gap = 5.6F, all = 0, high = TURN;
-        float[] wides = new float[places.length];
-        for (Mode one : Mode.values()) all += wides[one.ordinal()] = c.boldWidth(one.title()) * SMALL + gap;
-        // The one that's missing is on the other side of the one that's chosen.
-        float moved = eased(shaped, SHAPE), first = mode == Mode.LAPSE ? 1 : before == Mode.LAPSE ? 1 - moved : 0;
-        if (mode == Mode.LAPSE) first = before == Mode.LAPSE ? 1 : moved;
-        float left = wides[0] * (1 - first) * (1 - part), right = wides[wides.length - 1] * first * (1 - part), width = all - left - right, x = Canvas.MIDDLE - width / 2, at = x - left;
-        pane(c, x - 0.9F, BAR - high / 2, width + 1.8F, high, GLASS);
-        c.sides(x - 0.2F, x + width + 0.2F);
-        for (Mode one : Mode.values()) {
-            float wide = wides[one.ordinal()];
-            boolean on = one == mode, hover = c.mouse != null && modes(c.mouse) && c.mouse.x >= at && c.mouse.x < at + wide;
-            places[one.ordinal()][0] = at;
-            places[one.ordinal()][1] = at + wide;
-            if (on || hover) c.box(at, BAR - high / 2 + 0.9F, wide, high - 1.8F, high / 2 - 0.9F, on ? 0x47FFFFFF : 0x24FFFFFF);
-            c.boldCentered(one.title(), at + wide / 2, BAR - 3.5F * SMALL, SMALL, on ? Canvas.YELLOW : Canvas.WHITE);
-            at += wide;
+    /** How much of the row of modes shows by itself. */
+    private static final float ROW = 40, GAP = 5.6F, FADES = 6;
+    /** Where the row is and how wide the glass on the chosen one, on their way to another one. */
+    private float strip = -1, stripFrom = -1, pill, shown;
+    /** The one that's under the middle while somebody pulls the row. */
+    private Mode aims = Mode.PHOTO;
+
+    /** The ones next to the chosen one, or as many as there's room for when somebody wants another one. They fade away at the ends. */
+    private void modes(Canvas c, float part, float seconds) {
+        Mode[] all = Mode.values();
+        float[] starts = new float[all.length + 1];
+        for (int i = 0; i < all.length; i++) starts[i + 1] = starts[i] + c.boldWidth(all[i].title()) * SMALL + GAP;
+        boolean pulled = grab == Grab.MODES && moved && stripFrom >= 0;
+        if (pulled) {
+            // It stays under the finger, and the one that's in the middle is next.
+            strip = Within.of(stripFrom - (last.x - start.x), starts[1] / 2, (starts[all.length - 1] + starts[all.length]) / 2);
+            for (int i = 0; i < all.length; i++) if (strip >= starts[i]) aims = all[i];
         }
-        c.sides(Canvas.X, Canvas.RIGHT);
+        Mode on = pulled ? aims : mode;
+        float total = starts[all.length], wide = starts[on.ordinal() + 1] - starts[on.ordinal()], middle = starts[on.ordinal()] + wide / 2;
+        if (!pulled) strip = strip < 0 ? middle : Phone.toward(strip, middle, seconds * 16);
+        pill = pill == 0 ? wide : Phone.toward(pill, wide, seconds * 16);
+        float narrow = Math.min(total, ROW), width = narrow + (Math.min(total, Canvas.WIDTH - 7) - narrow) * part, off = Within.of(strip - width / 2, 0, total - width), x = Canvas.MIDDLE - width / 2, high = TURN;
+        shown = width;
+        pane(c, x - 0.9F, BAR - high / 2, width + 1.8F, high, GLASS);
+        float from = x + strip - off - pill / 2;
+        c.box(from, BAR - high / 2 + 0.8F, pill, high - 1.6F, high / 2 - 0.8F, 0x2EFFFFFF);
+        c.rim(from, BAR - high / 2 + 0.8F, pill, high - 1.6F, high / 2 - 0.8F, 0.55F);
+        for (int i = 0; i < all.length; i++) {
+            float at = x + starts[i] - off, end = x + starts[i + 1] - off;
+            places[i][0] = Math.max(at, x);
+            places[i][1] = Math.min(end, x + width);
+            boolean hover = all[i] != on && c.mouse != null && modes(c.mouse) && c.mouse.x >= places[i][0] && c.mouse.x < places[i][1];
+            String title = all[i].title();
+            for (int j = 0; j < title.length(); j++) {
+                float left = at + GAP / 2 + c.boldWidth(title.substring(0, j)) * SMALL, right = at + GAP / 2 + c.boldWidth(title.substring(0, j + 1)) * SMALL;
+                // Only on the side where there's more.
+                float clear = Math.min(off > 0.1F ? (left - x) / FADES : 1, off < total - width - 0.1F ? (x + width - right) / FADES : 1);
+                int alpha = Math.round(255 * Math.clamp(clear, 0, 1));
+                if (alpha > 5) c.bold(title.substring(j, j + 1), left, BAR - 3.5F * SMALL, SMALL, alpha << 24 | (all[i] == on ? Canvas.YELLOW : hover ? 0xFFD0D0D4 : Canvas.WHITE) & 0xFFFFFF);
+            }
+        }
     }
 }

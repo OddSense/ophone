@@ -9,7 +9,15 @@ import org.jspecify.annotations.Nullable;
 final class ClockPage extends Page {
     /** The bar with the tabs. */
     static final float BAR = Canvas.BOTTOM - 17, HIGH = 12.6F;
-    private static final float LEFT = Canvas.X + 3.5F, WIDE = Canvas.WIDTH - 7;
+    private static float LEFT, WIDE;
+
+    static {
+        Canvas.fit(() -> {
+            WIDE = Math.min(Canvas.WIDTH - 7, Canvas.TABS);
+            LEFT = Canvas.MIDDLE - WIDE / 2;
+        });
+    }
+
     private static final String[] NAMES = {"clock.world", "clock.alarms", "clock.stopwatch", "clock.timers"};
     private static final Canvas.Mark[] MARKS = {Canvas.Mark.GLOBE, Canvas.Mark.ALARM, Canvas.Mark.STOPWATCH, Canvas.Mark.TIMER};
     private static final int WORLD = 0, ALARMS = 1, STOPWATCH = 2, TIMERS = 3;

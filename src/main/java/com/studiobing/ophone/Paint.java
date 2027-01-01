@@ -1,9 +1,11 @@
 package com.studiobing.ophone;
 
+import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.textures.GpuTextureView;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextDrawable;
 import net.minecraft.client.font.TextRenderer;
@@ -13,6 +15,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.ScreenRect;
 import net.minecraft.client.gui.render.state.SimpleGuiElementRenderState;
 import net.minecraft.client.render.VertexConsumer;
+import net.minecraft.client.render.VertexFormats;
 import net.minecraft.client.texture.TextureSetup;
 import net.minecraft.text.OrderedText;
 import net.minecraft.util.Identifier;
@@ -41,7 +44,11 @@ final class Paint {
     private final Consumer<SimpleGuiElementRenderState> to;
     final Pose pose;
     private final Matrix3f turn;
-    private final boolean flat;
+    private boolean flat;
+    /** What the body is, or the half of it that's drawn right now. */
+    private float left = Pose.LEFT, top = Pose.TOP, wide = Pose.WIDTH, high = Pose.HEIGHT;
+    /** A line from top to bottom that something's turned around, and how far. */
+    private float hinge, hingeCos = 1, hingeSin;
     /** From the window's pixels to the ones that menus are measured in. */
     private final float menu;
     private @Nullable Batch open;
@@ -49,6 +56,8 @@ final class Paint {
     private Shift shift = Shift.NONE;
     /** How far behind the glass shapes are. */
     private float depth;
+    /** How much of everything that's drawn from now on shows, for what's still on its way in. */
+    private float strong = 1;
 
     /** Turned around a middle first, then made larger or smaller, and then moved. */
     record Shift(float x, float y, float size, float middleX, float middleY, float cos, float sin) {
@@ -56,6 +65,17 @@ final class Paint {
 
         Shift(float x, float y, float size) {
             this(x, y, size, 0, 0, 1, 0);
+        }
+
+        /** The same, for something in it that's this much larger seen from one of its corners. */
+        Shift larger(float atX, float atY, float by) {
+            float inX = atX + (middleX - atX) / by, inY = atY + (middleY - atY) / by;
+            return new Shift(x + size * (middleX - by * inX), y + size * (middleY - by * inY), size * by, inX, inY, cos, sin);
+        }
+
+        /** The same, for something in it that's somewhere else. */
+        Shift moved(float right, float down) {
+            return new Shift(x + size * right, y + size * down, size, middleX - right, middleY - down, cos, sin);
         }
 
         /** Something keeps its middle, but for how far it's moved to the side. */
@@ -78,6 +98,14 @@ final class Paint {
         depth = to;
     }
 
+    float strong() {
+        return strong;
+    }
+
+    void strong(float to) {
+        strong = to;
+    }
+
     Paint(DrawContext context, Pose pose) {
         this(context.state::addSimpleElement, pose, 1F / MinecraftClient.getInstance().getWindow().getScaleFactor());
     }
@@ -88,7 +116,29 @@ final class Paint {
         this.pose = pose;
         this.menu = menu;
         turn = pose.turn();
-        flat = pose.yaw() == 0 && pose.pitch() == 0;
+        flat = straight();
+    }
+
+    private boolean straight() {
+        return pose.yaw() == 0 && pose.pitch() == 0 && hingeSin == 0;
+    }
+
+    /** Only half of the body from now on, for one that opens. */
+    void part(float left, float top, float wide, float high) {
+        this.left = left;
+        this.top = top;
+        this.wide = wide;
+        this.high = high;
+    }
+
+    /** Everything from now on is turned around that line on the glass, in degrees. With more of them its left side comes closer. */
+    void hinge(float x, float degrees) {
+        finish();
+        hinge = x;
+        double angle = Math.toRadians(degrees);
+        hingeCos = degrees == 0 ? 1 : (float) Math.cos(angle);
+        hingeSin = degrees == 0 ? 0 : (float) Math.sin(angle);
+        flat = straight();
     }
 
     /** How many of the window's pixels one of the phone's is wide right now. */
@@ -106,7 +156,12 @@ final class Paint {
             x = by.middleX + right * by.cos - down * by.sin;
             y = by.middleY + right * by.sin + down * by.cos;
         }
-        float px = by.x + x * by.size - Pose.WIDTH / 2F, py = by.y + y * by.size - Pose.HEIGHT / 2F;
+        float px = by.x + x * by.size - Pose.MIDDLE_X, py = by.y + y * by.size - Pose.MIDDLE_Y;
+        if (hingeSin != 0 || hingeCos != 1) {
+            float at = hinge - Pose.MIDDLE_X, far = px - at, up = z;
+            px = at + far * hingeCos + up * hingeSin;
+            z = up * hingeCos - far * hingeSin;
+        }
         float near = Pose.EYE / (Pose.EYE - (turn.m02 * px + turn.m12 * py + turn.m22 * z)) * pose.scale();
         atX = (pose.x() + (turn.m00 * px + turn.m10 * py + turn.m20 * z) * near) * menu;
         atY = (pose.y() + (turn.m01 * px + turn.m11 * py + turn.m21 * z) * near) * menu;
@@ -116,14 +171,26 @@ final class Paint {
     private static final class Batch implements SimpleGuiElementRenderState {
         private final RenderPipeline pipeline;
         private final TextureSetup setup;
+        /** How much of it shows, and whether its colors have to be that much darker for it, as they're added to what's there. */
+        private final float strong;
+        private final boolean adds;
         private float[] places = new float[1024];
         private int[] colors = new int[256];
         private int corners;
         private float left = Float.MAX_VALUE, top = Float.MAX_VALUE, right = -Float.MAX_VALUE, bottom = -Float.MAX_VALUE;
+        /** Where its picture starts in a second one, and how large it is there. Only digits have that. */
+        private float @Nullable [] behind;
 
-        private Batch(RenderPipeline pipeline, TextureSetup setup) {
+        private Batch(RenderPipeline pipeline, TextureSetup setup, float strong) {
             this.pipeline = pipeline;
             this.setup = setup;
+            this.strong = strong;
+            adds = pipeline == RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA || pipeline == LIGHT;
+        }
+
+        private int faint(int color) {
+            int alpha = Math.round((color >>> 24) * strong) << 24;
+            return adds ? alpha | Math.round((color >> 16 & 255) * strong) << 16 | Math.round((color >> 8 & 255) * strong) << 8 | Math.round((color & 255) * strong) : alpha | color & 0xFFFFFF;
         }
 
         private void corner(float x, float y, float u, float v, int color) {
@@ -135,7 +202,7 @@ final class Paint {
             places[corners * 4 + 1] = y;
             places[corners * 4 + 2] = u;
             places[corners * 4 + 3] = v;
-            colors[corners++] = color;
+            colors[corners++] = strong == 1 ? color : faint(color);
             left = Math.min(left, x);
             right = Math.max(right, x);
             top = Math.min(top, y);
@@ -148,6 +215,7 @@ final class Paint {
                 VertexConsumer one = vertices.vertex(places[i * 4], places[i * 4 + 1], 0);
                 if (setup.texure0() != null) one.texture(places[i * 4 + 2], places[i * 4 + 3]);
                 one.color(colors[i]);
+                if (behind != null) one.light(Within.of(Math.round((behind[0] + places[i * 4 + 2] * behind[2]) * 8192), -32768, 32767), Within.of(Math.round((behind[1] + places[i * 4 + 3] * behind[3]) * 8192), -32768, 32767));
             }
         }
 
@@ -174,9 +242,9 @@ final class Paint {
     }
 
     private Batch batch(RenderPipeline pipeline, TextureSetup setup) {
-        if (open == null || open.pipeline != pipeline || !open.setup.equals(setup)) {
+        if (open == null || open.pipeline != pipeline || !open.setup.equals(setup) || open.strong != strong) {
             finish();
-            open = new Batch(pipeline, setup);
+            open = new Batch(pipeline, setup, strong);
         }
         return open;
     }
@@ -215,14 +283,68 @@ final class Paint {
         quad(batch(RenderPipelines.GUI_TEXTURED, TextureSetup.of(picture, RenderSystem.getSamplerCache().get(filter))), side, u1, v1, u2, v2, color);
     }
 
+    static final RenderPipeline SOLID = whole("solid").withoutBlend().build(), LIGHT = whole("light").withBlend(BlendFunction.ADDITIVE).build();
+
+    private static final RenderPipeline CRISP = RenderPipeline.builder(RenderPipelines.POSITION_TEX_COLOR_SNIPPET).withLocation(OPhone.id("pipeline/crisp")).withFragmentShader(OPhone.id("core/crisp")).build();
+
+    private static final RenderPipeline TIME = time("time", Figures.FINE), ROUGH_TIME = time("rough_time", Figures.ROUGH);
+
+    private static RenderPipeline time(String name, int fine) {
+        return RenderPipeline.builder(RenderPipelines.POSITION_TEX_COLOR_SNIPPET).withLocation(OPhone.id("pipeline/" + name)).withVertexShader(OPhone.id("core/time")).withFragmentShader(OPhone.id("core/time"))
+            .withSampler("Sampler1").withShaderDefine("FINE", fine).withVertexFormat(VertexFormats.POSITION_COLOR_TEXTURE_LIGHT, VertexFormat.DrawMode.QUADS).build();
+    }
+
+    /**
+     * One digit of the clock, see time.fsh.
+     *
+     * @param picture of how far the edge is, from u1 and v1 to u2 and v2
+     * @param rough   whether that's the one with fewer places in it
+     * @param behind  what's behind it if it's made of glass, or null if nobody knows
+     * @param from    where the whole picture of the digit starts in that one, and how large it is there
+     */
+    void digit(GpuTextureView picture, boolean rough, Side side, float u1, float v1, float u2, float v2, int color, boolean solid, @Nullable GpuTextureView behind, float[] from) {
+        GpuSampler sampler = RenderSystem.getSamplerCache().get(FilterMode.LINEAR);
+        finish();
+        Batch to = batch(rough ? ROUGH_TIME : TIME, TextureSetup.of(picture, sampler, behind == null ? picture : behind, sampler));
+        to.behind = solid ? new float[]{0, 3.9F, 0, 0} : behind == null ? new float[]{-3.9F, 0, 0, 0} : from;
+        quad(to, side, u1, v1, u2, v2, color);
+        finish();
+    }
+
+    private static final RenderPipeline LETTERS = RenderPipeline.builder(RenderPipelines.GUI_TEXT_SNIPPET, RenderPipelines.FOG_SNIPPET).withLocation(OPhone.id("pipeline/letters")).withVertexShader("core/rendertype_text_intensity")
+        .withFragmentShader(OPhone.id("core/letters")).withSampler("Sampler0").withSampler("Sampler2").build();
+
+    private static RenderPipeline.Builder whole(String name) {
+        return RenderPipeline.builder(RenderPipelines.POSITION_TEX_COLOR_SNIPPET).withLocation(OPhone.id("pipeline/" + name)).withFragmentShader(OPhone.id("core/solid"));
+    }
+
     /** A picture without anything see-through in it, even if it says otherwise. */
     void solid(GpuTextureView picture, FilterMode filter, Side side, float u1, float v1, float u2, float v2) {
-        quad(batch(RenderPipelines.GUI_OPAQUE_TEX_BG, TextureSetup.of(picture, RenderSystem.getSamplerCache().get(filter))), side, u1, v1, u2, v2, 0xFFFFFFFF);
+        quad(batch(SOLID, TextureSetup.of(picture, RenderSystem.getSamplerCache().get(filter))), side, u1, v1, u2, v2, 0xFFFFFFFF);
     }
 
     /** The light of a picture on top of what's there already, which makes it brighter. */
     void add(GpuTextureView picture, FilterMode filter, Side side, float u1, float v1, float u2, float v2, float much) {
-        quad(batch(RenderPipelines.GUI_NAUSEA_OVERLAY, TextureSetup.of(picture, RenderSystem.getSamplerCache().get(filter))), side, u1, v1, u2, v2, 0xFF000000 | Math.round(255 * much) * 0x10101);
+        quad(batch(LIGHT, TextureSetup.of(picture, RenderSystem.getSamplerCache().get(filter))), side, u1, v1, u2, v2, 0xFF000000 | Math.round(255 * much) * 0x10101);
+    }
+
+    /** A picture with another color at every place, which is drawn in so many pieces that nobody sees where one of them ends. */
+    void image(GpuTextureView picture, float x, float y, float width, float height, int across, int down, Room room, Tint tint) {
+        GpuSampler sampler = RenderSystem.getSamplerCache().get(FilterMode.LINEAR);
+        Batch to = batch(RenderPipelines.GUI_TEXTURED, TextureSetup.of(picture, sampler));
+        Picture all = Picture.on(picture, sampler, x, y, width, height, 0, 0, 1, 1);
+        for (int j = 0; j < down; j++) {
+            float above = Within.of(y + height * j / down, room.top, room.bottom), below = Within.of(y + height * (j + 1) / down, room.top, room.bottom);
+            if (above >= below) continue;
+            for (int i = 0; i < across; i++) {
+                float left = Within.of(x + width * i / across, room.left, room.right), right = Within.of(x + width * (i + 1) / across, room.left, room.right);
+                if (left >= right) continue;
+                mixed(to, all, left, above, tint.at(left, above));
+                mixed(to, all, left, below, tint.at(left, below));
+                mixed(to, all, right, below, tint.at(right, below));
+                mixed(to, all, right, above, tint.at(right, above));
+            }
+        }
     }
 
     /** Part of a picture, by its own pixels. */
@@ -269,7 +391,16 @@ final class Paint {
     }
 
     /** A picture and where it is: how far along in it each place on the phone is, from 0 to 1. */
-    record Picture(GpuTextureView view, GpuSampler sampler, float u, float ux, float uy, float v, float vx, float vy) {
+    record Picture(GpuTextureView view, GpuSampler sampler, float u, float ux, float uy, float v, float vx, float vy, boolean sharp) {
+        Picture(GpuTextureView view, GpuSampler sampler, float u, float ux, float uy, float v, float vx, float vy) {
+            this(view, sampler, u, ux, uy, v, vx, vy, false);
+        }
+
+        /** Nothing between two of its pixels is mixed, except for a line as thin as the screen can show. */
+        Picture crisp() {
+            return new Picture(view, sampler, u, ux, uy, v, vx, vy, true);
+        }
+
         static Picture on(GpuTextureView view, GpuSampler sampler, float x, float y, float width, float height, float u1, float v1, float u2, float v2) {
             float ux = (u2 - u1) / width, vy = (v2 - v1) / height;
             return new Picture(view, sampler, u1 - x * ux, ux, 0, v1 - y * vy, 0, vy);
@@ -430,6 +561,125 @@ final class Paint {
         }
     }
 
+    /**
+     * A band through many places, like something drawn with a pen. All of it is one piece, so it can also be see-through.
+     *
+     * @param at     x and y of each place after each other
+     * @param closed whether it goes on from the last one to the first one
+     * @param round  whether its ends and its sharp corners are round, which only looks right without anything see-through
+     */
+    void path(float[] at, float wide, boolean closed, boolean round, Room room, int color) {
+        float edge = 0.5F / scale(), half = wide / 2, in = Math.min(edge, half), strong = Math.min(1, half / edge), least = 0.7F / scale();
+        if (strong < 1) color = Math.round((color >>> 24) * strong) << 24 | color & 0xFFFFFF;
+        // Places that are in the same pixel would only cost time.
+        int count = 0, size = at.length / 2;
+        if (way.length < at.length + 2) way = new float[at.length + 2];
+        for (int i = 0; i < size; i++) {
+            float x = at[2 * i], y = at[2 * i + 1];
+            if (count > 0 && Math.abs(x - way[2 * count - 2]) + Math.abs(y - way[2 * count - 1]) < least) {
+                if (i < size - 1 || count == 1) continue;
+                count--;
+            }
+            way[2 * count] = x;
+            way[2 * count + 1] = y;
+            count++;
+        }
+        if (closed && count > 2 && Math.hypot(way[0] - way[2 * count - 2], way[1] - way[2 * count - 1]) < least) count--;
+        boolean dots = round && half > edge;
+        if (dots && (count == 1 || !closed)) {
+            dot(way[0], way[1], half, room, color);
+            if (count > 1) dot(way[2 * count - 2], way[2 * count - 1], half, room, color);
+        }
+        if (count < 2) return;
+        Batch batch = plain();
+        float[] far = {-half - edge, -half + in, half - in, half + edge}, now = new float[8], before = new float[8];
+        int parts = closed ? count : count - 1, low = color & 0xFFFFFF;
+        for (int i = 0; i <= parts; i++) {
+            int one = i % count;
+            boolean first = !closed && i == 0, last = !closed && i == parts;
+            float ax = 0, ay = 0, bx = 0, by = 0;
+            if (!first) {
+                int from = (one + count - 1) % count;
+                ax = way[2 * one] - way[2 * from];
+                ay = way[2 * one + 1] - way[2 * from + 1];
+                float a = (float) Math.sqrt(ax * ax + ay * ay);
+                ax /= a;
+                ay /= a;
+            }
+            if (!last) {
+                int to = (one + 1) % count;
+                bx = way[2 * to] - way[2 * one];
+                by = way[2 * to + 1] - way[2 * one + 1];
+                float b = (float) Math.sqrt(bx * bx + by * by);
+                bx /= b;
+                by /= b;
+            }
+            if (first) {
+                ax = bx;
+                ay = by;
+            }
+            if (last) {
+                bx = ax;
+                by = ay;
+            }
+            float along = ax * bx + ay * by;
+            if (along < 0.35F && dots) {
+                // A sharp corner: the band ends there and starts again.
+                across(way[2 * one], way[2 * one + 1], ay, -ax, far, room, now);
+                if (i > 0) band(batch, before, now, color, low);
+                across(way[2 * one], way[2 * one + 1], by, -bx, far, room, now);
+                dot(way[2 * one], way[2 * one + 1], half, room, color);
+                batch = plain();
+            } else {
+                float x = ay + by, y = -ax - bx, long2 = Math.max(0.7F, x * x + y * y);
+                across(way[2 * one], way[2 * one + 1], x * 2 / long2, y * 2 / long2, far, room, now);
+                if (i > 0) band(batch, before, now, color, low);
+            }
+            float[] swap = before;
+            before = now;
+            now = swap;
+        }
+    }
+
+    private float[] way = new float[256];
+
+    private void dot(float x, float y, float radius, Room room, int color) {
+        box(x - radius, y - radius, 2 * radius, 2 * radius, new float[]{radius, radius, radius, radius}, room, (px, py) -> color, null, null);
+    }
+
+    /** Four places next to each other, from one side of a band to the other. */
+    private void across(float x, float y, float outX, float outY, float[] far, Room room, float[] to) {
+        for (int k = 0; k < 4; k++) {
+            place(shift, Within.of(x + outX * far[k], room.left, room.right), Within.of(y + outY * far[k], room.top, room.bottom), depth);
+            to[2 * k] = atX;
+            to[2 * k + 1] = atY;
+        }
+    }
+
+    /** The outermost pixel fades away on both sides. */
+    private static void band(Batch batch, float[] before, float[] now, int color, int low) {
+        for (int k = 0; k < 3; k++) {
+            int from = k == 0 ? low : color, to = k == 2 ? low : color;
+            batch.corner(before[2 * k], before[2 * k + 1], 0, 0, from);
+            batch.corner(now[2 * k], now[2 * k + 1], 0, 0, from);
+            batch.corner(now[2 * k + 2], now[2 * k + 3], 0, 0, to);
+            batch.corner(before[2 * k + 2], before[2 * k + 3], 0, 0, to);
+        }
+    }
+
+    /** Any shape in one color, also one with dents. @param fill which places make triangles, see {@link Form#fill} */
+    void mesh(float[] at, int[] fill, Room room, int color) {
+        Batch batch = plain();
+        for (int i = 0; i + 2 < fill.length; i += 3) for (int k = 0; k < 4; k++) {
+            // The other way around, like everything else that's drawn.
+            int one = fill[i + 2 - Math.min(k, 2)];
+            place(shift, Within.of(at[2 * one], room.left, room.right), Within.of(at[2 * one + 1], room.top, room.bottom), depth);
+            batch.corner(atX, atY, 0, 0, color);
+        }
+        // Its edge is a thin line of its own, as triangles end hard.
+        path(at, 1.1F / scale(), true, false, room, color);
+    }
+
     private float[] nx = new float[128], ny = new float[128];
 
     /** Which way is out at each point, and how far for the edge to be equally wide everywhere. */
@@ -493,7 +743,7 @@ final class Paint {
         }
         // All of it is out of the room.
         if (!any && thin * scale() > 1) return;
-        Batch to = picture == null ? plain() : batch(RenderPipelines.GUI_TEXTURED, TextureSetup.of(picture.view, picture.sampler));
+        Batch to = picture == null ? plain() : batch(picture.sharp ? CRISP : RenderPipelines.GUI_TEXTURED, TextureSetup.of(picture.view, picture.sampler));
         for (int i = 0; i < n - 1 - i; i++) {
             int right = i, left = n - 1 - i, lowerRight = i + 1, lowerLeft = Math.max(n - 2 - i, lowerRight);
             if (picture == null || flat) {
@@ -598,6 +848,34 @@ final class Paint {
         }
     }
 
+    /** A line around something, equally strong everywhere. It's inside of its edge. */
+    void band(float x, float y, float width, float height, float[] radii, float wide, Room room, int color) {
+        outline(x, y, width, height, radii, null);
+        outward();
+        Batch to = plain();
+        float edge = 0.5F / scale();
+        float[] far = {edge, -edge, Math.min(-edge, edge - wide), Math.min(-2 * edge, -wide - edge)}, much = {0, 1, 1, 0};
+        float[] last = new float[8], now = new float[8];
+        int strong = color >>> 24, plain = color & 0xFFFFFF;
+        for (int i = 0; i <= points; i++) {
+            int at = i % points;
+            for (int k = 0; k < 4; k++) {
+                place(shift, Within.of(px[at] + nx[at] * far[k], room.left, room.right), Within.of(py[at] + ny[at] * far[k], room.top, room.bottom), depth);
+                now[k * 2] = atX;
+                now[k * 2 + 1] = atY;
+            }
+            for (int k = 0; k < 3 && i > 0; k++) {
+                to.corner(last[k * 2 + 2], last[k * 2 + 3], 0, 0, Math.round(strong * much[k + 1]) << 24 | plain);
+                to.corner(now[k * 2 + 2], now[k * 2 + 3], 0, 0, Math.round(strong * much[k + 1]) << 24 | plain);
+                to.corner(now[k * 2], now[k * 2 + 1], 0, 0, Math.round(strong * much[k]) << 24 | plain);
+                to.corner(last[k * 2], last[k * 2 + 1], 0, 0, Math.round(strong * much[k]) << 24 | plain);
+            }
+            float[] swap = last;
+            last = now;
+            now = swap;
+        }
+    }
+
     // ---------------------------------------------------------------- the phone's own body
 
     /** The color of a place on the edge, from which way it faces. */
@@ -607,10 +885,10 @@ final class Paint {
     }
 
     /** Along the straight sides there are points in between, as the light on the metal isn't the same everywhere. */
-    private static final float[] SIDES = new float[24];
-
-    static {
-        for (int i = 0; i < SIDES.length; i++) SIDES[i] = 13 + (Pose.HEIGHT - 26F) * (i + 1) / (SIDES.length + 1);
+    private float[] sides(float round) {
+        float[] sides = new float[24];
+        for (int i = 0; i < sides.length; i++) sides[i] = top + round + (high - 2 * round) * (i + 1) / (sides.length + 1);
+        return sides;
     }
 
     /**
@@ -618,10 +896,10 @@ final class Paint {
      *
      * @param insets where the first one starts, where each of them ends
      */
-    void bands(float radius, float[] insets, Shine[] shines) {
-        same = radius;
+    void bands(float[] radii, float[] insets, Shine[] shines) {
+        same = Math.max(radii[0], radii[1]);
         float[][] lines = new float[insets.length][];
-        for (int i = 0; i < insets.length; i++) lines[i] = around(insets[i], radius - insets[i]);
+        for (int i = 0; i < insets.length; i++) lines[i] = around(insets[i], radii);
         same = 0;
         int n = lines[0].length / 6, last = insets.length - 1;
         Batch batch = plain();
@@ -646,8 +924,8 @@ final class Paint {
     }
 
     /** A soft edge right around the phone's outline at some depth, for what ends hard there. */
-    void fringe(float radius, float z, Shine shine) {
-        float[] line = around(0, radius);
+    void fringe(float[] radii, float z, Shine shine) {
+        float[] line = around(0, radii);
         int n = line.length / 6;
         Batch batch = plain();
         float was = depth, far = 1 / scale();
@@ -673,8 +951,11 @@ final class Paint {
     }
 
     /** The outline of the phone: x, y, which way is out, and nothing twice. */
-    private float[] around(float inset, float radius) {
-        outline(inset, inset, Pose.WIDTH - 2 * inset, Pose.HEIGHT - 2 * inset, new float[]{radius, radius, radius, radius}, SIDES);
+    private float[] around(float inset, float[] radii) {
+        float[] in = new float[4];
+        // Not quite sharp, so each of them has as many points as the round ones outside.
+        for (int i = 0; i < 4; i++) in[i] = Math.max(0.05F, radii[i] - inset);
+        outline(left + inset, top + inset, wide - 2 * inset, high - 2 * inset, in, sides(Math.max(13, Math.max(radii[0], radii[1]))));
         outward();
         float[] line = new float[points * 6];
         for (int i = 0; i < points; i++) {
@@ -687,15 +968,15 @@ final class Paint {
     }
 
     /** What can be seen of the metal around the phone, from the glass to its back. The colors change along the way at the given depths. */
-    void wall(float radius, float[] depths, Shine[] shines) {
+    void wall(float[] radii, float[] depths, Shine[] shines) {
         if (flat) return;
-        float[] line = around(0, radius);
+        float[] line = around(0, radii);
         int n = line.length / 6;
         Batch batch = plain();
         for (int i = 0; i < n; i++) {
             int j = (i + 1) % n;
             float x1 = line[i * 6], y1 = line[i * 6 + 1], x2 = line[j * 6], y2 = line[j * 6 + 1];
-            place(shift, x1, y1, 0);
+            place(shift, x1, y1, depths[0]);
             float fx = atX, fy = atY;
             place(shift, x1, y1, depths[depths.length - 1]);
             float bx = atX - fx, by = atY - fy;
@@ -750,7 +1031,7 @@ final class Paint {
 
     // ---------------------------------------------------------------- text
 
-    private record Line(TextDrawable first, List<TextDrawable> all, Paint paint, Shift shift, float x, float y, float size, Room room, ScreenRect bounds, @Nullable GpuTextureView shine) implements SimpleGuiElementRenderState {
+    private record Line(TextDrawable first, List<TextDrawable> all, Paint paint, Shift shift, float x, float y, float size, Room room, ScreenRect bounds, @Nullable GpuTextureView shine, boolean firm) implements SimpleGuiElementRenderState {
         @Override
         public void setupVertices(VertexConsumer vertices) {
             Placed placed = new Placed(vertices, this);
@@ -759,7 +1040,7 @@ final class Paint {
 
         @Override
         public RenderPipeline pipeline() {
-            return first.getPipeline();
+            return firm && first.getPipeline() == RenderPipelines.GUI_TEXT_INTENSITY ? LETTERS : first.getPipeline();
         }
 
         @Override
@@ -851,7 +1132,7 @@ final class Paint {
                 if (text.shine != null) {
                     float right = text.shift.x + (text.x + x[i] * text.size) * text.shift.size - Pose.GLASS_X, below = text.shift.y + (text.y + y[i] * text.size) * text.shift.size - Pose.GLASS_Y;
                     // Sixteen steps for each dot of the picture, which is upside down.
-                    light[i] = Within.of((int) (right * 16), 0, Pose.GLASS_WIDTH * 16 - 1) | Within.of((int) ((Pose.GLASS_HEIGHT - below) * 16), 0, Pose.GLASS_HEIGHT * 16 - 1) << 16;
+                    light[i] = Within.of((int) (right * 16), 0, Canvas.WIDTH * 16 - 1) | Within.of((int) ((Pose.GLASS_HEIGHT - below) * 16), 0, Pose.GLASS_HEIGHT * 16 - 1) << 16;
                 }
                 to.vertex(text.paint.atX, text.paint.atY, 0).color(color[i]).texture(u[i], v[i]).light(light[i] & 0xFFFF, light[i] >>> 16);
             }
@@ -880,6 +1161,15 @@ final class Paint {
 
     /** @param shine what tints it, by where it is on the glass */
     void text(OrderedText text, float x, float y, float size, int color, Room room, boolean whole, @Nullable GpuTextureView shine) {
+        text(text, x, y, size, color, room, whole, shine, false);
+    }
+
+    /** As strong as they're meant to be, which small letters need to be read on glass. See letters.fsh. */
+    void firm(OrderedText text, float x, float y, float size, int color, Room room) {
+        text(text, x, y, size, color, room, true, null, true);
+    }
+
+    private void text(OrderedText text, float x, float y, float size, int color, Room room, boolean whole, @Nullable GpuTextureView shine, boolean firm) {
         finish();
         if (whole && flat && pose.roll() == 0 && shift.sin == 0) {
             float to = scale();
@@ -889,13 +1179,15 @@ final class Paint {
         }
         TextRenderer font = MinecraftClient.getInstance().textRenderer;
         float width = Letters.width(text) * size, height = 10 * size;
-        Batch around = new Batch(RenderPipelines.GUI, TextureSetup.empty());
+        Batch around = new Batch(RenderPipelines.GUI, TextureSetup.empty(), 1);
         for (int i = 0; i < 4; i++) {
             place(shift, x + (i & 1) * width, y + (i >> 1) * height, 0);
             around.corner(atX, atY, 0, 0, 0);
         }
         Map<GpuTextureView, List<TextDrawable>> pages = new LinkedHashMap<>();
-        font.prepare(Letters.sized(text, size * scale()), 0, 0, color, false, false, 0).draw(new TextRenderer.GlyphDrawer() {
+        // Emoji are pictures, which are as strong as everything else on their own.
+        int ink = strong == 1 ? color : Math.round((color >>> 24) * strong) << 24 | color & 0xFFFFFF;
+        font.prepare(Letters.sized(text, size * scale()), 0, 0, ink, false, false, 0).draw(new TextRenderer.GlyphDrawer() {
             @Override
             public void drawGlyph(TextDrawable.DrawnGlyphRect letter) {
                 pages.computeIfAbsent(letter.textureView(), page -> new ArrayList<>()).add(letter);
@@ -907,7 +1199,7 @@ final class Paint {
             }
         });
         Room own = new Room((room.left - x) / size, (room.top - y) / size, (room.right - x) / size, (room.bottom - y) / size);
-        for (List<TextDrawable> letters : pages.values()) this.to.accept(new Line(letters.getFirst(), letters, this, shift, x, y, size, own, around.bounds(), shine));
+        for (List<TextDrawable> letters : pages.values()) this.to.accept(new Line(letters.getFirst(), letters, this, shift, x, y, size, own, around.bounds(), shine, firm));
         if (!Emoji.in(text)) return;
         float[] at = {x};
         float top = y;
@@ -927,5 +1219,13 @@ final class Paint {
         float u = (part.u2() - part.u1()) / size, v = (part.v2() - part.v1()) / size;
         quad(batch(RenderPipelines.GUI_TEXTURED, TextureSetup.of(part.view(), Art.smooth())), Side.front(left, top, right - left, bottom - top),
             part.u1() + (left - x) * u, part.v1() + (top - y) * v, part.u1() + (right - x) * u, part.v1() + (bottom - y) * v, strong << 24 | 0xFFFFFF);
+    }
+
+    /** A picture the graphics chip has drawn on nothing, so its colors are as strong as they're seen. It's upside down, and only as much as is in the room. */
+    void cut(GpuTextureView picture, float x, float y, float size, int strong, Room room) {
+        float left = Math.max(x, room.left), top = Math.max(y, room.top), right = Math.min(x + size, room.right), bottom = Math.min(y + size, room.bottom);
+        if (right <= left || bottom <= top) return;
+        quad(batch(RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA, TextureSetup.of(picture, RenderSystem.getSamplerCache().get(FilterMode.LINEAR))), Side.front(left, top, right - left, bottom - top),
+            (left - x) / size, 1 - (top - y) / size, (right - x) / size, 1 - (bottom - y) / size, strong * 0x1010101);
     }
 }

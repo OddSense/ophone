@@ -20,7 +20,13 @@ import java.util.stream.Collectors;
  * the map. It shows the same everywhere, also where the game's own compass only spins around.
  */
 final class CompassPage extends Page {
-    private static final float X = Canvas.MIDDLE, Y = 57, OUT = 27.6F, NUMBERS = 32.2F, LETTERS = 18.6F;
+    private static final float Y = 57, OUT = 27.6F, NUMBERS = 32.2F, LETTERS = 18.6F;
+    private static float X;
+
+    static {
+        Canvas.fit(() -> X = Canvas.MIDDLE);
+    }
+
     private static final float WORDS = 95, NUMBERS_Y = 112.5F, PILL = Canvas.BOTTOM - 19, HIGH = 11;
     private static final int RED = 0xFFFF3B30, GRAY = 0xFF8E8E93;
     /** One tick every two degrees, as two steps of a circle for each: right and down. */
@@ -34,6 +40,9 @@ final class CompassPage extends Page {
     private float kept = Float.NaN;
     private Places.@Nullable Place place;
     private boolean menu;
+    private final Bloom bloom = new Bloom();
+    /** The pill with the place's name, which the menu comes out of. */
+    private Bloom.Plate button = Bloom.Plate.disc(0, 0, 0);
 
     /** What only changes when the player moves. */
     private @Nullable BlockPos at;
@@ -135,7 +144,7 @@ final class CompassPage extends Page {
         if (to != null) triangle(c, between(turned, way), OUT + 1.2F, 4.6F, 2.4F, color(to));
         words(c);
         pill(c, to, player);
-        if (menu) menu(c, client);
+        if (bloom.go(menu)) menu(c, client);
     }
 
     private static float heading(ClientPlayerEntity player) {
@@ -247,6 +256,7 @@ final class CompassPage extends Page {
         text = c.boldFit(text, size, 48 - room);
         float wide = c.boldWidth(text) * size + room + 15, x = X - wide / 2, line = PILL + HIGH / 2;
         boolean lit = c.lit(c.spot(x - 1, PILL - 1, wide + 2, HIGH + 1, () -> menu = true));
+        button = new Bloom.Plate(x, PILL, wide, HIGH, HIGH / 2);
         c.glass(x, PILL, wide, HIGH, HIGH / 2, Canvas.bar(lit));
         c.mark(to == null ? Canvas.Mark.PIN : color(to) == 0xFFFF9F0A ? Canvas.Mark.DEATH : Canvas.Mark.PIN, x + 3.4F, line - 2.7F, 5.4F, to == null ? Canvas.WHITE : color(to));
         c.bold(text, x + 10.6F, line - 3.5F * size, size, Canvas.WHITE);
@@ -262,6 +272,6 @@ final class CompassPage extends Page {
         if (death != null && death.world().equals(world)) all.add(new Pieces.Choice(Canvas.Mark.DEATH, death.name(), death.equals(on), () -> place = death));
         phone.places.all().stream().filter(one -> one.world().equals(world)).sorted(java.util.Comparator.comparingDouble(one -> one.far(client.player.getX(), client.player.getZ()))).limit(8 - all.size())
             .forEach(one -> all.add(new Pieces.Choice(Canvas.Mark.PIN, one.name(), one.equals(on), () -> place = one)));
-        Pieces.menu(c, all, X - 25, PILL - 5 - all.size() * 11.4F, 50, () -> menu = false);
+        Pieces.menu(c, bloom, button, all, X - 25, PILL - 5 - all.size() * 11.4F, 50, () -> menu = false);
     }
 }

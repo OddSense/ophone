@@ -7,7 +7,13 @@ import java.math.BigDecimal;
 
 /** The part of the calculator that turns one unit into another: two amounts above the keys. Either can be put in, and the other one follows. */
 final class Converter {
-    private static final float FIRST = Canvas.TOP + 12, ROW = 19.5F, RIGHT = Canvas.RIGHT - 5.5F, CHIPS = Tray.LIST - 1, LIST = CHIPS + 11.5F, LINE = 9.4F, HEADING = 8.6F;
+    private static final float FIRST = Canvas.TOP + 12, ROW = 19.5F, CHIPS = Tray.LIST - 1, LIST = CHIPS + 11.5F, LINE = 9.4F, HEADING = 8.6F;
+    private static float RIGHT;
+
+    static {
+        Canvas.fit(() -> RIGHT = Canvas.RIGHT - 5.5F);
+    }
+
     private static final int SOFT = 0xFF8E8E93;
 
     final Sums sums = new Sums();

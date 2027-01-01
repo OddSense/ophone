@@ -37,9 +37,9 @@ class SettingsTest {
         assertFalse(new Settings(file).answered(Site.UBEREATS));
         two.wallpaper("a.png");
         two.quiet(true);
-        two.discord(false);
+        two.alerts(Site.DISCORD, false);
         Settings three = new Settings(file);
-        assertTrue(three.quiet() && !three.discord() && "a.png".equals(three.wallpaper()));
+        assertTrue(three.quiet() && !three.alerts(Site.DISCORD) && three.alerts(Site.VOICE) && "a.png".equals(three.wallpaper()));
         assertNull(three.allowed(Site.DISCORD, Web.Wish.CAMERA), "nobody has been asked");
         three.allow(Site.DISCORD, Web.Wish.CAMERA, true);
         three.allow(Site.DISCORD, Web.Wish.MICROPHONE, false);
@@ -68,7 +68,7 @@ class SettingsTest {
         Files.writeString(folder.resolve("doomphone.json"), "{\"volume\":3,\"muted\":false,\"linked\":[\"YOUTUBE\"],\"skipped\":[\"INSTAGRAM\"]}");
         Settings settings = new Settings(folder.resolve("ophone.json"));
         assertEquals(0.3F, settings.volume());
-        assertTrue(settings.linked(Site.YOUTUBE) && settings.skipped(Site.INSTAGRAM) && settings.discord());
+        assertTrue(settings.linked(Site.YOUTUBE) && settings.skipped(Site.INSTAGRAM) && settings.alerts(Site.DISCORD) && settings.alerts(Site.VOICE));
         assertFalse(Files.exists(folder.resolve("doomphone.json")));
     }
 }

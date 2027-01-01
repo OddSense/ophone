@@ -85,10 +85,11 @@ const live = (() => {
     sounds.feed(new AudioData({format: 's16', sampleRate: 44100, numberOfFrames: data.length / 2, numberOfChannels: 2, timestamp: time * 1000, data}), time);
   }
 
+/*HEAR*/
   /** The microphone, the way calls use it. Never before somebody has pressed the button to go live. */
-  async function listen() {
+  async function listen(name) {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}});
+      const devices = navigator.mediaDevices, stream = await openMicrophone((what) => devices.getUserMedia(what), () => devices.enumerateDevices(), {echoCancellation: true, noiseSuppression: true, autoGainControl: true}, name);
       mic = stream.getAudioTracks()[0];
       mute(silent);
       mic.onended = () => say({microphone: false, why: 'ended'});

@@ -48,7 +48,7 @@ class PoseTest {
     void sharpUpClose() {
         for (float[] window : new float[][]{{3840, 2160}, {1920, 1080}, {3420, 2146}}) {
             Pose pose = Pose.close(window[0], window[1]);
-            Vector2f start = pose.show(pose.turn(), Pose.GLASS_X, Pose.GLASS_Y + Pose.STATUS, 0), end = pose.show(pose.turn(), Pose.GLASS_X + Pose.GLASS_WIDTH, Pose.GLASS_Y + Pose.GLASS_HEIGHT - Pose.HOME, 0);
+            Vector2f start = pose.show(pose.turn(), Pose.GLASS_X, Pose.GLASS_Y + Pose.STATUS, 0), end = pose.show(pose.turn(), Pose.GLASS_X + Canvas.WIDTH, Pose.GLASS_Y + Pose.GLASS_HEIGHT - Pose.HOME, 0);
             assertEquals(Math.round(start.x), start.x, 0.01);
             assertEquals(Math.round(start.y), start.y, 0.01);
             float width = end.x - start.x;

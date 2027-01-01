@@ -32,7 +32,7 @@ final class Battery {
         if (since > GAP) out = paused = false;
         charging = !out && look.charge < 100;
         if (paused) return;
-        look.charge = Math.clamp(look.charge + since * (out ? look.saver ? -OUT / 2 : -OUT : AWAY), 0, 100);
+        look.charge = Math.clamp(look.charge + since * (out ? -OUT : AWAY), 0, 100);
         if (look.charge <= 0 && !dead) {
             dead = true;
             phone.die();
@@ -44,7 +44,16 @@ final class Battery {
             break;
         }
         told = now0;
-        if (look.saver && !out && look.charge >= 80) look.saver = false;
+    }
+
+    /** How many minutes the phone can still be used until it's empty. That's the same speed it really drains with, so it's exact for as long as it stays out. */
+    float lasts() {
+        return phone.look().charge / OUT / 60_000;
+    }
+
+    /** How many minutes it has to be put away until it's full. */
+    float fills() {
+        return (100 - phone.look().charge) / AWAY / 60_000;
     }
 
     /** Whether it's being filled right now. */

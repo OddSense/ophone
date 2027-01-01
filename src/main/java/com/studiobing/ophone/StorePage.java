@@ -34,6 +34,9 @@ final class StorePage extends Page {
     private float before;
     private final Field search = new Field(24);
 
+    /** What it's opened with to show an app. */
+    static final String SHOW = "show:";
+
     StorePage(Phone phone) {
         super(phone, App.STORE);
     }
@@ -94,12 +97,17 @@ final class StorePage extends Page {
 
     // ---------------------------------------------------------------- about the apps
 
-    private static String about(App app) {
+    static String about(App app) {
         return Canvas.say("about." + app.id);
     }
 
+    @Override
+    void start(String how) {
+        if (how.startsWith(SHOW)) for (App app : ALL) if (app.id.equals(how.substring(SHOW.length()))) show(app);
+    }
+
     /** The colors behind the large one at the top. */
-    private static int[] colors(App app) {
+    static int[] colors(App app) {
         return switch (app) {
             case YOUTUBE -> new int[]{0xFFFF4A5F, 0xFF9E0420};
             case TIKTOK -> new int[]{0xFF2A8F93, 0xFF7A1734};
@@ -108,8 +116,10 @@ final class StorePage extends Page {
             case CLAUDE -> new int[]{0xFFE08A68, 0xFFB4502E};
             case GEMINI -> new int[]{0xFF6FA8FF, 0xFF7B4FD6};
             case GMAIL -> new int[]{0xFFEF6A5E, 0xFF3C68C8};
+            case VOICE -> new int[]{0xFF4CC98E, 0xFF0B7F4A};
             case SNAPCHAT -> new int[]{0xFFF0CF1C, 0xFFD98F00};
             case TWITCH -> new int[]{0xFFA970FF, 0xFF4B1FA3};
+            case APPLEMUSIC -> new int[]{0xFFFF4A68, 0xFFB3062E};
             case SPOTIFY -> new int[]{0xFF1ED760, 0xFF0A5A2A};
             case YTMUSIC -> new int[]{0xFFFF4A5F, 0xFF5A0A18};
             case NETFLIX -> new int[]{0xFFC4141C, 0xFF3A0508};
@@ -126,6 +136,7 @@ final class StorePage extends Page {
             case GEOMETRY -> new int[]{0xFF3CC8F0, 0xFF1B4FC0};
             case ROBLOX -> new int[]{0xFF4A78FF, 0xFF16246B};
             case BLOCKS -> new int[]{0xFF3F7BFF, 0xFFB13CE8};
+            case MINECRAFT -> new int[]{0xFF6CC349, 0xFF66412C};
             case AMAZON -> new int[]{0xFFFFB13D, 0xFF22405C};
             case DOORDASH -> new int[]{0xFFFF5A3C, 0xFFB31B0B};
             case UBER -> new int[]{0xFF4A4A50, 0xFF0C0C0E};
@@ -139,7 +150,7 @@ final class StorePage extends Page {
     /** Whoever makes it. */
     private static String maker(App app) {
         return switch (app) {
-            case YOUTUBE, GEMINI, GMAIL, YTMUSIC -> "Google";
+            case YOUTUBE, GEMINI, GMAIL, VOICE, YTMUSIC -> "Google";
             case TIKTOK, CAPCUT -> "ByteDance";
             case INSTAGRAM -> "Meta";
             case CHATGPT -> "OpenAI";
@@ -152,7 +163,7 @@ final class StorePage extends Page {
             case MAX -> "HBO";
             case PEACOCK -> "Peacock TV";
             case PARAMOUNT, PLUTO -> "Paramount";
-            case APPLETV -> "Apple";
+            case APPLETV, APPLEMUSIC -> "Apple";
             case CRUNCHYROLL -> "Crunchyroll";
             case TUBI -> "Tubi";
             case CHESS -> "Chess.com";
@@ -160,6 +171,7 @@ final class StorePage extends Page {
             case GEOMETRY -> "RobTop";
             case ROBLOX -> "Roblox";
             case BLOCKS -> "OddSense";
+            case MINECRAFT -> "Mojang";
             case DOORDASH -> "DoorDash";
             case UBER, UBEREATS -> "Uber";
             case DUOLINGO -> "Duolingo";
@@ -169,7 +181,7 @@ final class StorePage extends Page {
     }
 
     /** What's in the large cards today: every day other ones, and never one that's here already as long as there are enough. */
-    private List<App> today() {
+    static List<App> today(Phone phone) {
         List<App> left = new ArrayList<>(ALL), today = new ArrayList<>();
         java.util.Random random = new java.util.Random(LocalDate.now().toEpochDay());
         java.util.Collections.shuffle(left, random);
@@ -206,7 +218,7 @@ final class StorePage extends Page {
         }
         if (day != LocalDate.now().toEpochDay()) {
             day = LocalDate.now().toEpochDay();
-            cards = today();
+            cards = today(phone);
         }
         float top = tab == Tab.SEARCH ? Canvas.LARGE + 12 : tab == Tab.TODAY ? Canvas.LARGE + 1 : Canvas.LARGE, y = top + 1 - scroll.at, from = y;
         c.clip(top, Canvas.BOTTOM);
@@ -260,16 +272,17 @@ final class StorePage extends Page {
     }
 
     private float day(Canvas c, float y) {
-        for (App app : cards) {
-            if (seen(y, CARD)) card(c, app, y);
-            y += CARD + 5;
+        int across = Canvas.columns(1);
+        float wide = (Canvas.WIDTH - 2 * SIDE + 4) / across - 4;
+        for (int i = 0; i < cards.size(); i++) {
+            float top = y + i / across * (CARD + 5);
+            if (seen(top, CARD)) card(c, cards.get(i), Canvas.X + SIDE + i % across * (wide + 4), top, wide);
         }
-        return y - 5;
+        return y + (cards.size() + across - 1) / across * (CARD + 5) - 5;
     }
 
     /** Large, in the app's own colors, with its icon again as a soft pattern. */
-    private void card(Canvas c, App app, float y) {
-        float left = Canvas.X + SIDE, wide = Canvas.WIDTH - 2 * SIDE;
+    private void card(Canvas c, App app, float left, float y, float wide) {
         c.spot(left, y, wide, CARD, () -> show(app));
         c.fade(left, y, wide, CARD, 6, colors(app));
         c.rim(left, y, wide, CARD, 6, 0.5F);
@@ -285,22 +298,24 @@ final class StorePage extends Page {
     }
 
     private float list(Canvas c, List<App> apps, float y) {
-        for (App app : apps) {
-            if (seen(y, ROW)) row(c, app, y, app != apps.getLast());
-            y += ROW;
+        // Next to each other in the order somebody reads.
+        int across = Canvas.columns(1), rows = (apps.size() + across - 1) / across;
+        float wide = (Canvas.WIDTH - 2 * SIDE + 8) / across - 8;
+        for (int i = 0; i < apps.size(); i++) {
+            float top = y + i / across * ROW;
+            if (seen(top, ROW)) row(c, apps.get(i), Canvas.X + SIDE + i % across * (wide + 8), top, wide, i / across < rows - 1);
         }
-        return y;
+        return y + rows * ROW;
     }
 
-    private void row(Canvas c, App app, float y, boolean line) {
-        float left = Canvas.X + SIDE;
-        if (c.lit(c.spot(Canvas.X, y, Canvas.WIDTH, ROW, () -> show(app)))) c.rect(Canvas.X, y, Canvas.WIDTH, ROW, Canvas.FILL);
+    private void row(Canvas c, App app, float left, float y, float wide, boolean line) {
+        if (c.lit(c.spot(left - SIDE, y, wide + 2 * SIDE, ROW, () -> show(app)))) c.rect(left - SIDE, y, wide + 2 * SIDE, ROW, Canvas.FILL);
         c.icon(app, left, y + 2.5F, 13);
-        float room = Canvas.RIGHT - SIDE - 16 - left - 16.5F;
+        float room = wide - 16 - 16.5F;
         bold(c, app.title(), left + 16.5F, y + 4.4F, 0.46F, room, Canvas.INK);
         text(c, about(app), left + 16.5F, y + 10.2F, 0.37F, room, Canvas.SOFT);
-        get(c, app, Canvas.RIGHT - SIDE, y + ROW / 2, Canvas.FILL, Canvas.BLUE);
-        if (line) c.rect(left + 16.5F, y + ROW - 0.25F, Canvas.WIDTH - 2 * SIDE - 16.5F, 0.25F, Canvas.LINE);
+        get(c, app, left + wide, y + ROW / 2, Canvas.FILL, Canvas.BLUE);
+        if (line) c.rect(left + 16.5F, y + ROW - 0.25F, wide - 16.5F, 0.25F, Canvas.LINE);
     }
 
     /** A little smaller before anything's cut off. */
@@ -329,13 +344,14 @@ final class StorePage extends Page {
         if (word.isEmpty()) {
             c.bold(Canvas.say("discover"), Canvas.X + SIDE, y + 1, 0.58F, Canvas.INK);
             y += 9;
-            // Two next to each other, for each thing they're for.
-            float wide = (Canvas.WIDTH - 2 * SIDE - 3) / 2, high = 24;
+            // Two next to each other, or more where there's room, for each thing they're for.
+            int across = Canvas.columns(2);
+            float wide = (Canvas.WIDTH - 2 * SIDE + 3) / across - 3, high = 24;
             List<App.Group> all = new ArrayList<>(GROUPS);
             all.add(1, App.Group.GAMES);
             for (int i = 0; i < all.size(); i++) {
                 App.Group group = all.get(i);
-                float x = Canvas.X + SIDE + i % 2 * (wide + 3), top = y + i / 2 * (high + 3);
+                float x = Canvas.X + SIDE + i % across * (wide + 3), top = y + i / across * (high + 3);
                 if (!seen(top, high)) continue;
                 App first = ALL.stream().filter(app -> app.group == group).findFirst().orElse(App.DISCORD);
                 boolean lit = c.lit(c.spot(x, top, wide, high, () -> search.set(group.title(), false)));
@@ -345,7 +361,7 @@ final class StorePage extends Page {
                 c.icon(first, x + wide - 13.5F, top + 3, 10.5F);
                 bold(c, group.title(), x + 3.5F, top + high - 6.4F, 0.42F, wide - 6, Canvas.WHITE);
             }
-            return y + (all.size() + 1) / 2 * (high + 3) - 3;
+            return y + (all.size() + across - 1) / across * (high + 3) - 3;
         }
         List<App> all = ALL.stream().filter(app -> (app.title() + "\n" + about(app) + "\n" + app.group.title() + "\n" + maker(app)).toLowerCase(Locale.ROOT).contains(word))
             .sorted(java.util.Comparator.comparing(app -> !app.title().toLowerCase(Locale.ROOT).startsWith(word))).toList();

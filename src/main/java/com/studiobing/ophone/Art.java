@@ -19,7 +19,7 @@ import java.util.concurrent.CompletableFuture;
 
 /** The phone's own pictures. Each one is kept in smaller sizes too, so it stays smooth on a phone that's far away. */
 final class Art {
-    static final String MARKS = "marks", WALLPAPER = "wallpaper", CLOUD = "cloud", GLOW = "glow", MOON = "moon";
+    static final String MARKS = "marks", CLOUD = "cloud", GLOW = "glow", MOON = "moon", BEAM = "maps_beam", STAR = "maps_star", NEEDLE = "maps_pin";
     private static final Map<String, CompletableFuture<List<NativeImage>>> read = new HashMap<>();
     private static final Map<String, GpuTextureView> views = new HashMap<>();
 
@@ -30,7 +30,8 @@ final class Art {
     static void load() {
         for (App app : App.values()) read(app.id);
         Util.getMainWorkerExecutor().execute(Emoji::load);
-        for (String name : new String[]{MARKS, WALLPAPER, CLOUD, GLOW, MOON}) read(name);
+        Util.getMainWorkerExecutor().execute(Figures::load);
+        for (String name : new String[]{MARKS, CLOUD, GLOW, MOON, BEAM, STAR, NEEDLE}) read(name);
     }
 
     /** The same for one that isn't needed until later. */

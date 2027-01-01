@@ -15,7 +15,12 @@ import java.util.List;
 final class Editor {
     /** Longer than anybody writes on a phone, but short enough to stay quick. */
     private static final int MOST = 20_000, STEPS = 100;
-    private static final float LEFT = Canvas.X + 5, WIDE = Canvas.WIDTH - 10;
+    private static final float LEFT = Canvas.X + 5;
+    private static float WIDE;
+
+    static {
+        Canvas.fit(() -> WIDE = Canvas.WIDTH - 10);
+    }
 
     /** A place in the text. */
     record Spot(int line, int at) implements Comparable<Spot> {
@@ -38,6 +43,7 @@ final class Editor {
     private Spot caret, anchor;
     private final List<Row> rows = new ArrayList<>();
     private boolean fresh;
+    private final Canvas.Width width = new Canvas.Width();
     private float high;
     /** Where up and down stay in a line, or -1. */
     private float goal = -1;
@@ -78,7 +84,7 @@ final class Editor {
     }
 
     private void layout() {
-        if (fresh) return;
+        if (!width.changed() && fresh) return;
         fresh = true;
         rows.clear();
         float y = 0;

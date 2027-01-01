@@ -13,8 +13,6 @@ import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.Uuids;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.List;
 import java.util.Map;
@@ -22,16 +20,15 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 
 /**
- * What a server that has oPhone does for the phones on it: it passes on what's written to everyone, and tells them who else has one. The host of an
- * opened world is a server too. Without it the phones find each other on their own, see {@link Everyone}.
+ * What a server that has oPhone does for the phones on it: it passes on photos, calls and whose phone is out, and tells them who else has one. The host of
+ * an opened world is a server too. Without it the phones find each other on their own, see {@link com.studiobing.ophone.Phones}.
  * <p>
  * This is all that's ever used on a server, so nothing in here may need the game's window.
  */
 public final class Relay implements ModInitializer {
     static final int LONGEST = 256;
-    private static final Logger LOG = LoggerFactory.getLogger("oPhone");
 
-    /** From a phone. Who wrote it isn't in it, because the server knows. */
+    /** What older phones wrote to all the others at once. Nothing's done with it anymore, but a server takes it, and a phone knows by it that the server has the mod. */
     record Say(String text) implements CustomPayload {
         static final Id<Say> ID = new Id<>(Identifier.of("ophone", "say"));
         static final PacketCodec<ByteBuf, Say> CODEC = PacketCodecs.string(LONGEST).xmap(Say::new, Say::text);
@@ -42,6 +39,7 @@ public final class Relay implements ModInitializer {
         }
     }
 
+    /** And what an older server made of it. That a phone takes it still tells the server that it's one. */
     record Said(String from, String text) implements CustomPayload {
         static final Id<Said> ID = new Id<>(Identifier.of("ophone", "said"));
         static final PacketCodec<ByteBuf, Said> CODEC = PacketCodec.tuple(PacketCodecs.STRING, Said::from, PacketCodecs.string(LONGEST), Said::text, Said::new);
@@ -161,7 +159,7 @@ public final class Relay implements ModInitializer {
         }
     }
 
-    private final Map<ServerPlayNetworkHandler, Limit> limits = new WeakHashMap<>(), pieces = new WeakHashMap<>();
+    private final Map<ServerPlayNetworkHandler, Limit> pieces = new WeakHashMap<>();
     private final Map<ServerPlayNetworkHandler, Flow> talks = new WeakHashMap<>();
     private List<ServerPlayNetworkHandler> told = List.of();
     /** Whose phone is out, and whose has a color. */
@@ -177,7 +175,7 @@ public final class Relay implements ModInitializer {
         PayloadTypeRegistry.playS2C().register(Shown.ID, Shown.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(Show.ID, (show, from) -> {
             if (!shows.computeIfAbsent(from.player().networkHandler, one -> new Limit()).allows(from.server().getTicks())) return;
-            Shown now = new Shown(from.player().getUuid(), show.out(), show.body() & 15);
+            Shown now = new Shown(from.player().getUuid(), show.out(), show.body() & Wear.ALL);
             shown.put(from.player().networkHandler, now);
             for (ServerPlayerEntity to : phones(from.server())) if (to != from.player() && ServerPlayNetworking.canSend(to, Shown.ID)) ServerPlayNetworking.send(to, now);
         });
@@ -187,7 +185,8 @@ public final class Relay implements ModInitializer {
         PayloadTypeRegistry.playC2S().register(Talk.ID, Talk.CODEC);
         PayloadTypeRegistry.playS2C().register(Talk.ID, Talk.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(Talk.ID, (talk, from) -> talk(from.server(), from.player(), talk));
-        ServerPlayNetworking.registerGlobalReceiver(Say.ID, (say, from) -> pass(from.server(), from.player(), say.text()));
+        ServerPlayNetworking.registerGlobalReceiver(Say.ID, (say, from) -> {
+        });
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (server.getTicks() % 20 == 0) tell(server);
         });
@@ -195,14 +194,6 @@ public final class Relay implements ModInitializer {
 
     private static List<ServerPlayerEntity> phones(MinecraftServer server) {
         return server.getPlayerManager().getPlayerList().stream().filter(player -> ServerPlayNetworking.canSend(player, Said.ID)).toList();
-    }
-
-    private void pass(MinecraftServer server, ServerPlayerEntity from, String text) {
-        String clean = clean(text), name = from.getGameProfile().name();
-        if (clean.isEmpty() || !limits.computeIfAbsent(from.networkHandler, one -> new Limit()).allows(server.getTicks())) return;
-        // Like the chat, so whoever runs the server can look something up.
-        LOG.info("[oPhone] <{}> {}", name, clean);
-        for (ServerPlayerEntity to : phones(server)) if (to != from) ServerPlayNetworking.send(to, new Said(name, clean));
     }
 
     /** Twice as fast as a phone hands them over is still fine, as they can come in late and all at once. */
@@ -216,10 +207,6 @@ public final class Relay implements ModInitializer {
         if (!talks.computeIfAbsent(from.networkHandler, one -> new Flow()).allows(server.getTicks(), talk.what().length)) return;
         ServerPlayerEntity to = server.getPlayerManager().getPlayer(talk.who());
         if (to != null && to != from && ServerPlayNetworking.canSend(to, Talk.ID)) ServerPlayNetworking.send(to, new Talk(from.getGameProfile().name(), talk.what()));
-    }
-
-    static String clean(String text) {
-        return text.replaceAll("[\\p{Cntrl}§]+", " ").strip();
     }
 
     /** Only when somebody has come or gone. */

@@ -94,12 +94,14 @@ final class Music implements Player {
 
         @Override
         public void play(TickableSoundInstance song) {
-            MinecraftClient.getInstance().getSoundManager().play(song);
+            var sounds = MinecraftClient.getInstance().getSoundManager();
+            if (sounds != null) sounds.play(song);
         }
 
         @Override
         public void stop(TickableSoundInstance song) {
-            MinecraftClient.getInstance().getSoundManager().stop(song);
+            var sounds = MinecraftClient.getInstance().getSoundManager();
+            if (sounds != null) sounds.stop(song);
         }
 
         @Override
@@ -203,6 +205,19 @@ final class Music implements Player {
         return all;
     }
 
+    /** Jukeboxes leave out the letters that look like numbers. */
+    private static final String LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+    /** What's on the key for a disc. */
+    String letter(Album album) {
+        return LETTERS.substring(Math.max(0, albums().indexOf(album))).substring(0, 1);
+    }
+
+    /** What one picks on a jukebox to hear a song, such as B7. */
+    String code(Song song) {
+        return letter(song.album) + (song.album.songs.indexOf(song) + 1);
+    }
+
     private @Nullable Song song(String path) {
         for (Album album : albums()) for (Song song : album.songs) if (song.path.equals(path)) return song;
         return null;
@@ -243,7 +258,7 @@ final class Music implements Player {
 
     @Override
     public App app() {
-        return App.MUSIC;
+        return App.JUKEBOX;
     }
 
     @Override

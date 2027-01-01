@@ -13,6 +13,7 @@ final class NewsView extends CubitPage.View {
     /** Everything after that is new. */
     private final long since;
     private final Map<Bit, List<OrderedText>> rows = new HashMap<>();
+    private final Canvas.Width width = new Canvas.Width();
 
     NewsView(CubitPage page) {
         super(page);
@@ -53,6 +54,7 @@ final class NewsView extends CubitPage.View {
         if (lit) c.rect(Canvas.X, y, Canvas.WIDTH, ROW, Canvas.FILL);
         page.face(c, one.player(), Canvas.X + 4, y + 2.2F, 9.6F);
         float room = Canvas.RIGHT - (post == null ? 4 : 14) - LEFT;
+        if (width.changed()) this.rows.clear();
         List<OrderedText> rows = this.rows.computeIfAbsent(one, bit -> Letters.REGULAR.wrap(Feed.words(feed, bit), room / 0.38F));
         int shown = Math.min(2, rows.size());
         float at = y + (shown == 1 ? 3 : 1.4F);

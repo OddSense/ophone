@@ -116,15 +116,32 @@ class StoreSitesTest {
 
     private static final String VIDEO = "[...document.querySelectorAll('video')].map(v=>v.readyState+(v.paused?' paused ':' plays ')+Math.round(v.currentTime)+' '+v.videoWidth+'x'+v.videoHeight+(v.mediaKeys?' protected':'')).join()";
 
+    /** Some film of today's that plays: they come and go with the months, and a few are only for browsers that Tubi trusts. */
+    private void film(Web web) throws Exception {
+        tab(web).go("https://tubitv.com/category/classics");
+        String find = "([...document.querySelectorAll('a[href*=\"/movies/\"]')].map(a=>a.href).filter((a,i,all)=>all.indexOf(a)===i).slice(0,6).join(' '))";
+        until("a list of films", 30, () -> tab(web).url.contains("/category/") && js(tab(web), find).getAsString().contains(" "));
+        for (String film : js(tab(web), find).getAsString().split(" ")) {
+            tab(web).go(film);
+            until("the film's page", 20, () -> tab(web).url.contains("/movies/"));
+            try {
+                until("it plays", 15, () -> js(tab(web), "[...document.querySelectorAll('video')].some(v=>!v.paused&&v.readyState>2&&v.currentTime>1)").getAsBoolean());
+                say("plays " + film);
+                return;
+            } catch (AssertionError e) {
+                say("doesn't play: " + film);
+            }
+        }
+        throw new AssertionError("None of them plays");
+    }
+
     /** Its title and its buttons are only in the way after a while, however the mouse got there. */
     @Test
     void tubiRests() throws Exception {
         String shows = "(()=>{const seen=e=>{for(let o=1;e;e=e.parentElement){const s=getComputedStyle(e);o*=+s.opacity;if(s.visibility==='hidden'||s.display==='none'||o<.05)return false}return true};"
             + "return [...document.querySelectorAll('*')].filter(e=>!e.children.length&&/^\\d?\\d:\\d\\d(:\\d\\d)?$/.test(e.textContent.trim())&&e.getClientRects().length&&seen(e)).map(e=>e.textContent.trim()+' '+[...function*(){for(let p=e,i=0;p&&i<5;p=p.parentElement,i++)yield (p.dataset.testId||p.dataset.testid||p.id||String(p.className).slice(0,40))}()].join('<')).join(' | ')})()";
         use(Site.TUBI, (web, memory) -> {
-            tab(web).go("https://tubitv.com/movies/667315/coraline");
-            until("the film's page", 20, () -> tab(web).url.contains("/movies/667315"));
-            until("it plays", 25, () -> js(tab(web), "[...document.querySelectorAll('video')].some(v=>!v.paused&&v.readyState>2&&v.currentTime>1)").getAsBoolean());
+            film(web);
             for (int i = 0; i < 5; i++) {
                 web.hover(200 + i, 150);
                 Thread.sleep(60);
@@ -139,7 +156,7 @@ class StoreSitesTest {
             String gone = js(tab(web), shows).getAsString();
             fresh(web, "rests");
             say("with the mouse: " + on + "\nlater: " + rests + "\nwithout it: " + gone);
-            assertTrue(on.contains("01:40:29"), on);
+            assertTrue(on.matches("(?s).*\\d\\d:\\d\\d:\\d\\d.*"), on);
             assertEquals("", gone);
 
             // The same when it has the whole phone.
@@ -153,7 +170,7 @@ class StoreSitesTest {
             }
             on = js(tab(web), shows).getAsString();
             fresh(web, "full-buttons");
-            assertTrue(on.contains("01:40:29"), on);
+            assertTrue(on.matches("(?s).*\\d\\d:\\d\\d:\\d\\d.*"), on);
             web.hover(-5, -5);
             Thread.sleep(4000);
             fresh(web, "full-rests");
@@ -195,14 +212,7 @@ class StoreSitesTest {
         use(Site.TUBI, (web, memory) -> {
             Thread.sleep(3000);
             fresh(web, "home");
-            tab(web).go("https://tubitv.com/movies/667315/coraline");
-            until("the film's page", 20, () -> tab(web).url.contains("/movies/667315"));
-            try {
-                until("it plays", 25, () -> js(tab(web), "[...document.querySelectorAll('video')].some(v=>!v.paused&&v.readyState>2&&v.currentTime>1)").getAsBoolean());
-            } catch (AssertionError e) {
-                say("play by hand: " + tap(web, named("^\\W*play")));
-                until("it plays then", 25, () -> js(tab(web), "[...document.querySelectorAll('video')].some(v=>!v.paused&&v.readyState>2&&v.currentTime>1)").getAsBoolean());
-            }
+            film(web);
             Thread.sleep(3000);
             say(js(tab(web), VIDEO).getAsString());
             moves(web, "film", 0.05, 0.02, 0.95, 0.25);

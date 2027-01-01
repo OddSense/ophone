@@ -50,7 +50,7 @@ public final class Restart {
         return ProcessHandle.current().info().command().orElseGet(() -> Path.of(System.getProperty("java.home"), "bin", "java").toString());
     }
 
-    static List<String> command(String main, List<String> arguments) {
+    public static List<String> command(String main, List<String> arguments) {
         List<String> all = new ArrayList<>();
         all.add(java());
         all.addAll(options(ManagementFactory.getRuntimeMXBean().getInputArguments(), List.of(ProcessHandle.current().info().arguments().orElse(new String[0])), MAC));
@@ -80,7 +80,7 @@ public final class Restart {
     }
 
     /** Fabric writes its name into one of them each time. */
-    static List<String> game(List<String> arguments) {
+    public static List<String> game(List<String> arguments) {
         List<String> all = new ArrayList<>(arguments);
         int at = all.indexOf("--versionType");
         if (at < 0 || at + 1 >= all.size()) return all;

@@ -16,6 +16,7 @@ final class Slider {
         if (part > 0.01F) c.box(x, y - 0.65F, wide * part, 1.3F, 0.65F, color);
         // A wide knob, as they are since everything's made of glass.
         c.box(at - 3.4F, y - 2F, 6.8F, 4.6F, 2.3F, 0x26000000);
+        c.box(at - 3.45F, y - 2.35F, 6.9F, 4.7F, 2.35F, 0x1A000000);
         c.box(at - 3.3F, y - 2.2F, 6.6F, 4.4F, 2.2F, Canvas.WHITE);
     }
 

@@ -23,7 +23,8 @@ import java.util.List;
  * Only saves them when the test runs with -Ppictures=(folder).
  */
 final class Shots {
-    private static final int WIDE = 400, ACROSS = 4;
+    /** How wide one is on the sheet, and how many are next to each other there. */
+    int wide = 400, across = 4;
     final Phone phone;
     final Settings settings;
     final Finger finger;
@@ -63,6 +64,16 @@ final class Shots {
         // Nobody's voice, whatever a test films.
         phone.films.microphone = (rate, ear) -> () -> {
         };
+        // And nothing's ever said out loud on the computer that runs it.
+        phone.siri.kore.other = new Siri.Voice() {
+            @Override
+            public void say(String text, float loud) {
+            }
+
+            @Override
+            public void hush() {
+            }
+        };
         phone.enter(folder.resolve("world"));
         for (int i = 0; i < 300; i++) {
             phone.atlas.tick(client);
@@ -95,19 +106,19 @@ final class Shots {
         if (System.getProperty("pictures") == null) return;
         // Pictures that are still being read are there after a moment.
         finger.pause(120);
-        boolean wide = phone.sideways();
-        Pose pose = wide ? Pose.wide(Finger.WIDTH, Finger.HEIGHT) : Pose.close(Finger.WIDTH, Finger.HEIGHT);
+        boolean sideways = phone.sideways();
+        Pose pose = sideways ? Pose.wide(Finger.WIDTH, Finger.HEIGHT) : Pose.close(Finger.WIDTH, Finger.HEIGHT);
         Vector2f at = mouse == null ? new Vector2f(-1, -1) : pose.show(pose.turn(), mouse.x, mouse.y, 0);
         BufferedImage all = Studio.draw(Finger.WIDTH / Finger.SCALE, Finger.HEIGHT / Finger.SCALE, Finger.SCALE, 0xFF7FA6C9, context -> phone.draw(context, at.x, at.y));
-        Vector2f from = pose.show(pose.turn(), -4, -3, 0), to = pose.show(pose.turn(), Pose.WIDTH + 4, Pose.HEIGHT + 3, 0);
+        Vector2f from = pose.show(pose.turn(), Pose.LEFT - 4, Pose.TOP - 3, 0), to = pose.show(pose.turn(), Pose.right() + 4, Pose.bottom() + 3, 0);
         int x = Math.max(0, (int) Math.min(from.x, to.x)), y = Math.max(0, (int) Math.min(from.y, to.y)), w = Math.min(all.getWidth() - x, (int) Math.abs(to.x - from.x)), h = Math.min(all.getHeight() - y, (int) Math.abs(to.y - from.y));
-        BufferedImage small = new BufferedImage(WIDE, Math.round((float) WIDE * h / w), BufferedImage.TYPE_INT_RGB);
+        BufferedImage small = new BufferedImage(wide, Math.round((float) wide * h / w), BufferedImage.TYPE_INT_RGB);
         Graphics2D g = small.createGraphics();
         g.drawImage(all.getSubimage(x, y, w, h).getScaledInstance(small.getWidth(), small.getHeight(), java.awt.Image.SCALE_AREA_AVERAGING), 0, 0, null);
         g.dispose();
         taken.add(small);
         labels.add(label);
-        if (taken.size() == 2 * ACROSS) save();
+        if (taken.size() == 2 * across) save();
     }
 
     /** One at full size, for details. */
@@ -120,14 +131,14 @@ final class Shots {
     void save() throws Exception {
         String to = System.getProperty("pictures");
         if (to == null || taken.isEmpty()) return;
-        int row = taken.stream().mapToInt(BufferedImage::getHeight).max().orElse(0) + 24, across = Math.min(ACROSS, taken.size());
-        BufferedImage sheet = new BufferedImage(across * (WIDE + 10), (taken.size() + ACROSS - 1) / ACROSS * row, BufferedImage.TYPE_INT_RGB);
+        int row = taken.stream().mapToInt(BufferedImage::getHeight).max().orElse(0) + 24, count = Math.min(across, taken.size());
+        BufferedImage sheet = new BufferedImage(count * (wide + 10), (taken.size() + across - 1) / across * row, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = sheet.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 15));
         g.setColor(Color.WHITE);
         for (int i = 0; i < taken.size(); i++) {
-            int x = i % ACROSS * (WIDE + 10) + 5, y = i / ACROSS * row;
+            int x = i % across * (wide + 10) + 5, y = i / across * row;
             g.drawString(labels.get(i), x + 4, y + 16);
             g.drawImage(taken.get(i), x, y + 22, null);
         }

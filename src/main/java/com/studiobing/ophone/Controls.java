@@ -15,7 +15,13 @@ import java.util.Map;
  */
 final class Controls {
     /** Measured on a real one: how large a control is, how far apart they are, and where the first one starts. */
-    static final float UNIT = 12.55F, GAP = 2.76F, STEP = UNIT + GAP, LEFT = Canvas.MIDDLE - (4 * UNIT + 3 * GAP) / 2, TOP = Canvas.Y + 23.7F;
+    static final float UNIT = 12.55F, GAP = 2.76F, STEP = UNIT + GAP, TOP = Canvas.Y + 23.7F;
+    static float LEFT;
+
+    static {
+        Canvas.fit(() -> LEFT = Canvas.MIDDLE - (4 * UNIT + 3 * GAP) / 2);
+    }
+
     private static final int GLASS = 0x4DB4B4C8, LIT = 0x73C8C8DC;
     private static final int HOLD = 450;
     private final Phone phone;
@@ -380,7 +386,7 @@ final class Controls {
     private void top(Canvas c) {
         float y = Canvas.Y + 6.7F;
         corner(c, editing ? Canvas.Mark.CHECK : Canvas.Mark.PLUS, Canvas.X + 9.4F, y, () -> editing = !editing);
-        if (!editing) corner(c, Canvas.Mark.POWER, Canvas.RIGHT - 9.4F, y, phone::lock);
+        if (!editing) corner(c, Canvas.Mark.POWER, Canvas.RIGHT - (phone.look().front() == Handset.Front.HOLE ? Pane.RAIL + 6 : 9.4F), y, phone::lock);
         // What's else at the top moves down here, with more room for it.
         Look look = phone.look();
         float line = Canvas.Y + 17, x = LEFT + 1;

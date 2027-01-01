@@ -103,7 +103,7 @@ final class HandView {
         Pose pose = Pose.hand(width, height, side(), phone.look(), false);
         Matrix3f turn = pose.turn();
         arm(c, pose, turn, scale);
-        body(c, pose, turn, scale, 0, 0xFF000000 | phone.look().body.color, 11);
+        body(c, pose, turn, scale, 0, 0xFF000000 | phone.look().finish().on(phone.look().handset).metal(), 11);
         body(c, pose, turn, scale, 2, 0xFF0B0B0E, 10);
         glass(c, pose, turn, scale);
 
@@ -122,7 +122,7 @@ final class HandView {
         for (int i = 0; i < xs.length; i++) {
             int corner = i / each;
             double way = Math.PI / 2 * (corner + (i % each) / (each - 1.0) - 1);
-            float px = corner == 0 || corner == 1 ? Pose.WIDTH - in - round : in + round, py = corner == 1 || corner == 2 ? Pose.HEIGHT - in - round : in + round;
+            float px = corner == 0 || corner == 1 ? Pose.right() - in - round : Pose.LEFT + in + round, py = corner == 1 || corner == 2 ? Pose.bottom() - in - round : Pose.TOP + in + round;
             Vector2f at = pose.show(turn, px + (float) Math.cos(way) * round, py + (float) Math.sin(way) * round, 0);
             xs[i] = x + at.x * scale;
             ys[i] = Math.min(y + at.y * scale, y + high);
@@ -146,7 +146,7 @@ final class HandView {
         var client = MinecraftClient.getInstance();
         if (client.player == null) return;
         int side = side();
-        Vector2f hand = pose.show(turn, side < 0 ? 17 : Pose.WIDTH - 17, 100, -Pose.DEPTH);
+        Vector2f hand = pose.show(turn, side < 0 ? (Pose.WIDTH > Pose.HEIGHT ? Pose.MIDDLE_X : Pose.LEFT) + 17 : Pose.right() - 17, Pose.TOP + Pose.HEIGHT * 0.62F, -Pose.DEPTH);
         float across = 4.4F * 15 * pose.scale() * scale / 2, topX = x + hand.x * scale, topY = y + hand.y * scale, end = y + high, lean = side * 0.36F * (end - topY);
         if (topY >= end) return;
         // The shape ends at the picture's own edge.

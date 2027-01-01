@@ -16,7 +16,13 @@ import java.util.List;
 final class CalculatorPage extends Page {
     private static final int GRAY = 0xFF333336, LIGHT = 0xFF5E5E61, ORANGE = 0xFFFF9500, MOST = 60;
     /** The keys, by the middle of the first one. */
-    private static final float SIZE = 15.6F, ACROSS = 17.1F, DOWN = 16, LEFT = Canvas.MIDDLE - 1.5F * ACROSS, FIRST = Canvas.BOTTOM - 17 - 4 * DOWN;
+    private static final float SIZE = 15.6F, ACROSS = 17.1F, DOWN = 16, FIRST = Canvas.BOTTOM - 17 - 4 * DOWN;
+    private static float LEFT;
+
+    static {
+        Canvas.fit(() -> LEFT = Canvas.MIDDLE - 1.5F * ACROSS);
+    }
+
     private static final float LIST = 62;
     /** The same with the small ones above them. */
     private static final float PILL = 15.5F, FLAT = 9.3F, NEXT = 10.35F, UPPER = 101;
@@ -38,6 +44,7 @@ final class CalculatorPage extends Page {
     private final ScienceKeys science = new ScienceKeys(this::keep);
     private final Converter converter;
     private boolean menu;
+    private final Bloom bloom = new Bloom();
     /** When the finger came down on the key that takes the last one away, or 0. */
     private long erases;
     private final Path file;
@@ -248,11 +255,11 @@ final class CalculatorPage extends Page {
                 sign(c, key, x, y, flat ? 0.78F : 1);
             }
         }
-        if (menu) {
-            float y = (flat ? UPPER + 4 * NEXT : FIRST + 4 * DOWN) - SIZE / 2 - 39;
-            Pieces.menu(c, List.of(new Pieces.Choice(Canvas.Mark.CALCULATOR, Canvas.say("calculator.basic"), kind.mode == Mode.BASIC, () -> mode(Mode.BASIC)),
+        if (bloom.go(menu)) {
+            float low = flat ? UPPER + 4 * NEXT : FIRST + 4 * DOWN, across = flat ? PILL : SIZE, high = flat ? FLAT : SIZE;
+            Pieces.menu(c, bloom, new Bloom.Plate(LEFT - across / 2, low - high / 2, across, high, high / 2), List.of(new Pieces.Choice(Canvas.Mark.CALCULATOR, Canvas.say("calculator.basic"), kind.mode == Mode.BASIC, () -> mode(Mode.BASIC)),
                 new Pieces.Choice(Canvas.Mark.KEYPAD, Canvas.say("calculator.scientific"), flat, () -> mode(Mode.SCIENTIFIC)),
-                new Pieces.Choice(Canvas.Mark.SORT, Canvas.say("calculator.convert"), kind.mode == Mode.CONVERT, () -> mode(Mode.CONVERT))), LEFT - SIZE / 2, y, 45, () -> menu = false);
+                new Pieces.Choice(Canvas.Mark.SORT, Canvas.say("calculator.convert"), kind.mode == Mode.CONVERT, () -> mode(Mode.CONVERT))), LEFT - SIZE / 2, low - SIZE / 2 - 39, 45, () -> menu = false);
         }
         converter.above(c, seconds);
         if (list.part > 0) history(c);

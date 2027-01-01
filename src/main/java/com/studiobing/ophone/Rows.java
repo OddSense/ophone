@@ -7,7 +7,16 @@ import org.jspecify.annotations.Nullable;
  * it gets, and then come the rows.
  */
 final class Rows {
-    static final float ROW = 11.6F, SIDE = 3.4F, LEFT = Canvas.X + SIDE, WIDE = Canvas.WIDTH - 2 * SIDE, RIGHT = LEFT + WIDE, ROUND = 5.6F;
+    static final float ROW = 11.6F, SIDE = 3.4F, LEFT = Canvas.X + SIDE, ROUND = 5.6F;
+    static float WIDE, RIGHT;
+
+    static {
+        Canvas.fit(() -> {
+            WIDE = Canvas.WIDTH - 2 * SIDE;
+            RIGHT = LEFT + WIDE;
+        });
+    }
+
     private static final float TEXT = 0.42F, VALUE = 0.4F, PICTURE = 7.6F;
     final Canvas c;
     /** Where the next thing goes. */
@@ -152,6 +161,35 @@ final class Rows {
         words(text, LEFT + 3.6F, WIDE - 13, Canvas.INK);
         if (on) c.mark(Canvas.Mark.CHECK, RIGHT - 8, y + (ROW - 5) / 2, 5, Canvas.BLUE);
         done(LEFT + 3.6F);
+        return this;
+    }
+
+    /** The same for an app, or for all of the phone. */
+    Rows check(@Nullable App app, String text, boolean on, Runnable action) {
+        press(action);
+        float x = LEFT + 2.6F + PICTURE + 2.6F;
+        if (app != null) c.icon(app, LEFT + 2.6F, y + (ROW - PICTURE) / 2, PICTURE);
+        else lead(Canvas.Mark.PHONE, 0xFF8E8E93);
+        words(text, x, RIGHT - x - 10, Canvas.INK);
+        if (on) c.mark(Canvas.Mark.CHECK, RIGHT - 8, y + (ROW - 5) / 2, 5, Canvas.BLUE);
+        done(x);
+        return this;
+    }
+
+    /** The same for an iPhone, with a small one in front of it. */
+    Rows check(Handset what, Finish finish, boolean on, Runnable action) {
+        press(action);
+        float x = LEFT + 2.6F + PICTURE + 2.6F;
+        Bezel.small(c, what, finish, LEFT + 2.6F + PICTURE / 2, y + ROW / 2, 8.8F);
+        words(what.title, x, RIGHT - x - 10, Canvas.INK);
+        if (on) c.mark(Canvas.Mark.CHECK, RIGHT - 8, y + (ROW - 5) / 2, 5, Canvas.BLUE);
+        done(x);
+        return this;
+    }
+
+    /** Room for one that can't be seen. */
+    Rows skip() {
+        y += ROW;
         return this;
     }
 

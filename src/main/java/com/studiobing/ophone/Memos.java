@@ -320,6 +320,24 @@ final class Memos {
         return memo;
     }
 
+    /** Keeps a copy of something that somebody else has said. */
+    void bring(Path from, String title) {
+        later(() -> {
+            try {
+                Files.createDirectories(folder);
+                Path to = Recorder.free(folder, title);
+                Files.copy(from, to);
+                return to.getFileName().toString();
+            } catch (IOException e) {
+                OPhone.LOG.warn("oPhone couldn't keep a voice message: {}", e.getClass().getSimpleName());
+                return "";
+            }
+        }, name -> {
+            if (!name.isEmpty()) phone.island.tell(Canvas.Mark.CHECK, 0xFF30D158, Canvas.say("memo_saved"));
+            refresh();
+        });
+    }
+
     /** Nothing goes on after leaving, or with an empty battery. */
     void rest() {
         stop();

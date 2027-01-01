@@ -3,7 +3,6 @@ package com.studiobing.ophone;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.sound.SoundEvent;
-import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.Util;
 import org.jspecify.annotations.Nullable;
 
@@ -18,54 +17,34 @@ final class Notices {
 
     private static final int SHOWN = 5000, MOST = 40, SLIDE = 180;
     private final Settings settings;
+    private final Tones tones;
     private final List<Notice> all = new ArrayList<>();
     private @Nullable Notice banner;
     private long bannerSince;
     /** How far above its place it is when it's gone, and how far the finger has pushed it there. */
     static final float AWAY = 34;
     float pushed;
+    /** Hears who has told something. */
+    java.util.function.Consumer<App> heard = app -> {
+    };
+    /** Whether the phone isn't ready to tell anything yet. */
+    java.util.function.BooleanSupplier hushed = () -> false;
 
-    Notices(Settings settings) {
+    Notices(Settings settings, Tones tones) {
         this.settings = settings;
+        this.tones = tones;
     }
 
     void post(App app, String key, String title, String text, Runnable open) {
         Notice notice = new Notice(app, key, title, text, System.currentTimeMillis(), open);
         all.addFirst(notice);
+        heard.accept(app);
         while (all.size() > MOST) all.removeLast();
-        if (settings.quiet()) return;
+        if (settings.quiet() || hushed.getAsBoolean()) return;
         banner = notice;
         bannerSince = Util.getMeasuringTimeMs();
         pushed = 0;
-        sound(SoundEvents.BLOCK_NOTE_BLOCK_CHIME.value(), 1.6F, 0.5F);
-        sound(SoundEvents.BLOCK_NOTE_BLOCK_BIT.value(), 0.5F, 0.35F);
-    }
-
-    /** What a call sounds like, by its number in the settings. */
-    static void ring(int which) {
-        switch (which) {
-            case 1 -> {
-                sound(SoundEvents.BLOCK_NOTE_BLOCK_CHIME.value(), 1.2F, 0.7F);
-                sound(SoundEvents.BLOCK_NOTE_BLOCK_CHIME.value(), 1.8F, 0.6F);
-            }
-            case 2 -> {
-                sound(SoundEvents.BLOCK_NOTE_BLOCK_HARP.value(), 1, 0.8F);
-                sound(SoundEvents.BLOCK_NOTE_BLOCK_HARP.value(), 1.5F, 0.7F);
-            }
-            case 3 -> {
-                sound(SoundEvents.BLOCK_NOTE_BLOCK_FLUTE.value(), 1.33F, 0.8F);
-                sound(SoundEvents.BLOCK_NOTE_BLOCK_XYLOPHONE.value(), 1, 0.5F);
-            }
-            case 4 -> {
-                sound(SoundEvents.BLOCK_NOTE_BLOCK_BIT.value(), 1, 0.5F);
-                sound(SoundEvents.BLOCK_NOTE_BLOCK_BIT.value(), 1.5F, 0.4F);
-            }
-            default -> {
-                sound(SoundEvents.BLOCK_NOTE_BLOCK_BELL.value(), 1.2F, 0.7F);
-                sound(SoundEvents.BLOCK_NOTE_BLOCK_CHIME.value(), 1.5F, 0.6F);
-                sound(SoundEvents.BLOCK_NOTE_BLOCK_BIT.value(), 0.5F, 0.35F);
-            }
-        }
+        if (!settings.muted()) tones.alert();
     }
 
     static void sound(SoundEvent sound, float pitch, float loud) {

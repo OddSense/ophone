@@ -18,12 +18,7 @@ import java.util.Locale;
  * just large enough for the window. Capital letters are 7 high, like the ones of the game's font.
  */
 enum Letters {
-    LIGHT, REGULAR, SEMIBOLD, BOLD,
-    /** Only digits, for the clock on the lock screen. */
-    ROUND, SERIF, TALL, SLAB;
-
-    /** What the clock can be written in. */
-    static final Letters[] CLOCKS = {SEMIBOLD, LIGHT, ROUND, SERIF, TALL, SLAB};
+    LIGHT, REGULAR, SEMIBOLD, BOLD;
 
     /** On its own, as each of the letters above needs it before anything else in here is ready. */
     private static final class Sizes {

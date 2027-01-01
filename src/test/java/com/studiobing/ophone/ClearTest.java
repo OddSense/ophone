@@ -21,7 +21,7 @@ class ClearTest {
             shots.take("lock");
             phone.unlock();
             shots.finger.pause(400);
-            for (App app : new App[]{App.CONTACTS, App.PHOTOS, App.MUSIC, App.NOTES, App.CALLS, App.STORE, App.MAPS, App.MESSAGES, App.CLOCK, App.CALENDAR}) {
+            for (App app : new App[]{App.CONTACTS, App.PHOTOS, App.JUKEBOX, App.NOTES, App.CALLS, App.STORE, App.MAPS, App.MESSAGES, App.CLOCK, App.CALENDAR}) {
                 phone.open(app);
                 shots.finger.pause(700);
                 shots.take(app.id);

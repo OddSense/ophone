@@ -28,5 +28,10 @@
 		}
 	}
 	window.Notification = Notification;
+	// Some have their worker show it, which ends up in the same place.
+	if (window.ServiceWorkerRegistration) ServiceWorkerRegistration.prototype.showNotification = function (title, options) {
+		new Notification(title, options);
+		return Promise.resolve();
+	};
 	document.addEventListener('phone-note', (event) => open[event.detail] && open[event.detail].happen('click'));
 })();

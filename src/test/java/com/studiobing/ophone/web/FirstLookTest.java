@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static com.studiobing.ophone.web.ChromeTest.js;
+import static com.studiobing.ophone.web.ChromeTest.shows;
 import static com.studiobing.ophone.web.ChromeTest.tab;
 import static com.studiobing.ophone.web.ChromeTest.until;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -18,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @EnabledIfSystemProperty(named = "live", matches = ".+")
 class FirstLookTest {
     private static final List<List<Site>> GROUPS = List.of(
-        List.of(Site.GEMINI, Site.NETFLIX, Site.CHESS, Site.AMAZON, Site.GMAIL, Site.SPOTIFY),
+        List.of(Site.GEMINI, Site.NETFLIX, Site.CHESS, Site.AMAZON, Site.GMAIL, Site.VOICE, Site.SPOTIFY),
         List.of(Site.SNAPCHAT, Site.PRIME, Site.NYTGAMES, Site.DOORDASH, Site.HULU, Site.YTMUSIC),
         List.of(Site.CAPCUT, Site.DISNEY, Site.ROBLOX, Site.DUOLINGO, Site.MAX),
         List.of(Site.PEACOCK, Site.APPLETV, Site.LIBBY, Site.TWITCH, Site.UBER),
@@ -52,9 +53,9 @@ class FirstLookTest {
                         try {
                             if (was) memory.linked.add(site);
                             in.open(site);
-                            until(site + " opens", 40, () -> tab(in) != null && tab(in).site == site);
+                            until(site + " opens", 40, () -> shows(in, site));
                             Thread.sleep(was ? 9000 : 8000);
-                            until(site + " opens again", 20, () -> tab(in) != null && tab(in).site == site);
+                            until(site + " opens again", 20, () -> shows(in, site));
                             Tab tab = tab(in);
                             // These two show where the computer is.
                             if (!was && site != Site.AMAZON && site != Site.UBER) save(in, site, name);

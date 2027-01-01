@@ -86,6 +86,10 @@ LENS_IN = ('<g transform="translate(15.625 15.625) scale(.06875)"><circle cx="50
            '<g fill="none"><circle cx="500" cy="500" r="370" stroke="url(#round)" stroke-width="46" mask="url(#mv)"/><g mask="url(#mw)"><circle cx="500" cy="500" r="332.500" stroke="#444a72" stroke-width="29"/><circle cx="500" cy="500" r="331" stroke="#b4c6ff" stroke-width="3"/></g>'
            '<path stroke="url(#arc)" stroke-width="16" filter="url(#b4)" d="M140 176A485 485 0 0 1 860 176"/><path stroke="#565b86" stroke-opacity=".6" stroke-width="8" filter="url(#b4)" d="M860 824A485 485 0 0 1 140 824"/></g></g>')
 
+# Two hooks around each other, the second one is the first turned around.
+HEARD = ''.join(f'<path{more} d="M42.800 28.800L34.400 37.600A13.300 13.300 0 0 0 53.200 56.400L56.200 53.200"/>' for more in ('', ' transform="rotate(180 50 50)"'))
+# A line somebody has drawn without lifting the pen.
+SCRIBBLE = 'M23.250 60.700C27 48.500 34.200 34.500 41.600 34.500C51.300 34.500 43.800 54.200 51.300 54.200C58.300 54.200 57.800 39.500 65.400 39.500C73.500 39.500 68.800 53.100 74.700 53.100C79.800 53.100 80 42 88.700 41.100'
 class Layer:
     """One piece of glass. What it darkens with is a color of what's below, as it lets some of that through."""
     def __init__(self, body, dark=None, defs='', frost=0, flat=False, shadow=1.0, wheel=False, edge=1.0, light=None): self.body, self.dark, self.defs, self.frost, self.flat, self.shadow, self.wheel, self.edge, self.light = body, dark, defs, frost, flat, shadow, wheel, edge, max(edge, .5) if light is None else light
@@ -140,6 +144,14 @@ def round_(id, x, y, r, *stops): return f'<radialGradient id="{id}" gradientUnit
 def mist(id, much, more=''): return f'<filter id="{id}" filterUnits="userSpaceOnUse" x="-50" y="-50" width="200" height="200"{more}><feGaussianBlur stdDeviation="{much}"/></filter>'
 SRGB = ' color-interpolation-filters="sRGB"'
 ROSE_IN = round_('in', 50, 50, 41.8, (0, '#ffffff', 0), (.72, '#ffffff', 0), (1, '#ffffff', .1)) + down('out', 8, 92, (0, '#8a8a8b'), (.5, '#555556'), (1, '#4a4a4b')) + mist('red', 1.1)
+# A ruler with two scales, and the dots that the app draws between them, by where they are in the real one of 1024.
+def bars(all, wide, color): return f'<g transform="scale({100 / 1024})" fill="{color}">' + ''.join(f'<rect x="{x - wide / 2}" y="{y1}" width="{wide}" height="{y2 - y1}" rx="{wide / 2}"/>' for x, y1, y2 in all) + '</g>'
+SCALE = [(x, 200, y) for x, y in ((128, 408), (256, 344), (384, 344), (512, 344), (640, 408), (768, 344), (896, 352))] + [(x, y, 824) for x, y in ((110, 680), (311, 616), (512, 680), (713, 616), (914, 680))]
+FINE = [(x, 202, 278) for x in range(192, 833, 128)] + [(110 + 201 * i + 40.2 * k, 746, 822) for i in range(4) for k in range(1, 5)]
+def beads(xs, parts): return ''.join(f'<g transform="translate({x / 10.24:.3f} 50)">' + ''.join(f'<circle r="{r / 10.24:.3f}" fill="{paint}"/>' for r, paint in parts) + '</g>' for x in xs)
+BEADS = (across('a', -2, 2, (0, '#ffff74'), (.42, '#ffff44'), (.58, '#ffe028'), (1, '#ffd420'), y1=-2, y2=2) + across('b', 0, 0, (0, '#ffd009'), (.5, '#efc20b'), (1, '#bf9c10'), y1=-2.93, y2=2.93) +
+         across('c', -.45, .45, (0, '#ffff5c'), (.5, '#ffff4c'), (.52, '#ffda22'), (1, '#ffd41e'), y1=-.45, y2=.45) + across('d', 0, 0, (0, '#eec00e'), (1, '#d8b00e'), y1=-1.17, y2=1.17) +
+         round_('e', 0, 0, 1.4, (0, '#ffd006', 1), (.72, '#ffd006', 1), (1, '#ffd614', 0)))
 def flip(d, x=50): return f'<path d="{d}"/><path transform="translate({2 * x} 0) scale(-1 1)" d="{d}"/>'
 
 # A star with four round tips. Its colors flow into each other like light does.
@@ -151,6 +163,14 @@ MAIL_LEGS = Layer('<path fill="url(#l)" d="M12.200 28.200L28.700 40V76.800A2.700
                   defs=down('l', 30, 80, (0, '#ff4743'), (.4, '#fe423e'), (1, '#fe423e')) + down('r', 30, 78, (0, '#5cd67e'), (.22, '#31c567'), (.38, '#13be61'), (.44, '#0dba6e'), (.53, '#07b296'), (.635, '#02aabd'), (.74, '#1e9fdd'), (.845, '#3993fc'), (1, '#3c90ff')), shadow=0, edge=0)
 MAIL_V = Layer('<path fill="url(#t)" d="M25.630 21.890L49.900 42.100L74.170 21.890A8.150 8.150 0 0 1 84.630 34.510L52.450 61.280A4 4 0 0 1 47.350 61.280L15.170 34.510A8.150 8.150 0 0 1 25.630 21.890z"/>',
                defs=across('t', 12, 88, (0, '#ff6aa8'), (.09, '#ff659f'), (.18, '#ff5779'), (.27, '#fe4952'), (.32, '#fe423f'), (.645, '#fe423e'), (.68, '#fe493c'), (.71, '#fe5736'), (.74, '#fe6b2e'), (.795, '#fe8f1d'), (.855, '#ffb40d'), (.915, '#ffd10a'), (1, '#ffe316')), shadow=0, edge=0)
+
+# A receiver, and a quarter of a circle for what comes out of it. The light runs along the inside of their edges.
+RECEIVER = 'M186 306A194 194 0 0 0 186 582L441 839A194 194 0 0 0 715 839A94 94 0 0 0 717 704L660 647A75 75 0 0 0 554 647L536 665A58 58 0 0 1 454 665L351 561A58 58 0 0 1 351 479L371 459A72 72 0 0 0 371 359L316 303A94 94 0 0 0 186 306z'
+SPEAKER = 'M449 177A52 52 0 0 1 501 125A397 397 0 0 1 898 522A52 52 0 0 1 846 575H501A52 52 0 0 1 449 523z'
+def edged(id, d): return big(f'<clipPath id="c{id}"><path d="{d}"/></clipPath><g clip-path="url(#c{id})" style="isolation:isolate"><path fill="url(#{id})" d="{d}"/><path fill="none" stroke="url(#li)" stroke-width="30" filter="url(#so)" style="mix-blend-mode:plus-lighter" d="{d}"/><path fill="none" stroke="url(#{id})" stroke-width="12" d="{d}"/></g>')
+VOICE_IN = ('<filter id="so" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="2"/></filter>' + across('li', 150, 850, (0, '#343434'), (.45, '#1a1a1a'), (1, '#080808'), y1=150, y2=850))
+RECEIVER_ = Layer(edged('t', RECEIVER), flat=True, defs=VOICE_IN + across('t', 322, 510, (0, '#0dbd65'), (.08, '#06b55d'), (.17, '#04b35b'), (.3, '#0eb36a'), (.45, '#21b985'), (.64, '#3ec0ad'), (.82, '#55c5cd'), (.95, '#6eccef'), (1, '#74cefc'), y1=702, y2=514))
+SPEAKER_ = Layer(edged('t', SPEAKER), flat=True, defs=VOICE_IN + round_('t', 500, 523, 400, (0, '#7cceff'), (.125, '#77cdec'), (.25, '#72ced4'), (.5, '#6ad2a5'), (.75, '#62d77a'), (.82, '#62d875'), (1, '#69de7c')))
 
 SMILE = ('M82.240 44.050C83.950 43.910 87.970 44.270 89.040 45.830C89.530 46.550 89.510 47.510 89.490 48.340C89.390 52.240 87.400 55.730 84.570 58.300C84.050 58.770 83.270 59.540 82.520 59.560C81.810 59.570 81.430 59.010 81.520 58.350C81.680 57.160 85.900 51.310 84.930 48.960C84.120 46.990 76.590 48.720 75.250 48.730C74.510 48.740 73.960 48.350 73.970 47.750C74.010 46.150 78.510 44.650 79.790 44.370C80.610 44.180 81.420 44.110 82.240 44.050z'
          'M11.290 45.390C11.670 45.280 12.010 45.400 12.360 45.550C13.690 46.160 15.080 47.580 16.330 48.430C18.420 49.850 20.600 51.120 22.880 52.220C32.130 56.670 42.830 58.270 53.030 57.790C59.390 57.480 65.700 56.440 71.760 54.460C73.320 53.940 74.880 53.340 76.370 52.640C77.290 52.210 78.180 51.650 79.130 51.290C80.150 50.900 81.110 51.350 81.080 52.250C81.030 53.740 78.120 55.760 76.990 56.570C62.120 67.130 38.610 67.430 22.980 58.370C19.210 56.190 15.870 53.460 12.990 50.190C12.170 49.260 10.670 47.700 10.690 46.390C10.700 45.960 10.830 45.530 11.290 45.390z')
@@ -287,7 +307,28 @@ def puzzle(gap, back):
                  f'<path fill="#ffd84a" opacity=".28" filter="url(#s1)" d="{shape}"/><path fill="#04062a" opacity=".62" filter="url(#s2)" transform="translate(1.500 4.600)" d="{shape}"/><path fill="{gap}" d="{shape}"/>{over}', flat=True, defs=tones + down('board', 0, 100, *back) + mist('s1', 1.8) + mist('s2', .9))
 def pale(much): return [f'fill="#fff" fill-opacity="{v * much:.3f}"' for v in (1, .8, .62, .5, .36)]
 
+# A silverfish in one color, with gaps for its lines. The corners get a little round.
+FISH = ('<mask id="k" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">' + inside('own', 'silverfish') + '</mask>'
+        '<filter id="sm" filterUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><feGaussianBlur stdDeviation=".7"/><feComponentTransfer><feFuncA type="linear" slope="14" intercept="-6.5"/></feComponentTransfer></filter>')
+# A music disc from the game on a jukebox: how large it is, its label, and the hole in that.
+DISC, LABEL, HOLE_ = 37, 14.43, 3.7
+def slice_(turn): return 'M0 0L' + ''.join(f'{DISC * math.cos(math.radians(turn + by)):.2f} {DISC * math.sin(math.radians(turn + by)):.2f}' + (f'A{DISC} {DISC} 0 0 1 ' if by < 0 else 'z') for by in (-25, 25))
+WAX = ('<g transform="translate(50 50)">' + f'<circle r="{DISC}" fill="url(#vinyl)"/>' + ''.join(f'<circle r="{DISC * q:.2f}" fill="none" stroke="#000" stroke-opacity=".38" stroke-width=".55"/>' for q in (.9, .81, .72, .63, .54)) +
+       ''.join(f'<path fill="url(#sheen)" d="{slice_(turn)}"/>' for turn in (-90, 90)) + '</g>')
+VINYL = round_('vinyl', 0, 0, 42, (0, '#44454f'), (.7, '#2b2c34'), (1, '#1a1b20')) + round_('sheen', 0, 0, 42, (0, '#fff', .05), (.55, '#fff', .28), (1, '#fff', .18))
+def around(r): return f'M{50 - r} 50a{r} {r} 0 1 0 {2 * r} 0a{r} {r} 0 1 0 {-2 * r} 0z'
+
 # Drawn after the ones in Apple's store, each as a background and the glass on it.
+SOD = 'abcacbcb', 'bMbdbcMc', 'MsMMcMnb', 'oNopMnoM', 'NmMonpMm', 'pnmMsNon', 'nompOpNo', 'MnsnnOmp'    # a capital letter has a shadow at its top
+def sod(dim=1, clear=None):
+    """The squares in their own colors, darker ones, or as white glass: how bright each kind of them is."""
+    colors = dict(a='#86d562', b='#52a535', c='#6cc349', d='#3c8527', m='#66412c', n='#805539', o='#976746', p='#ad7a54', s='#998f8b', M='#503120', N='#65402a', O='#764d34'); body = ''
+    darker = lambda c: '#' + ''.join(f'{round(int(c[i:i + 2], 16) * dim):02x}' for i in (1, 3, 5))
+    for i, row in enumerate(SOD):
+        for j, kind in enumerate(row):
+            for y, high, one in ((i * 12.5, .88, kind), (i * 12.5 + .88, 11.62, kind.lower())) if kind.isupper() else ((i * 12.5, 12.5, kind),):
+                body += f'<rect x="{j * 12.5}" y="{y}" width="12.5" height="{high}" ' + (f'fill="#fff" fill-opacity="{clear[one.lower()] * (.6 if one.isupper() else 1):.2f}"/>' if clear else f'fill="{darker(colors[one])}"/>')
+    return ('', f'<g shape-rendering="crispEdges">{body}</g>') if not clear else f'<g shape-rendering="crispEdges">{body}</g>'
 APPS = {
     'youtube': (PAPER, [Layer(traced('youtube', '#ff0033'), flat=True), Layer(traced('youtube', None, '#ffffff'), flat=True)]),
     # The white is where both notes are on top of each other, which is why so much of the colors shows.
@@ -318,7 +359,7 @@ APPS = {
     'chatgpt': (plain((0, '#ffffff'), (.5, '#fdfdfd'), (1, '#ebebeb')), [Layer(glyph('brands', 'openai', 79.500, 'url(#t)'), '#000000', fade('t', (0, '#3a3a3a'), (.5, '#1c1c1c'), (1, '#4a4a4a')), shadow=.6, edge=.8)]),
     'claude': (plain((0, '#d97857'), (1, '#da643d')), [Layer(glyph('brands', 'claude', 72.700, '#faf9f5', 2, 0), flat=True)]),
     # The pink one stays, although Apple's own is black on white since iOS 27.2 (the user likes this one better).
-    'music': (plain((0, '#ff3a61'), (.12, '#ff355d'), (.5, '#ff1047'), (.7, '#ff003c'), (1, '#ff0030')), [Layer(big(f'<path fill="url(#t)" d="{NOTE}"/>'), '#ffb3c4', milk('t', 1, .8), edge=.7)]),
+    'applemusic': (plain((0, '#ff3a61'), (.12, '#ff355d'), (.5, '#ff1047'), (.7, '#ff003c'), (1, '#ff0030')), [Layer(big(f'<path fill="url(#t)" d="{NOTE}"/>'), '#ffb3c4', milk('t', 1, .8), edge=.7)]),
     # Three sticks of milky glass, so it's whiter where two of them cross.
     'store': (plain((0, '#0091f5'), (.5, '#0077ec'), (1, '#1a5fe4')), [Layer(f'<path fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="8.700" stroke-linecap="round" d="{line}"/>', '#7cc0ff', shadow=.8, edge=.7)
                                                        for line in ('M18.900 61.900H81.100', 'M44.100 22.500L75.200 76.200', 'M55.900 22.500L24.800 76.200')]),
@@ -334,7 +375,7 @@ APPS = {
     'fitness': (plain((0, '#343434'), (1, '#111111')), FITNESS),
 
     # ---- logos as they come, on their own color
-    'gmail': (PAPER, [MAIL_LEGS, MAIL_V]),
+    'gmail': (PAPER, [MAIL_LEGS, MAIL_V]), 'googlevoice': (PAPER, [RECEIVER_, SPEAKER_]),
     'gemini': (PAPER, [GEMINI]),
     'snapchat': (plain((0, '#fffc00'), (1, '#fffc00')), [Layer(traced('snapchat', '#000000'), flat=True), Layer(traced('snapchat', None, '#ffffff'), flat=True)]),
     'amazon': (plain((0, '#ecbc83'), (1, '#ecbc83')), [parcel('#000000', '#7a4a10')]),
@@ -371,8 +412,36 @@ APPS = {
                                                                      Layer(f'<g {CLAP}><g clip-path="url(#arm)" fill="url(#t)">' + ''.join(f'<path d="M{x} 24.500h9l-7.500 14h-9z"/>' for x in (28, 46, 64, 82)) + '</g></g>', flat=True, defs='<clipPath id="arm"><rect x="17" y="24.500" width="66" height="14" rx="4.500"/></clipPath>' + PLAY),
                                                                      Layer('<rect x="17" y="42" width="66" height="42" rx="9" fill="url(#t)"/>', '#e3a3b8', PLAY, shadow=1.1, edge=.5), Layer(play(48.500, 63, 12.500), flat=True, defs=fade('t', (0, '#ff7a5e'), (1, '#d93282')))]),
     'blocks': (plain((0, '#0b0f4c'), (1, '#3f2282')), [puzzle('#30095f', ((0, '#0b0f4c'), (.26, '#161456'), (.5, '#251a64'), (.75, '#341f74'), (1, '#432688')))]),
+    # The side of a block of grass in eight by eight squares, in the colors of the one in the store, with its thin shadows.
+    'minecraft': (sod(), []),
+    'debugger': (plain((0, '#6be58d'), (1, '#0fa24b')), [Layer('<g filter="url(#sm)"><rect width="100" height="100" fill="#fff" mask="url(#k)"/></g>', defs=FISH)]),
+    'jukebox': (plain((0, '#c58860'), (1, '#7d4a2f')), [Layer(WAX, defs=VINYL, edge=.6, light=1.0, shadow=2.0), Layer(f'<path fill="url(#l)" fill-rule="evenodd" d="{around(LABEL)}{around(HOLE_)}"/>', defs=down('l', 50 - LABEL, 50 + LABEL, (0, '#7dff4d'), (1, '#22c51f')))]),
     # Royal blue, with a cube of three panes of glass.
     'cubit': (plain((0, '#6d92ff'), (.5, '#4169e1'), (1, '#2743b4')), [pane('left', '#cfdbff', '#9fb5ff'), pane('right', '#8fa8ff', '#5f7df2'), pane('top', '#ffffff', '#eaf0ff')]),
+    # Four of Apple's, measured on the ones in the store at the end of 2026.
+    'findmy': (plain((0, '#dadada'), (1, '#bababa')), [
+        Layer('<circle cx="50" cy="50" r="40" fill="url(#t)"/>', '#00a81c', fade('t', (0, '#00d42c'), (1, '#00d42c')), shadow=1.1, edge=.8), Layer('<circle cx="50" cy="50" r="26.300" fill="#00f531"/>', '#00d62a', shadow=0, edge=.8),
+        Layer(f'<path fill="url(#t)" d="M50 50L{spot(50, 50, 40, -29)}A40 40 0 0 1 {spot(50, 50, 40, 29)}z"/>', '#0a9fae', down('t', 10, 40, (0, '#12bf85'), (1, '#0c9dd4')), shadow=0, edge=.9),
+        Layer('<circle cx="50" cy="50" r="12.200" fill="url(#t)"/>', '#cfe9d6', fade('t', (0, '#ffffff'), (1, '#e4f8e6')), shadow=.6, edge=.4), Layer('<circle cx="50" cy="50" r="8.400" fill="#007aff"/>', flat=True)]),
+    'reminders': (WHITE, [part for y, out, light, dark in ((24.8, '#0091ff', '#c2e8ff', '#0073d6'), (50, '#f53b3b', '#ffd0d0', '#cf1f1f'), (75, '#ff9702', '#ffe2b0', '#d97a00')) for part in
+                          (Layer(f'<circle cx="20.400" cy="{y}" r="8.800" fill="{out}"/>', dark, shadow=.8, edge=.7), Layer(f'<circle cx="20.400" cy="{y}" r="4.700" fill="{light}"/>', dark, shadow=.2, edge=.8))] +
+                         [Layer('<g fill="#c7c8c8">' + ''.join(f'<rect x="37.200" y="{y - 1}" width="50.800" height="2" rx="1"/>' for y in (24.9, 50, 75)) + '</g>', flat=True)]),
+    'wallet': (plain((0, '#333333'), (1, '#121212')), [
+        Layer('<rect x="12.600" y="21.900" width="74.800" height="56" rx="8.200" fill="#e4dfd3"/>', '#0a0a0a', shadow=1.2, edge=1.0),
+        Layer('<rect x="17.200" y="26.600" width="65.600" height="40" rx="4" fill="url(#t)"/>', '#0074c8', down('t', 26, 34, (0, '#00b4ff'), (1, '#009fe8')), shadow=.4, edge=.7), Layer('<rect x="17.200" y="33.800" width="65.600" height="36" rx="4" fill="#ffc600"/>', '#d99b00', shadow=.4, edge=.8),
+        Layer('<rect x="17.200" y="41.500" width="65.600" height="32" rx="4" fill="url(#t)"/>', '#c22c14', down('t', 41, 62, (0, '#ff6a4c'), (1, '#fb3c1c')), shadow=.4, edge=.7),
+        Layer('<path fill="url(#t)" d="M12.600 50H31.200C41.400 50 41.200 61.300 50 61.300S58.600 50 68.800 50H87.400V69.700A8.200 8.200 0 0 1 79.200 77.900H20.800A8.200 8.200 0 0 1 12.600 69.700z"/>', '#a2897f', down('t', 50, 78, (0, '#e5d6cb'), (1, '#cdb0a6')), shadow=0, edge=1.0)]),
+    'shazam': (WHITE, [Layer('<circle cx="50" cy="50" r="40" fill="url(#t)"/>', '#0a78e0', fade('t', (0, '#52a8ff'), (.75, '#148dff'), (1, '#2b9bff')), shadow=.8, edge=.6), Layer(f'<g fill="none" stroke="url(#t)" stroke-width="8.700" stroke-linecap="round">{HEARD}</g>', '#8fc4f5', down('t', 24, 76, (0, '#ffffff'), (1, '#e2f2ff')), shadow=.6, edge=.5)]),
+    'measure': (plain((0, '#313131'), (1, '#131313')), [
+        Layer(bars(FINE, 12, '#777777'), shadow=.5, edge=0, light=0), Layer(bars(SCALE, 16, '#ffffff'), shadow=.9, edge=0, light=0),
+        Layer('<g filter="url(#s)" transform="translate(.8 1)" opacity=".3">' + beads((110, 914), ((31, '#000'),)) + beads(range(192, 833, 64), ((12, '#000'),)) + '</g>', flat=True, defs=mist('s', 1)),
+        Layer(beads((110, 914), ((30, 'url(#b)'), (24, 'url(#a)'), (14.3, 'url(#e)'))) + beads(range(192, 833, 64), ((12, 'url(#d)'), (6.2, 'url(#c)'))), flat=True, defs=BEADS)]),
+    # Two pieces of clear glass on top of each other, and a line that shines.
+    'freeform': (plain((0, '#00638a'), (.45, '#005069'), (.8, '#003f4d'), (1, '#003846')), [
+        Layer('<rect x="31.900" y="12.700" width="55.200" height="56" rx="13.200" fill="url(#t)"/>', '#0b8ba4', down('t', 12, 69, (0, '#12a4be', .8), (1, '#23a0b2', .8)), shadow=.7, edge=.5, light=.75),
+        Layer('<circle cx="41.500" cy="58" r="29.300" fill="url(#t)"/>', '#009fb6', '<linearGradient id="t" gradientUnits="userSpaceOnUse" x1="24" y1="34" x2="56" y2="86"><stop offset="0" stop-color="#00c2d8" stop-opacity=".88"/><stop offset="1" stop-color="#009db4" stop-opacity=".88"/></linearGradient>', shadow=.8, edge=.5, light=.8),
+        Layer(f'<clipPath id="c"><circle cx="41.500" cy="58" r="28.600"/></clipPath><rect clip-path="url(#c)" x="32.600" y="13.400" width="53.800" height="54.600" rx="12.500" fill="#58e0ee" fill-opacity=".2"/>', flat=True),
+        Layer(f'<path fill="none" stroke="url(#t)" stroke-width="6.500" stroke-linecap="round" stroke-linejoin="round" d="{SCRIBBLE}"/>', '#86eef2', down('t', 31, 64, (0, '#a6ffff'), (1, '#d2ffff')), shadow=.9, edge=.35, light=1.0)]),
 }
 
 # ---------------------------------------------------------------- the two other looks of every app: on black, and as white glass
@@ -382,8 +451,14 @@ NIGHT = plain((0, '#313131'), (1, '#141414'))
 # In the dark, a white glyph takes the color that was behind it: one color for all layers, or one for each (None stays as it is). Something else than colors
 # is a whole other picture, like in APPS.
 EVENING = {
+    'minecraft': (sod(.84), None),
+    # A black disc would get lost on black, so its brown only gets darker.
+    'debugger': ('#6df094', '#1fbf5a'), 'jukebox': (plain((0, '#6b4531'), (1, '#3b2418')), [None, None]),
+    'findmy': (plain((0, '#3a3a3c'), (1, '#1c1c1e')), None), 'reminders': (NIGHT, [None, None, None, None, None, None, ('#6b6b70', '#6b6b70')]), 'wallet': (plain((0, '#262626'), (1, '#070707')), None), 'shazam': (NIGHT, None),
+    'measure': (plain((0, '#262626'), (1, '#070707')), None),
+    'freeform': (plain((0, '#12323d'), (1, '#06181f')), None),
     'youtube': [None, ('#ffffff', '#f1f1f3')], 'discord': ('#8d96ff', '#5b67f5'), 'settings': ('#c9c9ce', '#8e8e94'), 'calls': ('#5ff57a', '#25d244'), 'messages': ('#5ff57a', '#25d244'), 'chatgpt': ('#ffffff', '#e9e9ed'), 'claude': ('#e58a68', '#d9643d'),
-    'music': ('#ff5474', '#ff1540'), 'store': ('#4fdcff', '#2f8dff'), 'instagram': 'dawn', 'calculator': [('#5a5a5e', '#444447'), None, None, None], 'maps': (plain((0, '#48484b'), (1, '#2c2c2e')), None),
+    'applemusic': ('#ff5474', '#ff1540'), 'store': ('#4fdcff', '#2f8dff'), 'instagram': 'dawn', 'calculator': [('#5a5a5e', '#444447'), None, None, None], 'maps': (plain((0, '#48484b'), (1, '#2c2c2e')), None),
     'notes': (NIGHT, [None, None, ('#6b6b70', '#6b6b70')]), 'tiktok': (plain((0, '#1a1a1a'), (1, '#000000')), None),
     'clock': (NIGHT, [Layer(DIAL.format(ink='#f2f2f4', dim='#6b6b70'), flat=True)]),
     'contacts': (plain((0, '#3c3c3e'), (1, '#1d1d1f')), person('#6e6e73', '#7a7a80', '#68686d', '#f2f2f7', .35)), 'fitness': (plain((0, '#1f1f1f'), (1, '#050505')), None), 'libby': (NIGHT, reader('#c2215a', '#000000')), 'duolingo': (NIGHT, owl('#7bd80f')), 'disney': (NIGHT, [signed('url(#t)')]), 'peacock': (NIGHT, None), 'nytgames': (plain((0, '#000000'), (1, '#000000')), [crossword('#0a0a0b', '#8e8e93', '#6e6e73'), TIMES]),
@@ -413,10 +488,13 @@ DASH_CLEAR = (cut('a', f'<path stroke="#000" stroke-width="8" stroke-linejoin="r
 
 # How bright each layer is as white glass: 0 cuts a hole, None leaves it out, and light on light gets brighter in '+' ones. One number is for all layers.
 CLEAR = {
+    'jukebox': cut('dd', f'<circle cx="50" cy="50" r="{LABEL + 1.5}"/>') + f'<circle cx="50" cy="50" r="{DISC}" fill="#fff" fill-opacity=".72" mask="url(#dd)"/><path fill="#fff" fill-rule="evenodd" d="{around(LABEL)}{around(HOLE_)}"/>',
+    'findmy': '<g fill="#fff"><path fill-opacity=".42" fill-rule="evenodd" d="M10 50a40 40 0 1 0 80 0a40 40 0 1 0 -80 0zM23.700 50a26.300 26.300 0 1 1 52.600 0a26.300 26.300 0 1 1 -52.600 0z"/><path fill-opacity=".62" fill-rule="evenodd" d="M23.700 50a26.300 26.300 0 1 0 52.600 0a26.300 26.300 0 1 0 -52.600 0zM37.800 50a12.200 12.200 0 1 1 24.400 0a12.200 12.200 0 1 1 -24.400 0z"/>' + f'<path fill-opacity=".5" d="M{spot(50, 50, 12.2, -29)}L{spot(50, 50, 40, -29)}A40 40 0 0 1 {spot(50, 50, 40, 29)}L{spot(50, 50, 12.2, 29)}A12.200 12.200 0 0 0 {spot(50, 50, 12.2, -29)}z"/>' + '<circle cx="50" cy="50" r="9"/></g>',
+    'minecraft': sod(clear=dict(a=.96, c=.88, b=.76, d=.62, s=.66, p=.5, o=.42, n=.34, m=.22)), 'measure': [.5, 1, None, .8], 'freeform': [.36, .52, .7, 1], 'reminders': [.9, 0, .9, 0, .9, 0, .55], 'wallet': [.4, .55, .7, .85, .95], 'shazam': [.5, 1],
     'snapchat': [None, 1], 'cubit': [.62, .36, 1], 'clips': [1, .3, .97, 0], 'youtube': [.95, 0], 'tiktok': [.5, .5, 1], 'photos': '+.52', 'store': '+.68', 'settings': [.5, 1], 'weather': [.62, .97], 'maps': [.34, .34, .62, .3, .62, .42, .95, 0], 'notes': [.95, None, .75], 'calculator': [.95, .28, .06, .4],
     'camera': '<circle cx="50" cy="50" r="37.500" fill="none" stroke="#fff" stroke-width="5"/><circle cx="50" cy="50" r="31" fill="#fff" fill-opacity=".3"/><circle cx="50" cy="50" r="15" fill="#fff" fill-opacity=".62"/><path d="M31 44A20 20 0 0 1 44 31" fill="none" stroke="#fff" stroke-width="4.500" stroke-linecap="round"/>',
     'clock': DIAL.format(ink='#fff', dim='rgba(255,255,255,.62)'), 'compass': '<circle cx="50" cy="50" r="41.700" fill="#fff" fill-opacity=".1" stroke="#fff" stroke-opacity=".4" stroke-width=".6"/>' + rose('#fff', 'rgba(255,255,255,.45)', 'rgba(255,255,255,.5)') + TIP.replace('#ff4044', '#fff'), 'memos': [.62, 1, .85], 'contacts': '<circle cx="43.750" cy="50" r="31.600" fill="#fff" fill-opacity=".38"/><path fill="#fff" d="M19.900 70.800A35.500 35.500 0 0 1 67.600 70.800A31.650 31.650 0 0 1 19.900 70.800z"/><ellipse cx="43.850" cy="42.500" rx="12.850" ry="13.400" fill="#fff"/><path fill="#fff" fill-opacity=".9" d="M87.500 0H100V33.350H87.500z"/><path fill="#fff" fill-opacity=".62" d="M87.500 33.350H100V66.600H87.500z"/><path fill="#fff" fill-opacity=".38" d="M87.500 66.600H100V100H87.500z"/>',
-    'gmail': [.62, 1], 'ytmusic': [.5, 1], 'twitch': [.45, 1], 'fitness': RINGS_CLEAR, 'nytgames': CROSS_CLEAR, 'amazon': PARCEL_CLEAR, 'gemini': down('t', 12, 88, (0, '#fff'), (1, '#fff', .72)) + f'<g fill="url(#t)">{STAR}</g>',
+    'gmail': [.62, 1], 'googlevoice': big(f'<g fill="#fff"><path d="{RECEIVER}"/><path fill-opacity=".55" d="{SPEAKER}"/></g>'), 'ytmusic': [.5, 1], 'twitch': [.45, 1], 'fitness': RINGS_CLEAR, 'nytgames': CROSS_CLEAR, 'amazon': PARCEL_CLEAR, 'gemini': down('t', 12, 88, (0, '#fff'), (1, '#fff', .72)) + f'<g fill="url(#t)">{STAR}</g>',
     'duolingo': OWL_CLEAR, 'libby': READER_CLEAR, 'peacock': PEACOCK_CLEAR, 'chess': [None, .5, .9, 1], 'netflix': [.55, None, 1], 'geometry': DASH_CLEAR, 'blocks': '<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><rect width="100" height="100" fill="#fff"/><path fill="#000" d="M22 13.600H96.700V40.400H72.400V64.700H46.300V40.400H22z"/></mask>' + '<g mask="url(#m)">{}</g>{}'.format(*bricks(lambda kind: pale(.62), pale(1.150))),
 }
 
@@ -489,6 +567,12 @@ def head(x, y, r, turn, way):
 TEN = line(arc(256, 272, 188, 10, 318)) + head(256, 272, 188, 2, -1)
 CELL_ = '<path fill-rule="evenodd" d="M96 140H372A68 68 0 0 1 440 208V304A68 68 0 0 1 372 372H96A68 68 0 0 1 28 304V208A68 68 0 0 1 96 140zM98 172A38 38 0 0 0 60 210V302A38 38 0 0 0 98 340H370A38 38 0 0 0 408 302V210A38 38 0 0 0 370 172z"/><path d="M460 208C480 214 492 233 492 256S480 298 460 304z"/>'
 DRAWN = {
+    # Seen from the front: two eyepieces, two barrels, and what holds them together.
+    'binoculars': (lambda half: half + '<g transform="translate(512 0) scale(-1 1)">' + half + '</g><path d="M214 196H298V304H214z"/>')('<path d="M148 70H198A22 22 0 0 1 220 92V122H126V92A22 22 0 0 1 148 70z"/><path d="M122 146H220V318H36L86 172A38 38 0 0 1 122 146z"/><path d="M32 342H220V398A42 42 0 0 1 178 440H74A42 42 0 0 1 32 398z"/>'),
+    # The three keys of the camera's Siri, measured on Apple's: a question, Siri itself, and looking something up.
+    'ask': '<g transform="translate(-256.400 -272.500) scale(1.830)"><path d="M203 183H357A36 36 0 0 1 393 219V317A36 36 0 0 1 357 353H271L230 393A4 4 0 0 1 223 390V353H203A36 36 0 0 1 167 317V219A36 36 0 0 1 203 183z" fill="none" stroke="#000" stroke-width="20" stroke-linejoin="round"/><path d="M224 245H334M224 291H298" fill="none" stroke="#000" stroke-width="12.500" stroke-linecap="round"/></g>',
+    'siri-ring': '<g transform="translate(-116.300 -116.300) scale(1.311)"><path fill-rule="evenodd" d="M284 101A183 183 0 1 1 284 467A183 183 0 1 1 284 101zM135 255C135 185 200 133 282 133C365 133 430 190 430 250C430 290 410 317 380 317C330 317 290 271 230 271C190 271 170 290 152 290C141 290 135 275 135 255zM170 352C170 322 195 302 226 302C275 302 320 345 385 346C398 346 403 355 403 366C398 405 345 437 282 437C215 437 170 400 170 352z"/></g>',
+    'look-up': '<mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="560" height="560"><rect width="560" height="560" fill="white"/><circle cx="363" cy="340" r="63" fill="black"/><path d="M363 340L425 402" stroke="black" stroke-width="42" stroke-linecap="round"/></mask><g transform="translate(-228 -236) scale(1.660)"><g mask="url(#gap)"><rect x="159" y="189" width="244" height="188" rx="24" fill="none" stroke="#000" stroke-width="18"/><circle cx="234" cy="258" r="26.500"/><path d="M160 344L203 307Q214 298 225 307L248 327L304 283Q318 272 332 283L403 340V377H160z"/></g><circle cx="363" cy="340" r="42" fill="none" stroke="#000" stroke-width="14.500"/><path d="M393 370L429 406" fill="none" stroke="#000" stroke-width="18.500" stroke-linecap="round"/></g>',
     'more': ''.join(f'<circle cx="{x}" cy="256" r="50"/>' for x in (92, 256, 420)),
     'undo': UTURN, 'redo': f'<g transform="translate(512 0) scale(-1 1)">{UTURN}</g>',
     'flashlight': '<rect x="152" y="24" width="208" height="58" rx="24"/><path fill-rule="evenodd" d="M152 106H360V128C360 184 316 196 316 252V452A36 36 0 0 1 280 488H232A36 36 0 0 1 196 452V252C196 196 152 184 152 128zM256 232A24 24 0 0 0 232 256V304A24 24 0 0 0 280 304V256A24 24 0 0 0 256 232z"/>',
@@ -520,6 +604,27 @@ DRAWN |= {
     'plane': line('M446 70L64 212C50 218 50 238 64 244L222 302L280 460C286 474 306 474 312 460L460 84C464 74 456 66 446 70zM222 302L336 188'),
     'comment': line('M256 74C148 74 64 148 64 242C64 294 90 338 130 370C132 398 120 424 102 442C142 442 180 426 208 404C223 408 239 410 256 410C364 410 448 336 448 242S364 74 256 74z'),
 }
+DRAWN |= {
+    'chest': '<path fill-rule="evenodd" d="M132 84H380A84 84 0 0 1 464 168V232H308V212A24 24 0 0 0 284 188H228A24 24 0 0 0 204 212V232H48V168A84 84 0 0 1 132 84zM48 264H204V292A24 24 0 0 0 228 316H284A24 24 0 0 0 308 292V264H464V392A36 36 0 0 1 428 428H84A36 36 0 0 1 48 392zM236 220H276V284H236z"/>',
+    'heard': f'<g transform="scale(5.12) translate(50 50) scale(1.75) translate(-50 -50)" fill="none" stroke="#000" stroke-width="8.700" stroke-linecap="round">{HEARD}</g>',
+    'slow': ''.join(f'<circle cx="{256 + 200 * math.sin(math.radians(i * 15)):.1f}" cy="{256 - 200 * math.cos(math.radians(i * 15)):.1f}" r="{13 if i % 2 else 17}"/>' for i in range(24)) + '<circle cx="256" cy="256" r="122" fill="none" stroke="#000" stroke-width="32"/>',
+    'pano': line('M52 128C180 172 332 172 460 128V384C332 340 180 340 52 384z') + line('M150 256H362M306 200L362 256L306 312'),
+    'portrait': line('M64 176V112A48 48 0 0 1 112 64H176M336 64H400A48 48 0 0 1 448 112V176M448 336V400A48 48 0 0 1 400 448H336M176 448H112A48 48 0 0 1 64 400V336') + '<circle cx="256" cy="206" r="62"/><path d="M256 286C326 286 368 322 368 366C368 380 358 388 344 388H168C154 388 144 380 144 366C144 322 186 286 256 286z"/>',
+    'depth': '<circle cx="256" cy="256" r="206" fill="none" stroke="#000" stroke-width="32"/>' + '<path d="M352 128C300 118 268 150 258 206L254 228H212V262H248L228 372C222 404 208 414 184 408L176 440C226 452 258 430 268 376L289 262H336V228H295L299 206C305 170 318 156 346 162z"/>',
+    'sos': ''.join(f'<path transform="translate({x} 0)" fill="none" stroke="#000" stroke-width="38" stroke-linecap="round" d="M138 196C130 172 108 160 84 162C52 165 34 188 40 214C52 258 136 246 144 298C150 330 122 352 88 352C60 352 38 338 32 312"/>' for x in (0, 336)) + '<ellipse cx="256" cy="257" rx="62" ry="94" fill="none" stroke="#000" stroke-width="38"/>',
+    'radar': ''.join(line(arc(256, 300, r, -52, 52)) for r in (230, 150)) + '<circle cx="256" cy="300" r="58"/>',
+    'trade': line('M60 176H420M332 88L420 176L332 264') + line('M452 336H92M180 248L92 336L180 424'),
+}
+# What a Live Photo can do: rings around a moment, and its three ways to play. A line through the first one takes a gap with it.
+def rings(): return '<circle cx="256" cy="256" r="50"/><circle cx="256" cy="256" r="118" fill="none" stroke="#000" stroke-width="32"/>' + ''.join(f'<circle cx="{256 + 206 * math.sin(math.radians(i * 10)):.1f}" cy="{256 - 206 * math.cos(math.radians(i * 10)):.1f}" r="11.500"/>' for i in range(36))
+DRAWN |= {
+    'live': rings(),
+    'live-off': '<mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="white"/><path d="M86 62L470 446" stroke="black" stroke-width="44"/></mask><g mask="url(#cut)">' + rings() + '</g>' + line('M64 64L448 448'),
+    'loop': line('M256 256C214 196 176 158 128 158A98 98 0 0 0 128 354C176 354 214 316 256 256C298 196 336 158 384 158A98 98 0 0 1 384 354C336 354 298 316 256 256z'),
+    'bounce': line('M72 256H440M168 160L72 256L168 352M344 160L440 256L344 352'),
+    'exposure': line(arc(256, 256, 206, -62, 74)) + line(arc(256, 256, 206, 118, 232)) + line(arc(256, 256, 124, 20, 172)) + line(arc(256, 256, 124, 214, 318)) + '<circle cx="256" cy="256" r="48"/>',
+    'sticker': line('M288 448H160A96 96 0 0 1 64 352V160A96 96 0 0 1 160 64H352A96 96 0 0 1 448 160V288') + line('M288 448C288 448 288 404 288 372A84 84 0 0 1 372 288H448C448 330 330 448 288 448z'),
+}
 MARKS = [('chevron-back', 0, 56), ('chevron-forward', 0, 56), ('volume-high', 0, 40), ('volume-mute', 0, 40), ('add', 0, 52), ('close', 0, 52), ('checkmark', 0, 56), ('search', 0, 44), ('arrow-up', 0, 60), ('call', 0, 32),
          ('call', 135, 32), ('mic', 0, 40), ('mic-off', 0, 40), ('location', 0, 32), ('navigate', 0, 32), ('sync', 0, 40), ('trash-outline', 0, 36), ('moon', 0, 32), ('notifications', 0, 32), ('refresh', 0, 44),
          ('skull', 0, 32), ('home', 0, 32), ('share-outline', 0, 36), ('create-outline', 0, 36), ('time', 0, 32), ('person', 0, 32), ('arrow-forward', 135, 56), ('arrow-forward', -45, 56), ('list', 0, 44), ('arrow-forward', 0, 52),
@@ -536,7 +641,11 @@ MARKS = [('chevron-back', 0, 56), ('chevron-forward', 0, 56), ('volume-high', 0,
          ('map', 0, 32), ('split', 0, 32), ('settings-sharp', 0, 32), ('shield-checkmark', 0, 32), ('filter', 0, 42), ('swap-vertical', 0, 42), ('hide-list', 0, 40), ('jump', 0, 42), ('sword', 0, 32), ('pickaxe', 0, 32), ('gift', 0, 32), ('newspaper', 0, 32), ('briefcase', 0, 32),
          ('orb', 0, 32), ('flash-off', 0, 32), ('stand', 0, 32), ('aa', 0, 32), ('quote', 0, 32), ('back-10', 0, 34), ('forward-10', 0, 34),
          ('paw', 0, 32), ('fast-food', 0, 32), ('football', 0, 32), ('car', 0, 32), ('bulb', 0, 32), ('flag', 0, 32),
-         ('plane', 0, 34), ('comment', 0, 34)]
+         ('plane', 0, 34), ('comment', 0, 34), ('ask', 0, 32), ('siri-ring', 0, 32), ('look-up', 0, 32),
+         ('swap-horizontal', 0, 40), ('card', 0, 32), ('cube', 0, 32), ('warning', 0, 32), ('medkit', 0, 32), ('ear', 0, 32), ('recording', 0, 32), ('aperture', 0, 32), ('flask', 0, 32), ('leaf', 0, 32), ('locate', 0, 32), ('musical-notes', 0, 32), ('receipt', 0, 32), ('fish', 0, 32), ('bag', 0, 32),
+         ('pulse', 0, 36), ('stats-chart', 0, 32), ('wallet', 0, 32), ('exit', 0, 32), ('hand-left', 0, 32), ('storefront', 0, 32), ('egg', 0, 32), ('scan', 0, 36), ('radio', 0, 32), ('boat', 0, 32), ('play-circle', 0, 32), ('bonfire', 0, 32), ('construct', 0, 32), ('checkbox', 0, 32), ('cash', 0, 32),
+         ('chest', 0, 32), ('heard', 0, 32), ('slow', 0, 32), ('pano', 0, 34), ('portrait', 0, 36), ('depth', 0, 32), ('sos', 0, 32), ('radar', 0, 36), ('trade', 0, 44),
+         ('live', 0, 32), ('live-off', 0, 32), ('loop', 0, 40), ('bounce', 0, 40), ('exposure', 0, 34), ('sticker', 0, 36), ('eight-ball', 0, 0), ('pawn', 0, 0), ('four', 0, 0), ('binoculars', 0, 32)]
 
 def cloud(x, y, size, top='#ffffff', bottom='#d9e6f4', id='c'):
     return fade(id, (0, top), (1, bottom)), f'<g transform="translate({x} {y}) scale({size / 60})"><path fill="url(#{id})" d="M14 38a13 13 0 0 1-.9-25.970A18 18 0 0 1 47.500 9.500 14.500 14.500 0 0 1 47 38z"/></g>'
@@ -671,27 +780,14 @@ def symbols():
     print(all, 'symbols in', rows, 'rows')
     return moves
 
-# ---------------------------------------------------------------- the wallpaper: soft waves in the colors of a Minecraft evening, and the sky of the weather app
+# ---------------------------------------------------------------- the wallpapers that were there first (the others are drawn in walls/), and the sky of the weather app
 
 def noise(image, much, seed):
     """Without it, slow changes of color show steps."""
     a = np.asarray(image.convert('RGB')).astype(float) + np.random.default_rng(seed).normal(0, much, (image.height, image.width, 1))
     return Image.fromarray(np.clip(a + .5, 0, 255).astype('uint8'))
 
-def wallpaper():
-    w, h = 432, 936
-    waves = [('M-60 520C80 400 200 640 500 440V1000H-60z', '#5b4bd6', '#27348b'), ('M-60 610C120 500 240 760 500 560V1000H-60z', '#a04fd0', '#3b2f9e'),
-             ('M-60 700C100 610 280 830 500 660V1000H-60z', '#ee5a8f', '#6a2fa8'), ('M-60 800C140 700 260 900 500 760V1000H-60z', '#ff9152', '#c93f86')]
-    defs = fade('sky', (0, '#16244f'), (.35, '#2f5bb8'), (.62, '#8ea4e8'), (1, '#f0b7c9')) + ''.join(fade(f'w{i}', (0, a), (1, b), x2=.35) for i, (_, a, b) in enumerate(waves))
-    defs += '<radialGradient id="glow"><stop offset="0" stop-color="#fff3d6" stop-opacity=".95"/><stop offset=".25" stop-color="#ffdca8" stop-opacity=".5"/><stop offset="1" stop-color="#ffb98a" stop-opacity="0"/></radialGradient><filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="14"/></filter>'
-    body = f'<rect width="{w}" height="{h}" fill="url(#sky)"/><circle cx="300" cy="470" r="230" fill="url(#glow)"/>'
-    for i, (path, _, _) in enumerate(waves):
-        body += f'<path d="{path}" fill="#1c1450" opacity=".35" filter="url(#soft)" transform="translate(0 -10)"/><path d="{path}" fill="url(#w{i})"/>'
-    picture = shoot(f'<svg width="{w}" height="{h}" viewBox="0 0 {w} {h}"><defs>{defs}</defs>{body}</svg>', w, h, 2).resize((w, h), Image.LANCZOS)
-    noise(picture, .7, 4).save(os.path.join(OUT, 'wallpaper.png'), optimize=True)
-    return noise(picture, .7, 4)
-
-# The other wallpapers: calm at the top, where the clock is, on a canvas of 432 x 936.
+# Calm at the top, where the clock is, on a canvas of 432 x 936.
 W, H = 432, 936
 def smooth(seed, count, lo=0, hi=1, long=W, soft=1.0):
     """A line that goes up and down softly, one number for each pixel."""
@@ -844,12 +940,12 @@ def prism():
 
 WALLS = {'aurora': aurora, 'nether': nether, 'theend': theend, 'ocean': ocean, 'cherry': cherry, 'deepdark': deepdark, 'desert': desert, 'mountains': mountains, 'glass': glass_ribbons, 'midnight': midnight, 'prism': prism}
 def walls(names=None):
-    folder = os.path.join(OUT, 'wall'); os.makedirs(folder, exist_ok=True)
-    for i, (name, draw) in enumerate({'evening': wallpaper, **WALLS}.items()):
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'walls')); from walls import put
+    for i, (name, draw) in enumerate(WALLS.items(), 1):
         if names and name not in names: continue
         picture = draw()
         if not isinstance(picture, Image.Image): picture = noise(Image.fromarray(np.clip(picture[..., :3] * 255 + .5, 0, 255).astype('uint8')), .55, i)
-        picture.save(os.path.join(folder, name + '.png'), optimize=True)
+        put(picture, name, os.path.join(OUT, 'wall'))
 
 def siri():
     """A ball of glass with ribbons of light in it, on nothing."""
@@ -934,12 +1030,24 @@ def albums():
         x, y = i % 4 * size * 2, i // 4 * size * 2
         noise(sheet.crop((x, y, x + size * 2, y + size * 2)).resize((size, size), Image.LANCZOS), .5, i).save(os.path.join(folder, name + '.png'), optimize=True)
 
-STEPS = {'apps': apps, 'symbols': symbols, 'walls': walls, 'sky': sky, 'albums': albums, 'siri': siri}
+# ---------------------------------------------------------------- the disc in the jukebox app: the one on its icon, but gray, as the phone gives it the color of the disc from the game
+
+def disc():
+    size, wide = 512, math.pi / 8
+    def slice(turn): return 'M50 50' + ''.join(f'L{50 + 70 * math.cos(turn + by):.2f} {50 + 70 * math.sin(turn + by):.2f}' for by in (-wide, 0, wide)) + 'z'
+    body = ('<rect width="100" height="100" fill="url(#wax)"/>' + ''.join(f'<path d="{slice(turn)}" fill="url(#light)" filter="url(#soft)"/>' for turn in (-math.pi / 3, math.pi * 2 / 3)) +
+            ''.join(f'<circle cx="50" cy="50" r="{r}" fill="none" stroke="#000" stroke-opacity=".3" stroke-width=".6"/>' for r in (46.5, 43, 39.5, 36, 32.5, 29)))
+    defs = ('<radialGradient id="wax" gradientUnits="userSpaceOnUse" cx="50" cy="50" r="50"><stop offset="0" stop-color="#8a8a8a"/><stop offset=".8" stop-color="#7c7c7c"/><stop offset="1" stop-color="#666"/></radialGradient>'
+            '<radialGradient id="light" gradientUnits="userSpaceOnUse" cx="50" cy="50" r="50"><stop offset="0" stop-color="#fff" stop-opacity=".1"/><stop offset=".6" stop-color="#fff" stop-opacity=".62"/><stop offset="1" stop-color="#fff" stop-opacity=".45"/></radialGradient>'
+            '<filter id="soft"><feGaussianBlur stdDeviation="1.6"/></filter>')
+    noise(shoot(svg(0, 0, size, defs, body, 'wax'), size, size, 2).resize((size, size), Image.LANCZOS), .4, 24).convert('L').convert('RGB').save(os.path.join(OUT, 'disc.png'), optimize=True)
+
+STEPS = {'apps': apps, 'symbols': symbols, 'walls': walls, 'sky': sky, 'albums': albums, 'siri': siri, 'disc': disc}
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True); names = sys.argv[1:]
     for name in names:
-        if name not in STEPS and name not in APPS and name not in WALLS and name != 'evening': sys.exit(f'There is no {name}. Steps: {", ".join(STEPS)}, or names of apps and wallpapers')
+        if name not in STEPS and name not in APPS and name not in WALLS: sys.exit(f'There is no {name}. Steps: {", ".join(STEPS)}, or names of apps and wallpapers')
     for step, draw in STEPS.items():
         if not names or step in names: draw()
     if some := [name for name in names if name in APPS]: apps(some)
-    if some := [name for name in names if name in WALLS or name == 'evening']: walls(some)
+    if some := [name for name in names if name in WALLS]: walls(some)

@@ -54,6 +54,9 @@ final class Shelf {
         for (String name : facts.albums()) own.add(new Album("own/" + name, name, Canvas.Mark.ALBUMS, all.stream().filter(photo -> facts.of(photo).albums.contains(name)).toList(), true));
         kind.add(album("videos", Canvas.Mark.VIDEO, Photos::video));
         kind.add(album("selfies", Canvas.Mark.PERSON_CIRCLE, photo -> facts.of(photo).selfie));
+        // Nobody has to know about these before there's one.
+        for (Album one : List.of(album("live_photos", Canvas.Mark.LIVE, photo -> facts.of(photo).live != null && facts.of(photo).live != Motion.OFF), album("portraits", Canvas.Mark.CUBE, photo -> facts.of(photo).portrait != null), album("panoramas", Canvas.Mark.PANO, photo -> facts.of(photo).around > 0),
+            album("lapses", Canvas.Mark.TIMER, photo -> facts.of(photo).lapse), album("slow", Canvas.Mark.SLOW, photo -> facts.of(photo).slow != null))) if (one.cover() != null) kind.add(one);
         kind.add(album("recordings", Canvas.Mark.RECORD, photo -> facts.of(photo).screen));
         if (!photos.screenshots().isEmpty()) kind.add(new Album(SHOTS, Canvas.say("screenshots"), Canvas.Mark.GAME, photos.screenshots(), false));
         rest.add(album("imported", Canvas.Mark.DOWNLOAD, photo -> facts.of(photo).imported));
@@ -162,6 +165,7 @@ final class Shelf {
         return photos.all().stream().filter(photo -> {
             Facts.Fact fact = photos.facts.of(photo);
             String about = (photos.when(photo).format(WORDS) + " " + day(photo) + (Photos.video(photo) ? " videos" : " photos") + (fact.selfie ? " selfies" : "") + (fact.screen ? " screen recordings" : "")
+                + (fact.portrait != null ? " portraits" : "") + (fact.around > 0 ? " panoramas" : "") + (fact.live != null && fact.live != Motion.OFF ? " live photos" : "") + (fact.lapse ? " time-lapses" : "") + (fact.slow != null ? " slo-mo slow motion" : "")
                 + (fact.imported ? " imported" : "") + (fact.loved ? " favorites" : "")).toLowerCase(Locale.ROOT);
             for (String word : words) if (!about.contains(word) && !fact.has(word)) return false;
             return true;

@@ -26,7 +26,7 @@ final class PhotoView extends MessagesPage.View {
     }
 
     private List<Chats.Line> all() {
-        return talk.lines.stream().filter(one -> one.shot != null && one.shot.file != null && !one.shot.hidden).toList();
+        return talk.lines.stream().filter(one -> one.shot != null && one.shot.speech == null && !one.shot.sticker && one.shot.file != null && !one.shot.hidden).toList();
     }
 
     private boolean go(int by) {

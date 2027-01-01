@@ -192,7 +192,7 @@ public final class Studio {
     }
 
     /** Without looking at the picture, which takes the most time. */
-    static void show(int width, int height, int scale, java.util.function.Consumer<DrawContext> drawing) throws Exception {
+    public static void show(int width, int height, int scale, java.util.function.Consumer<DrawContext> drawing) throws Exception {
         frame(width, height, scale, 0xFF000000, drawing);
     }
 

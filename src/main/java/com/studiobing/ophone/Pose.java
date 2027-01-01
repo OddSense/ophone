@@ -13,9 +13,36 @@ import org.joml.Vector3f;
  * @param yaw   turned sideways, pitch: tipped back, roll: leaning, all in degrees
  */
 record Pose(float x, float y, float scale, float yaw, float pitch, float roll) {
-    static final int WIDTH = 78, HEIGHT = 162, DEPTH = 8;
-    /** The glass on it. */
-    static final int GLASS_X = 3, GLASS_Y = 3, GLASS_WIDTH = 72, GLASS_HEIGHT = 156;
+    /** The glass on it. It always starts here, whatever's around it. */
+    static final int GLASS_X = 3, GLASS_Y = 3, GLASS_HEIGHT = 156;
+    /** The phone's body: where it starts, which is further out on those with more around the glass, and how large it is. */
+    static int LEFT, TOP, WIDTH, HEIGHT, DEPTH;
+    /** What's the middle of it, which is where it's turned around. */
+    static float MIDDLE_X, MIDDLE_Y;
+
+    static {
+        body(Handset.PRO_16.size);
+    }
+
+    static void body(Handset.Size size) {
+        LEFT = size.left();
+        TOP = size.top();
+        WIDTH = size.wide();
+        HEIGHT = size.high();
+        DEPTH = size.deep();
+        MIDDLE_X = LEFT + WIDTH / 2F;
+        MIDDLE_Y = TOP + HEIGHT / 2F;
+    }
+
+    /** Where all of the body is on the phone, to the right and at the bottom. */
+    static int right() {
+        return LEFT + WIDTH;
+    }
+
+    static int bottom() {
+        return TOP + HEIGHT;
+    }
+
     /** The clock and the battery at the top, and the line that goes home at the bottom. The rest of the glass is for the app. */
     static final int STATUS = 11, HOME = 5;
     /** How many pixels of a site there are for each of the phone's. */
@@ -34,9 +61,11 @@ record Pose(float x, float y, float scale, float yaw, float pitch, float roll) {
     }
 
     static Pose hand(float width, float height, int side, float size) {
-        float scale = Math.min(height * 0.655F / HEIGHT, width * 0.3F / WIDTH) * size;
+        // An open one is as wide as two, with the hand behind its middle.
+        boolean open = WIDTH > HEIGHT;
+        float scale = Math.min(height * 0.655F / HEIGHT, width * (open ? 0.38F : 0.3F) / WIDTH) * size;
         // Leaves room for the hand on its side.
-        float fromEdge = scale * (WIDTH / 2F + 60) + height * 0.02F;
+        float fromEdge = scale * (WIDTH / 2F + (open ? 10 : 60)) + height * 0.02F;
         return new Pose(side < 0 ? fromEdge : width - fromEdge, height * 0.96F - scale * HEIGHT / 2, scale, side * -16, -11, side * -4.5F);
     }
 
@@ -65,8 +94,8 @@ record Pose(float x, float y, float scale, float yaw, float pitch, float roll) {
             break;
         }
         // The glass has to start on a whole pixel for that.
-        float left = Math.round(width / 2 - scale * WIDTH / 2 + scale * GLASS_X) - scale * GLASS_X, top = Math.round(height / 2 - scale * HEIGHT / 2 + scale * (GLASS_Y + STATUS)) - scale * (GLASS_Y + STATUS);
-        return new Pose(left + scale * WIDTH / 2, top + scale * HEIGHT / 2, scale, 0, 0, 0);
+        float left = Math.round(width / 2 - scale * MIDDLE_X + scale * GLASS_X) - scale * GLASS_X, top = Math.round(height / 2 - scale * MIDDLE_Y + scale * (GLASS_Y + STATUS)) - scale * (GLASS_Y + STATUS);
+        return new Pose(left + scale * MIDDLE_X, top + scale * MIDDLE_Y, scale, 0, 0, 0);
     }
 
     /** The same at the side as somebody has set it. */
@@ -82,6 +111,16 @@ record Pose(float x, float y, float scale, float yaw, float pitch, float roll) {
         float toX = Within.of(x - side * look.sideX * height, Math.min(half, width / 2), Math.max(width - half, width / 2)), toY = Within.of(y + look.sideY * height, Math.min(tall, height / 2), Math.max(height - tall, height / 2));
         float edge = side < 0 ? x : width - x, now = side < 0 ? toX : width - toX, over = Math.clamp((now - edge) / Math.max(1, width - 2 * edge), 0, 1);
         return new Pose(toX, toY, scale, yaw * (1 - 2 * over), pitch, flat ? -90 + (roll + 90) * (1 - over) : roll * (1 - over));
+    }
+
+    /**
+     * The same place for one that has just begun to open, measured like an open one: the half with the outer screen is on top of the other half.
+     *
+     * @param wide how wide it was while it was closed, and how far above the inner screen its outer one is
+     */
+    Pose unfolded(float wide, float above) {
+        Vector3f at = turn().transform(new Vector3f(wide / 2, 0, above));
+        return new Pose(x - at.x * scale, y - at.y * scale, scale * (EYE - at.z) / EYE, yaw, pitch, roll);
     }
 
     /** Below the window from there. */
@@ -109,7 +148,7 @@ record Pose(float x, float y, float scale, float yaw, float pitch, float roll) {
 
     /** From a place on the phone to one in the window. */
     Vector2f show(Matrix3f turn, float px, float py, float pz) {
-        Vector3f at = turn.transform(new Vector3f(px - WIDTH / 2F, py - HEIGHT / 2F, pz));
+        Vector3f at = turn.transform(new Vector3f(px - MIDDLE_X, py - MIDDLE_Y, pz));
         float near = EYE / (EYE - at.z) * scale;
         return new Vector2f(x + at.x * near, y + at.y * near);
     }
@@ -120,6 +159,6 @@ record Pose(float x, float y, float scale, float yaw, float pitch, float roll) {
         Vector3f eye = back.transform(new Vector3f(0, 0, EYE));
         Vector3f ray = back.transform(new Vector3f((float) (windowX - x) / scale, (float) (windowY - y) / scale, -EYE));
         float far = -eye.z / ray.z;
-        return new Vector2f(eye.x + ray.x * far + WIDTH / 2F, eye.y + ray.y * far + HEIGHT / 2F);
+        return new Vector2f(eye.x + ray.x * far + MIDDLE_X, eye.y + ray.y * far + MIDDLE_Y);
     }
 }

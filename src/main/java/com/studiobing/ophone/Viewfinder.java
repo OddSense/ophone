@@ -100,10 +100,41 @@ final class Viewfinder {
         device.createCommandEncoder().copyTextureToTexture(from, copy, 0, 0, 0, 0, 0, width, height);
     }
 
+    /** All of what it sees, upside down like everything the graphics chip draws. */
+    @Nullable GpuTextureView seen() {
+        return lensed && lens != null ? lens.view() : copyView;
+    }
+
+    /** Whether a selfie is filmed by a lens of its own. */
+    boolean lensed() {
+        return lensed;
+    }
+
+    /** How far away everything in it is, if it's filmed by a lens of its own. */
+    @Nullable GpuTextureView depth() {
+        return lensed && lens != null ? lens.depth() : null;
+    }
+
+    /** Somebody in it, the way they were drawn. */
+    net.minecraft.client.render.entity.state.@Nullable EntityRenderState drawn(net.minecraft.entity.Entity one) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        return lensed ? lens == null ? null : lens.who.get(one.getId()) : Lens.state(client, one, client.getRenderTickCounter().getTickProgress(true));
+    }
+
+    /** How it's looking at the world, or null before it has. */
+    @Nullable Sight sight() {
+        GpuTexture picture = lens == null ? null : lens.picture();
+        return !lensed ? phone.beam.sight() : picture == null ? null : new Sight(lens.eye, lens.turned, lens.through, (float) picture.getWidth(0) / picture.getHeight(0));
+    }
+
+    /** Everything that's in as much of it as a photo of this shape keeps, and behind that. */
+    Scene scene(float shape) {
+        return Scene.of(sight(), crop, shape, front);
+    }
+
     /** Who can be seen in as much of it as a photo or a video of this shape keeps. */
     List<Bit.Tag> players(float shape) {
-        GpuTexture picture = lens == null ? null : lens.picture();
-        Sight sight = !lensed ? phone.beam.sight() : picture == null ? null : new Sight(lens.eye, lens.turned, lens.through, (float) picture.getWidth(0) / picture.getHeight(0));
+        Sight sight = sight();
         return sight == null ? List.of() : sight.players(crop, shape, front);
     }
 
@@ -129,18 +160,40 @@ final class Viewfinder {
         }, 0);
     }
 
+    /** A portrait of what it sees, which shows instead wherever it has the same shape as a photo. */
+    @Nullable GpuTextureView print;
+
     /** Draws as much of it as fits into this place. It's the same part that a photo or a video keeps, and never mirrored, so a selfie's arm is where the hand is. */
     void draw(Canvas c, float x, float y, float width, float height) {
-        GpuTextureView view = lensed && lens != null ? lens.view() : copyView;
-        GpuTexture picture = lensed && lens != null ? lens.picture() : copy;
-        if (view == null || picture == null) return;
+        GpuTextureView view = seen();
+        if (view == null) return;
+        GpuTexture picture = view.texture();
         float wide = picture.getWidth(0), high = picture.getHeight(0), shape = width / height, tall = Math.min(high, wide / shape) / crop, u = tall * shape / wide / 2, v = tall / high / 2;
+        if (print != null && Math.abs(shape - Photos.SHAPE) < 0.03F) {
+            view = print;
+            u = v = 0.5F;
+        }
         Paint.Side side = Paint.Side.front(x, y, width, height);
         // The window's picture is upside down.
         c.paint.solid(view, FilterMode.LINEAR, side, 0.5F - u, 0.5F + v, 0.5F + u, 0.5F - v);
         if (light < 0) c.paint.side(side, Math.round(255 * (1 - gain())) << 24);
         // Twice the light is the same picture once more on top of it.
         for (float more = gain() - 1; more > 0.01F; more--) c.paint.add(view, FilterMode.LINEAR, side, 0.5F - u, 0.5F + v, 0.5F + u, 0.5F - v, Math.min(1, more));
+    }
+
+    /** The same on all of the glass, whose corners are round. */
+    void fill(Canvas c) {
+        GpuTextureView view = seen();
+        if (view == null) return;
+        GpuTexture picture = view.texture();
+        float wide = picture.getWidth(0), high = picture.getHeight(0), shape = (float) Canvas.WIDTH / Canvas.HEIGHT, tall = Math.min(high, wide / shape) / crop, u = tall * shape / wide, v = tall / high;
+        c.image(view, FilterMode.LINEAR, Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, 0, 0.5F - u / 2, 0.5F + v / 2, 0.5F + u / 2, 0.5F - v / 2);
+        // The game leaves some of its picture a little see-through, and only the corners need an edge that fades out.
+        float round = Math.max(Canvas.ROUND, Canvas.NEAR) * 1.13F;
+        for (float[] part : new float[][]{{round, 0, Canvas.WIDTH - 2 * round, Canvas.HEIGHT}, {0.5F, round, round - 0.5F, Canvas.HEIGHT - 2 * round}, {Canvas.WIDTH - round, round, round - 0.5F, Canvas.HEIGHT - 2 * round}}) {
+            float u1 = 0.5F - u / 2 + u * part[0] / Canvas.WIDTH, v1 = 0.5F + v / 2 - v * part[1] / Canvas.HEIGHT;
+            c.paint.solid(view, FilterMode.LINEAR, Paint.Side.front(Canvas.X + part[0], Canvas.Y + part[1], part[2], part[3]), u1, v1, u1 + u * part[2] / Canvas.WIDTH, v1 - v * part[3] / Canvas.HEIGHT);
+        }
     }
 
     private float gain() {

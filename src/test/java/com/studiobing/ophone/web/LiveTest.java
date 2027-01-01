@@ -176,8 +176,9 @@ class YouTubeTest extends LiveTest {
         // On a large window: a sharper page, a sharper version of the video, and all of its pictures, or as sharp as a busy computer can do that.
         web.fine(3180);
         until("the sharp version", 15, () -> js(tab, "document.querySelector('#movie_player video').videoHeight").getAsInt() >= 1080);
-        // Only for a moment, while it changes to the other version, it says it's paused at the beginning.
+        // While it changes to the other version, it says it's at the beginning, for a few seconds on a busy computer. So it has to play again first.
         Thread.sleep(1500);
+        until("the sharp version plays", 15, () -> js(tab, "(v=>!v.paused&&v.readyState>2&&v.currentTime>.1)(document.querySelector('#movie_player video'))").getAsBoolean());
         assertFalse(js(tab, "document.querySelector('#movie_player video').paused").getAsBoolean(), "it's paused");
         double now = js(tab, "document.querySelector('#movie_player video').currentTime").getAsDouble();
         System.out.println("LIVE youtube: turned at " + place + ", now at " + now);

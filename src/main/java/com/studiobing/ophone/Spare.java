@@ -76,6 +76,6 @@ public class Spare {
 
     /** The game slows down when nobody has touched anything for a minute, and nobody does that during a film. */
     void tick() {
-        if (on() || phone.up() && phone.page() instanceof SitePage && phone.web.loud()) MinecraftClient.getInstance().getInactivityFpsLimiter().onInput();
+        if (on() || phone.up() && (phone.page() instanceof SitePage && phone.web.loud() || phone.page() instanceof PocketPage)) MinecraftClient.getInstance().getInactivityFpsLimiter().onInput();
     }
 }

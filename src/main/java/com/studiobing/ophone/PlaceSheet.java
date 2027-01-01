@@ -25,7 +25,7 @@ final class PlaceSheet {
     void open(Pin pin) {
         this.pin = pin;
         Set<String> names = new LinkedHashSet<>();
-        for (Chats.Talk talk : phone.chats.all()) if (!talk.everyone() && !talk.stranger() && (talk.group == null || !talk.group.left)) names.add(talk.name);
+        for (Chats.Talk talk : phone.chats.all()) if (!talk.stranger() && (talk.group == null || !talk.group.left)) names.add(talk.name);
         for (Contacts.Contact one : phone.contacts.all()) names.add(one.name);
         names.removeIf(phone.contacts::blocks);
         people = new ArrayList<>(names).subList(0, Math.min(PEOPLE, names.size()));

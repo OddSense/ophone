@@ -178,6 +178,12 @@ final class Hearing implements SoundInstanceListener {
             }
         }
 
+        /** Nobody will want to hear anything from before that anymore. In milliseconds, as the computer counts them. */
+        void forget(long before) {
+            all.removeIf(heard -> heard.until < before);
+            while (head.size() > 1 && head.get(1)[0] <= before) head.removeFirst();
+        }
+
         /** What was unpacked for a live, only used where that's put together. */
         private final Map<Identifier, SoftReference<Clip>> clips = new HashMap<>();
 
@@ -188,8 +194,7 @@ final class Hearing implements SoundInstanceListener {
          */
         @Nullable Supplier<short[]> part(long from, int some) {
             long start = since + from * 1000 / Reel.RATE, end = since + (from + some) * 1000 / Reel.RATE;
-            all.removeIf(heard -> heard.until < start);
-            while (head.size() > 1 && head.get(1)[0] <= start) head.removeFirst();
+            forget(start);
             // It goes on changing here while the other thread looks at it.
             Take now = new Take(since);
             now.head.addAll(head);

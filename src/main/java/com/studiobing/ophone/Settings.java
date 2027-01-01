@@ -31,7 +31,7 @@ final class Settings implements Web.Memory {
         Set<Site> answered = EnumSet.noneOf(Site.class);
         boolean quiet;
         /** Discord has to run all the time for its messages, which takes memory. */
-        boolean discord = true;
+        boolean discord = true, voice = true;
         /** The name of a photo. */
         String wallpaper;
         /** Who may use the microphone and who may not. Anybody else has to ask. */
@@ -42,6 +42,8 @@ final class Settings implements Web.Memory {
         Boolean fahrenheit;
         /** From 0 to 1. Before, there were only ten steps. */
         Float loudness;
+        /** Where somebody with a new phone is in setting it up. Nothing for everybody who's done, and for those who had one before there was such a thing. */
+        Setup.Step setup;
         Look look = new Look();
     }
 
@@ -56,6 +58,7 @@ final class Settings implements Web.Memory {
         this.file = file;
         // What it was called at first.
         Path before = file.resolveSibling("doomphone.json");
+        if (fresh(before)) saved.setup = Setup.Step.HELLO;
         try {
             if (Files.isRegularFile(before) && !Files.exists(file)) Files.move(before, file);
             Saved read = Files.isRegularFile(file) ? GSON.fromJson(Files.readString(file), Saved.class) : null;
@@ -75,6 +78,28 @@ final class Settings implements Web.Memory {
             OPhone.LOG.warn("oPhone couldn't read its settings", e);
         }
         if (saved.loudness == null) saved.loudness = saved.volume / (float) LOUDEST;
+    }
+
+    /** Whether nothing of a phone is here yet, neither its settings nor anything that it has kept. */
+    private boolean fresh(Path before) {
+        if (Files.exists(file) || Files.exists(before)) return false;
+        if (!Files.exists(folder())) return true;
+        try (var all = Files.list(folder())) {
+            return all.findAny().isEmpty();
+        } catch (IOException e) {
+            // Something's there, or there would be nothing to go wrong.
+            return false;
+        }
+    }
+
+    synchronized Setup.@Nullable Step setup() {
+        return saved.setup;
+    }
+
+    /** @param at where it goes on, or null once all of it is done */
+    synchronized void setup(Setup.@Nullable Step at) {
+        saved.setup = at;
+        save();
     }
 
     /** For everything else that's the same in every world. */
@@ -176,12 +201,14 @@ final class Settings implements Web.Memory {
         save();
     }
 
-    synchronized boolean discord() {
-        return saved.discord;
+    /** Whether a site tells about its messages while it's closed. */
+    synchronized boolean alerts(Site site) {
+        return site == Site.VOICE ? saved.voice : saved.discord;
     }
 
-    synchronized void discord(boolean on) {
-        saved.discord = on;
+    synchronized void alerts(Site site, boolean on) {
+        if (site == Site.VOICE) saved.voice = on;
+        else saved.discord = on;
         save();
     }
 

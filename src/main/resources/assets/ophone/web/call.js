@@ -149,17 +149,24 @@ const call = (() => {
 
   // ---------------------------------------------------------------- voices
 
-  let listens = false;
-  /** The microphone, once for all of them. Never before somebody has said yes to the call. */
-  async function listen() {
-    if (listens) return;
+/*HEAR*/
+  let listens = false, which;
+  /** The microphone, once for all of them. Never before somebody has said yes to the call. With another name, it's changed in the middle of it. */
+  async function listen(name) {
+    if (listens && which === name) return;
     listens = true;
+    which = name;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({audio: VOICE});
+      const devices = navigator.mediaDevices, stream = await openMicrophone((what) => devices.getUserMedia(what), () => devices.enumerateDevices(), VOICE, name);
+      const before = mic;
       mic = stream.getAudioTracks()[0];
       mic.enabled = !silent;
       mic.onended = () => say({microphone: false, why: 'ended'});
       for (const one of lines.values()) if (one.audio) await one.audio.sender.replaceTrack(mic);
+      if (before) {
+        before.onended = null;
+        before.stop();
+      }
       say({microphone: true});
     } catch (error) {
       say({microphone: false, why: error.name});

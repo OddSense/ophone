@@ -16,7 +16,7 @@ import java.util.Map;
  */
 final class Handoff {
     private static final int PIECE = Relay.Pass.LARGEST - 100, EACH = 4, PATIENCE = 20 * 30, AT_ONCE = 3, MOST = 16 << 20, LOOK = 12_000;
-    private static final int TYPES = 0, START = 1, PART = 2, DONE = 3, WORDS = 4;
+    private static final int TYPES = 0, START = 1, PART = 2, DONE = 3, WORDS = 4, SPEAKS = 5;
 
     /** How it gets to the other phone. */
     interface Wire {
@@ -136,7 +136,17 @@ final class Handoff {
     private void next(Going one) {
         ByteArrayOutputStream all = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(all)) {
-            if (one.at < 0) {
+            if (one.at < 0 && one.shot.speech != null) {
+                // Phones from before don't know this start, so they don't answer, and nobody thinks that it has got there.
+                out.writeByte(SPEAKS);
+                out.writeUTF(one.id);
+                out.writeByte(one.shot.speech.ordinal());
+                out.writeInt(one.shot.seconds);
+                out.writeInt(one.what.length);
+                out.writeInt(one.look.length);
+                out.write(one.look);
+                one.at = 0;
+            } else if (one.at < 0) {
                 out.writeByte(START);
                 out.writeUTF(one.id);
                 out.writeBoolean(one.shot.video);
@@ -178,6 +188,7 @@ final class Handoff {
             if (!id.matches("[0-9a-f]{32}")) return;
             switch (kind) {
                 case START -> start(from, id, in);
+                case SPEAKS -> speaks(from, id, in);
                 case PART -> {
                     Coming one = coming.get(key);
                     if (one == null || in.readInt() != one.what.size()) return;
@@ -211,8 +222,27 @@ final class Handoff {
         one.shot.wide = in.readInt();
         one.shot.high = in.readInt();
         one.shot.seconds = in.readInt();
+        if (one.shot.wide < 1 || one.shot.high < 1 || one.shot.wide > 8192 || one.shot.high > 8192) return;
+        begin(one, MOST, in);
+    }
+
+    private void speaks(String from, String id, DataInputStream in) throws IOException {
+        int kind = in.readUnsignedByte();
+        if (kind >= Media.Speech.values().length) return;
+        Coming one = new Coming();
+        one.from = from;
+        one.id = id;
+        one.shot.speech = Media.Speech.values()[kind];
+        one.shot.wide = one.shot.high = 1;
+        one.shot.seconds = in.readInt();
+        if (one.shot.seconds <= one.shot.speech.longest + 1) begin(one, Packed.most(one.shot.speech.longest), in);
+    }
+
+    /** @param most how large it may be */
+    private void begin(Coming one, int most, DataInputStream in) throws IOException {
+        String from = one.from, id = one.id;
         int size = in.readInt(), look = in.readInt();
-        if (size < 1 || size > MOST || look < 0 || look > LOOK || one.shot.wide < 1 || one.shot.high < 1 || one.shot.wide > 8192 || one.shot.high > 8192 || one.shot.seconds < 0) return;
+        if (size < 1 || size > most || look < 0 || look > LOOK || one.shot.seconds < 0) return;
         if (coming.values().stream().filter(other -> other.from.equals(from)).count() >= AT_ONCE || coming.size() >= 4 * AT_ONCE) return;
         one.shot.look = java.util.Base64.getEncoder().encodeToString(in.readNBytes(look));
         one.size = size;

@@ -6,9 +6,10 @@ import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.DataLine;
 import javax.sound.sampled.LineUnavailableException;
+import javax.sound.sampled.Mixer;
 import javax.sound.sampled.TargetDataLine;
 
-/** The one that's chosen in the computer's own settings. Opening it can take a moment, or ask for permission, so all of that is on a thread of its own. */
+/** The one that's chosen in the phone's settings, or else in the computer's own, see {@link Microphones}. Opening it can take a moment, or ask for permission, so all of that is on a thread of its own. */
 final class ComputerMicrophone implements Microphone {
     private static final int[] RATES = {48_000, 44_100, 16_000, 32_000, 96_000, 8_000};
     private static final int BITS = 16;
@@ -88,8 +89,21 @@ final class ComputerMicrophone implements Microphone {
             }
         }
 
-        /** The first way that works, best the one that's wanted. */
         private static @Nullable TargetDataLine open(int wanted) throws LineUnavailableException {
+            Mixer.Info chosen = Microphones.get();
+            if (chosen != null) {
+                try {
+                    TargetDataLine line = open(wanted, AudioSystem.getMixer(chosen));
+                    if (line != null) return line;
+                } catch (LineUnavailableException | RuntimeException e) {
+                    OPhone.LOG.warn("oPhone can't use that microphone, so it takes the usual one: {}", e.toString());
+                }
+            }
+            return open(wanted, null);
+        }
+
+        /** The first way that works, best the one that's wanted. */
+        private static @Nullable TargetDataLine open(int wanted, @Nullable Mixer on) throws LineUnavailableException {
             LineUnavailableException busy = null;
             for (int channels = 1; channels <= 2; channels++) {
                 for (int i = -1; i < RATES.length; i++) {
@@ -97,9 +111,9 @@ final class ComputerMicrophone implements Microphone {
                     if (i >= 0 && rate == wanted) continue;
                     AudioFormat format = new AudioFormat(rate, BITS, channels, true, false);
                     DataLine.Info info = new DataLine.Info(TargetDataLine.class, format);
-                    if (!AudioSystem.isLineSupported(info)) continue;
+                    if (on == null ? !AudioSystem.isLineSupported(info) : !on.isLineSupported(info)) continue;
                     try {
-                        TargetDataLine line = (TargetDataLine) AudioSystem.getLine(info);
+                        TargetDataLine line = (TargetDataLine) (on == null ? AudioSystem.getLine(info) : on.getLine(info));
                         line.open(format, rate / 2 * format.getFrameSize());
                         return line;
                     } catch (LineUnavailableException e) {

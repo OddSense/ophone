@@ -275,6 +275,9 @@ final class PhotosPage extends Page implements Viewer.Host {
             all.add(new Choices.Choice(Canvas.Mark.ALBUMS, Canvas.say("add_to_album"), () -> sharing.open(one, true)));
             all.add(new Choices.Choice(Canvas.Mark.COPY, Canvas.say("duplicate"), () -> phone.photos.duplicate(one, () -> {
             })));
+            if (phone.photos.facts.of(photo).live != null) all.add(new Choices.Choice(Canvas.Mark.VIDEO, Canvas.say("save_as_video"), () -> phone.photos.filmed(photo, video -> {
+                if (video != null && viewer != null) viewer.tell(Canvas.say("video_saved"));
+            })));
             if (phone.photos.edited(photo)) all.add(new Choices.Choice(Canvas.Mark.UNDO, Canvas.say("revert"), () -> phone.photos.edit(photo, new Edit(), () -> {
             })));
         }
@@ -311,7 +314,7 @@ final class PhotosPage extends Page implements Viewer.Host {
     boolean touches(Vector2f at) {
         if (ask != null || menu.isOpen() || sharing.isOpen()) return false;
         if (retouch != null) return retouch.touches(at);
-        if (viewer != null) return true;
+        if (viewer != null) return !viewer.chooses();
         Grid grid = grid();
         if (grid != null && grid.chosen != null) return at.y > Canvas.LARGE && at.y < BAR;
         return daysAt(at);
@@ -411,12 +414,13 @@ final class PhotosPage extends Page implements Viewer.Host {
 
     @Override
     boolean typing() {
-        return ask != null && ask.typing() || !over() && search.focused && tab == Tab.SEARCH && album == null;
+        return ask != null && ask.typing() || viewer != null && !over(true) && viewer.typing() || !over() && search.focused && tab == Tab.SEARCH && album == null;
     }
 
     @Override
     void type(String text) {
         if (ask != null && ask.typing()) ask.type(text);
+        else if (viewer != null) viewer.type(text);
         else search.type(text);
     }
 
@@ -426,7 +430,7 @@ final class PhotosPage extends Page implements Viewer.Host {
             ask.key(input);
             return true;
         }
-        if (typing()) {
+        if (typing() && viewer == null) {
             if (input.isEnter()) search.focused = false;
             else search.key(input);
             return true;
@@ -445,7 +449,7 @@ final class PhotosPage extends Page implements Viewer.Host {
 
     @Override
     boolean night() {
-        return retouch != null;
+        return retouch != null || viewer != null && viewer.asks();
     }
 
     @Override
@@ -655,9 +659,10 @@ final class PhotosPage extends Page implements Viewer.Host {
         section(c, Canvas.say("albums"), y + 1);
         y += 9;
         List<Shelf.Album> albums = shelf.albums();
-        float wide = (Canvas.WIDTH - 2 * SIDE - 3) / 2, high = wide + 11.5F;
+        int across = Canvas.columns(2);
+        float wide = (Canvas.WIDTH - 2 * SIDE + 3) / across - 3, high = wide + 11.5F;
         for (int i = 0; i <= albums.size(); i++) {
-            float x = Canvas.X + SIDE + i % 2 * (wide + 3), top = y + i / 2 * high;
+            float x = Canvas.X + SIDE + i % across * (wide + 3), top = y + i / across * high;
             if (top > Canvas.BOTTOM || top + high < Canvas.Y) continue;
             if (i == albums.size()) {
                 boolean lit = c.lit(c.spot(x, top, wide, high - 2, () -> ask = Ask.name(Canvas.say("new_album"), "", Canvas.say("save"), name -> {
@@ -679,7 +684,7 @@ final class PhotosPage extends Page implements Viewer.Host {
             c.text(c.fit(one.title(), 0.4F, wide), x + 0.5F, top + wide + 1.8F, 0.4F, Canvas.INK);
             c.text(String.valueOf(one.photos().size()), x + 0.5F, top + wide + 6.1F, 0.36F, Canvas.SOFT);
         }
-        y += (albums.size() + 2) / 2 * high + 3;
+        y += (albums.size() + across) / across * high + 3;
         y = list(c, Canvas.say("media_types"), shelf.kinds(), y);
         y = list(c, Canvas.say("utilities"), shelf.others(), y);
         scroll.fit(y + scroll.at - FIRST + HIGH + 8, Canvas.BOTTOM - FIRST);
@@ -890,6 +895,11 @@ final class PhotosPage extends Page implements Viewer.Host {
     /** Fills a place with a picture and leaves out what's too much. */
     static void picture(Canvas c, Photos.Shown photo, float x, float y, float width, float height, float round) {
         picture(c, photo, x, y, width, height, round, Canvas.WHITE);
+    }
+
+    /** All of it in a place of its shape, but without a part of each edge. */
+    static void closer(Canvas c, Photos.Shown photo, float[] at, float in, int color) {
+        c.image(view(photo), FilterMode.LINEAR, at[0], at[1], at[2], at[3], 0, in, in, 1 - in, 1 - in, color);
     }
 
     static void picture(Canvas c, Photos.Shown photo, float x, float y, float width, float height, float round, int color) {

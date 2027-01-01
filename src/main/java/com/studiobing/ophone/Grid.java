@@ -24,6 +24,7 @@ final class Grid {
     final Page.Scroll scroll = new Page.Scroll();
     /** Where the first ones start, and how much has to stay free at the end of them. */
     private final float from, room;
+    /** How many are next to each other, on a narrow phone. */
     private int across = 3, before = 3;
     private float beforeAt;
     private long changed = -LONG;
@@ -56,20 +57,22 @@ final class Grid {
 
     // ---------------------------------------------------------------- where they are
 
-    private static float cell(int across) {
+    private static float cell(int size) {
+        int across = Canvas.columns(size);
         return (Canvas.WIDTH - (across - 1) * GAP) / across;
     }
 
-    private float length(int across) {
-        return (all.size() + across - 1) / across * (cell(across) + GAP);
+    private float length(int size) {
+        int across = Canvas.columns(size);
+        return (all.size() + across - 1) / across * (cell(size) + GAP);
     }
 
-    private float x(int at, int across) {
-        return Canvas.X + at % across * (cell(across) + GAP);
+    private float x(int at, int size) {
+        return Canvas.X + at % Canvas.columns(size) * (cell(size) + GAP);
     }
 
-    private float y(int at, int across, float scrolled) {
-        return from + at / across * (cell(across) + GAP) - scrolled;
+    private float y(int at, int size, float scrolled) {
+        return from + at / Canvas.columns(size) * (cell(size) + GAP) - scrolled;
     }
 
     private float moved() {
@@ -98,13 +101,13 @@ final class Grid {
 
     int at(Vector2f place) {
         float step = cell(across) + GAP;
-        int row = (int) Math.floor((place.y - from + scroll.at) / step), at = row * across + Within.of((int) ((place.x - Canvas.X) / step), 0, across - 1);
+        int row = (int) Math.floor((place.y - from + scroll.at) / step), columns = Canvas.columns(across), at = row * columns + Within.of((int) ((place.x - Canvas.X) / step), 0, columns - 1);
         return row < 0 || at >= all.size() ? -1 : at;
     }
 
     private int near(float y) {
         int row = Math.max(0, (int) Math.floor((y - from + scroll.at) / (cell(across) + GAP)));
-        return Within.of(row * across, 0, Math.max(0, all.size() - 1));
+        return Within.of(row * Canvas.columns(across), 0, Math.max(0, all.size() - 1));
     }
 
     @Nullable Path first() {
@@ -112,7 +115,7 @@ final class Grid {
     }
 
     @Nullable Path last() {
-        return all.isEmpty() ? null : all.get(Math.min(all.size() - 1, near(Canvas.BOTTOM - room) + across - 1));
+        return all.isEmpty() ? null : all.get(Math.min(all.size() - 1, near(Canvas.BOTTOM - room) + Canvas.columns(across) - 1));
     }
 
     /** Whether somebody's looking at the newest ones. */
@@ -198,11 +201,11 @@ final class Grid {
     void draw(Canvas c, @Nullable Path hidden, boolean bin, Consumer<Path> open) {
         fit();
         float moved = moved(), step = cell(across) + GAP;
-        int first = near(Canvas.Y), last = Math.min(all.size(), (int) (Math.ceil((Canvas.BOTTOM - from + scroll.at) / step) * across));
+        int first = near(Canvas.Y), last = Math.min(all.size(), (int) (Math.ceil((Canvas.BOTTOM - from + scroll.at) / step) * Canvas.columns(across)));
         if (moved < 1) {
             float was = cell(before) + GAP;
-            first = Math.min(first, Math.max(0, (int) ((Canvas.Y - from + beforeAt) / was) * before));
-            last = Math.max(last, Math.min(all.size(), (int) (Math.ceil((Canvas.BOTTOM - from + beforeAt) / was) * before)));
+            first = Math.min(first, Math.max(0, (int) ((Canvas.Y - from + beforeAt) / was) * Canvas.columns(before)));
+            last = Math.max(last, Math.min(all.size(), (int) (Math.ceil((Canvas.BOTTOM - from + beforeAt) / was) * Canvas.columns(before))));
         }
         for (int i = first; i < last; i++) {
             float[] at = place(i, moved);

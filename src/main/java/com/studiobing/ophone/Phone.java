@@ -5,6 +5,7 @@ import com.studiobing.ophone.web.Web;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.network.PlayerListEntry;
@@ -41,28 +42,37 @@ public final class Phone {
     private static final int REST_AFTER = 20 * 60 * 10;
     private static final int VOLUME_SHOWN = 1400, OPENING = 230;
     /** The middle of the hand that takes a selfie, from the middle of the phone and in its own pixels. */
-    private static final float GRIP_X = Pose.WIDTH / 2F - 3, GRIP_Y = Pose.HEIGHT / 2F + 2;
 
     final Settings settings;
     final Web web;
     final Photos photos;
+    final Stickers stickers;
     final Notices notices;
+    final Tones tones;
+    /** Whether a call was still waiting for somebody a moment ago. */
+    private boolean rang;
     final Contacts contacts;
     final Chats chats;
+    /** What apps tell other phones. */
+    final Lines lines = new Lines(this);
     final Roster roster = new Roster(this);
     final Feed feed;
+    final Profiles profiles;
+    final Reports reports;
     final Calls calls;
     /** This player's own live, and the one of somebody else that's being watched. */
     final OnAir air = new OnAir(this);
     private final OnAir.Pill onAir = new OnAir.Pill(this);
     private @Nullable Watching watching;
     final Atlas atlas = new Atlas();
+    final Grounds grounds = new Grounds(atlas);
     final Places places;
     final Home home;
     final Shade shade;
     private final Banner banner = new Banner(this);
     final Weather weather = new Weather();
     final Notes notes;
+    final Boards boards;
     final Music music;
     private final SitePlayer site;
     /** Whether the last one to play something was a music site. */
@@ -71,6 +81,10 @@ public final class Phone {
     final Fitness fitness;
     final Memos memos;
     private final MemoLive memo = new MemoLive(this);
+    /** What's said to others and what they've said, what they've left here, and what this player leaves for somebody. */
+    final Voices voices;
+    final Voicemail voicemail;
+    final Beep beep = new Beep(this);
     private final Lives.Call call = new Lives.Call(this);
     final Turner turner = new Turner(this);
     final Siri siri = new Siri(this);
@@ -80,6 +94,13 @@ public final class Phone {
     final Battery battery;
     final Clock clock;
     final Calendar calendar;
+    final Reminders reminders;
+    final ScreenTime screen;
+    final FindMy findmy;
+    final Sos sos;
+    final Trades trades;
+    final Shazam shazam;
+    final Goings goings;
     final Island island = new Island(this);
     private final Torch torch = new Torch(this);
     /** Pictures of what's on it. */
@@ -113,6 +134,10 @@ public final class Phone {
     private boolean jumped;
     private final List<App> recents = new ArrayList<>();
     final Stills stills = new Stills();
+    final Hinge hinge = new Hinge(this);
+    final Split split = new Split(this);
+    /** What comes before everything else on a new one. */
+    final Setup setup;
     /** The lock screen is down, as it is whenever the phone comes out. */
     private boolean locked = true;
     /** The lock screen was only pulled down over what's open, so there's nothing to unlock. */
@@ -137,10 +162,13 @@ public final class Phone {
     boolean holdsLine, pressing;
     /** What the open app looks like on its way to the home screen or to the other ones, and whether the finger rests there. */
     final Card card = new Card();
+    /** The way from one open app to the next along the bottom. */
+    final Glide glide = new Glide(this);
     final Signals signals = new Signals();
     public final Beam beam = new Beam(this);
     final Mirror mirror = new Mirror(this);
     public final Spare spare = new Spare(this);
+    Pocket pocket;
     public final Beside beside = new Beside(this);
     /** What the server knows. */
     private Relay.@Nullable Show shown;
@@ -152,25 +180,43 @@ public final class Phone {
         this.photos = photos;
         photos.onAdded = count -> PhotosPage.added(this, count);
         photos.turner = turner::take;
-        notices = new Notices(settings);
+        stickers = new Stickers(settings.folder().resolve("stickers"), settings.folder().resolve("messages").resolve("photos"));
+        music = new Music(settings.folder().resolve("music.json"));
+        pocket = new Pocket(this, settings.folder().resolve("minecraft"), web.folder().resolve("minecraft"));
+        tones = new Tones(settings, () -> music.speaker);
+        tones.prepare();
+        notices = new Notices(settings, tones);
         contacts = new Contacts(settings.folder().resolve("contacts.json"));
         contacts.faces.online = this::online;
         chats = new Chats(this);
         feed = new Feed(this);
+        profiles = new Profiles(this);
+        reports = new Reports(this, settings.folder().resolve("reports.json"));
         calls = new Calls(voice, new Ringer());
         places = new Places(this);
         home = new Home(this);
         notes = new Notes(settings.folder().resolve("notes.json"));
-        music = new Music(settings.folder().resolve("music.json"));
+        boards = new Boards(settings.folder().resolve("boards"));
         site = new SitePlayer(web);
         fitness = new Fitness(settings.folder().resolve("fitness.json"), new FitnessNews(this));
         memos = new Memos(this, settings.folder().resolve("memos.json"), photos.named("memos").getParent().resolveSibling("memos"));
+        voices = new Voices(this, settings.folder().resolve("messages").resolve("unsent"));
+        voicemail = new Voicemail(this, settings.folder().resolve("voicemail.json"), settings.folder().resolve("voicemail"));
         shade = new Shade(this);
         battery = new Battery(this);
         clock = new Clock(this, settings.folder().resolve("clock.json"));
         calendar = new Calendar(this, settings.folder().resolve("calendar.json"));
+        reminders = new Reminders(this, settings.folder().resolve("reminders.json"));
+        screen = new ScreenTime(this, settings.folder().resolve("screentime.json"));
+        notices.heard = screen::heard;
+        findmy = new FindMy(this, settings.folder().resolve("findmy.json"));
+        sos = new Sos(this);
+        trades = new Trades(this);
+        shazam = new Shazam(this, settings.folder().resolve("shazam.json"));
+        goings = new Goings(this, settings.folder());
         island.add(ringing);
         island.add(call);
+        island.add(new Beep.Live(this));
         island.add(onAir);
         island.add(new Lives.Recording(this));
         island.add(new Lives.Drop(this));
@@ -179,14 +225,18 @@ public final class Phone {
         island.add(new ClockLives.Timers(this));
         island.add(new ClockLives.Snooze(this));
         island.add(new ClockLives.Watch(this));
+        island.add(new Shazam.Pill(this));
+        goings.all().forEach(island::add);
         island.add(new Lives.Songs(this));
+        setup = new Setup(this);
+        notices.hushed = setup::on;
         photos.refresh();
         web.listener = new Web.Listener() {
             @Override
             public void note(Site site, String title, String text, Runnable open) {
                 MinecraftClient.getInstance().execute(() -> {
                     App app = App.of(site);
-                    if (!has(app) || !settings.discord() || used() && !locked && page != null && page.app == app) return;
+                    if (!has(app) || !settings.alerts(site) || used() && !locked && page != null && page.app == app) return;
                     notices.post(app, title, title, text, () -> {
                         open(app);
                         open.run();
@@ -204,7 +254,7 @@ public final class Phone {
                 MinecraftClient.getInstance().execute(() -> {
                     if (page == null || page.app.site != site) return;
                     open(App.PHOTOS);
-                    ((PhotosPage) page).pick(site, what);
+                    if (page instanceof PhotosPage in) in.pick(site, what);
                 });
             }
         };
@@ -258,14 +308,19 @@ public final class Phone {
         }
 
         @Override
+        public void unanswered(String player) {
+            beep.begin(player);
+        }
+
+        @Override
         public void ring(boolean incoming) {
-            if (battery.dead()) return;
+            if (battery.dead() || setup.on()) return;
             if (incoming && where != Where.AWAY && (locked || page == null || page.app != App.CALLS)) Phone.this.open(App.CALLS);
             if (!incoming) {
-                Notices.sound(SoundEvents.BLOCK_NOTE_BLOCK_BIT.value(), 0.6F, 0.25F);
+                tones.ringback();
                 return;
             }
-            if (!settings.quiet() && !settings.muted()) Notices.ring(look().ringtone);
+            if (!settings.quiet() && !settings.muted()) tones.ring(tones.ringtone(), Tones.CALL, false);
         }
 
         @Override
@@ -275,10 +330,19 @@ public final class Phone {
         }
     }
 
+    /** Everything that listens uses the microphone from the settings, a call right away and everything else from the next time on. */
+    void microphone() {
+        String name = look().microphone;
+        Microphones.chosen = name;
+        Web.microphone = name == null ? "" : name;
+        if (calls.listens() && calls.wire() instanceof Talking talking) talking.listen();
+    }
+
     // ---------------------------------------------------------------- where it is
 
     /** The key: takes it out, or back to it, and puts it away from there. */
     void press(MinecraftClient client) {
+        if (sos.key()) return;
         if (where == Where.CLOSE) {
             away(client);
             return;
@@ -294,6 +358,7 @@ public final class Phone {
             return;
         }
         if (calls.state() == Calls.State.RINGING) open(App.CALLS);
+        else if (setup.on()) setup.view.rest();
         // It wasn't all the way down yet.
         else if (!locked && page != null) page.opened();
         // Opening the camera puts the mouse back on the world, but the first press always gives it to the phone.
@@ -312,7 +377,7 @@ public final class Phone {
 
     /** An alarm or a timer went off. The locked phone shows that on all of it, and one that's in use where the camera is. */
     void rang() {
-        if (!locked) island.show();
+        if (!locked && !setup.on()) island.show();
     }
 
     /** Goes on where it was left. */
@@ -324,6 +389,25 @@ public final class Phone {
         if (!shut) return;
         island.unlock();
         if (page != null) page.opened();
+    }
+
+    /** All of the phone as it is before anything's done with it: on the home screen, or with its lock screen down. */
+    void begin(boolean open) {
+        island.shut();
+        siri.stop();
+        refuse();
+        shade.deck.leave();
+        shade.over = Shade.Over.NONE;
+        split.end();
+        home.rest();
+        if (page != null) page.closed();
+        page = leaving = null;
+        card.whole();
+        changed = -OPENING;
+        pulled = holdsLock = false;
+        locked = !open;
+        lift = open ? 1 : 0;
+        front.rest();
     }
 
     /** The lock screen follows the finger down from the top. */
@@ -350,6 +434,8 @@ public final class Phone {
         flashlight(false);
         still();
         memos.rest();
+        beep.hangUp();
+        voices.rest();
         clock.hush();
         home();
         locked = true;
@@ -383,6 +469,7 @@ public final class Phone {
     }
 
     void siri() {
+        if (setup.on()) return;
         shade.over = Shade.Over.NONE;
         siri.ask();
     }
@@ -395,7 +482,7 @@ public final class Phone {
 
     /** Whether somebody's listening to the microphone other than a website. */
     boolean hears() {
-        return siri.hears() || calls.listens() && !calls.muted() || films.hears() || air.hears();
+        return siri.hears() || siri.writes() || calls.listens() && !calls.muted() || films.hears() || air.hears() || voices.recorder.records();
     }
 
     /** Whether websites and messages from far away can be reached. */
@@ -406,11 +493,16 @@ public final class Phone {
 
     /** Whether what's at the top is on something light, so the clock has to be black. */
     boolean pale() {
-        return page != null && !locked && shade.over != Shade.Over.APPS && page.pale();
+        if (setup.on()) return setup.view.pale();
+        if (locked || shade.over == Shade.Over.APPS) return false;
+        if (page == null) return home.light();
+        Page top = split.last(page);
+        return top == null ? !Canvas.isDark() : top.pale();
     }
 
     /** The same for the line at the bottom. */
     boolean paleBelow() {
+        if (setup.on()) return setup.view.paleBelow();
         return pale() || page != null && !locked && shade.over != Shade.Over.APPS && page.paleBelow();
     }
 
@@ -427,7 +519,17 @@ public final class Phone {
         open(App.SETTINGS, "wallpaper");
     }
 
-    /** The key on its side. */
+    /** The key on its side. Held for longer, it calls for help. */
+    final Runnable side = this::side;
+
+    /** The Action button. */
+    final ActKey act = new ActKey(this);
+    final Runnable action = act::let;
+
+    private void side() {
+        if (!sos.took()) lock();
+    }
+
     void lock() {
         away(MinecraftClient.getInstance());
     }
@@ -454,8 +556,17 @@ public final class Phone {
     void aim() {
         if (where != Where.CLOSE) return;
         where = Where.AIM;
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.currentScreen instanceof PhoneScreen) client.setScreen(null);
+        if (MinecraftClient.getInstance().currentScreen instanceof PhoneScreen) screens.accept(null);
+    }
+
+    /** What takes the mouse out of the game, or gives it back. A test has no window for that. */
+    Consumer<@Nullable Screen> screens = screen -> MinecraftClient.getInstance().setScreen(screen);
+
+    /** The other way around: the mouse is a finger on the phone again. */
+    void finger() {
+        if (where != Where.AIM) return;
+        where = Where.CLOSE;
+        screens.accept(new PhoneScreen(this));
     }
 
     Where where() {
@@ -474,21 +585,37 @@ public final class Phone {
 
     /** Whether clicks take photos right now, and don't hit anything. */
     public boolean aiming() {
-        return where == Where.AIM && !locked && page instanceof CameraPage;
+        return where == Where.AIM && !locked && page instanceof Through;
+    }
+
+    /** Whether a container has to be left alone, as a trade was interrupted there. Says why. */
+    public boolean locks(net.minecraft.util.math.BlockPos pos) {
+        String with = trades.lock(pos);
+        if (with == null) return false;
+        ClientPlayerEntity player = MinecraftClient.getInstance().player;
+        if (player != null) player.sendMessage(net.minecraft.text.Text.literal(Canvas.say("trade_locked", Contacts.name(with))), true);
+        return true;
+    }
+
+    /** Whether a menu of the game has no place while two phones trade. */
+    public boolean catches(@Nullable Screen screen) {
+        return trades.catches(screen);
     }
 
     /** What others see in that player's hand, and the player themself from behind. */
     @Nullable Held held(AbstractClientPlayerEntity player) {
         Arm arm = player.getMainArm().getOpposite();
-        if (player == MinecraftClient.getInstance().player) return where == Where.AWAY || selfie() ? null : new Held(arm, look().body.color, up(), true, turn, look().flashlight);
+        if (player == MinecraftClient.getInstance().player) return where == Where.AWAY || selfie() ? null : new Held(arm, Wear.of(look()), open(), up(), true, turn, look().flashlight);
         Signals.State state = signals.of(player.getUuid());
-        return state == null || !state.out() ? null : new Held(arm, Look.Body.of(state.body()).color, false, false, 0, false);
+        if (state == null || !state.out()) return null;
+        Wear wear = Wear.of(state.body());
+        return new Held(arm, wear, signals.open(player.getUuid(), wear.open()), false, false, 0, false);
     }
 
     /** Tells the others, in the way this server allows. */
     private void show(MinecraftClient client) {
         boolean out = where != Where.AWAY && look().shown;
-        int body = look().body.ordinal();
+        int body = Wear.number(look());
         if (ClientPlayNetworking.canSend(Relay.Show.ID)) {
             Relay.Show show = new Relay.Show(out, body);
             if (show.equals(shown)) return;
@@ -500,7 +627,7 @@ public final class Phone {
 
     /** Whether nothing should be in the way of the camera. */
     public boolean filming() {
-        return up() && !locked && page instanceof CameraPage;
+        return up() && !locked && page instanceof Through;
     }
 
     /** Whether it isn't put away. */
@@ -508,9 +635,14 @@ public final class Phone {
         return where != Where.AWAY;
     }
 
+    /** The game has drawn the world, but nothing in front of it yet. */
+    public void world() {
+        if (page instanceof CameraPage camera && out() && !locked) safely(camera::world);
+    }
+
     /** How much closer the game should look at the world, for the camera. */
     float optic() {
-        return page instanceof CameraPage camera ? camera.finder.optic(filming()) : 1;
+        return page instanceof Through camera ? camera.finder().optic(filming()) : 1;
     }
 
     /** How much the game shows from top to bottom, in degrees, with the camera's zoom. A selfie's lens is always the same, whatever the game is set to. */
@@ -521,7 +653,7 @@ public final class Phone {
 
     /** How much less the mouse should turn the player's head than usual. */
     public float steady() {
-        return aiming() && page instanceof CameraPage camera ? Math.max(1, camera.finder.shown()) : 1;
+        return aiming() && page instanceof Through camera ? Math.max(1, camera.finder().shown()) : 1;
     }
 
     /** Whether the player holds the phone out to be in the picture. */
@@ -534,21 +666,24 @@ public final class Phone {
         var window = MinecraftClient.getInstance().getWindow();
         float width = window.getFramebufferWidth(), height = window.getFramebufferHeight();
         Pose phone = Pose.close(width, height);
-        return new Vector2f(phone.scale() * GRIP_X, phone.y() - height / 2 + phone.scale() * GRIP_Y).mul((float) Reach.WIDE * 2 / height);
+        return new Vector2f(phone.scale() * (Pose.WIDTH / 2F - 3), phone.y() - height / 2 + phone.scale() * (Pose.HEIGHT / 2F + 2)).mul((float) Reach.WIDE * 2 / height);
     }
 
     public void shoot() {
-        if (page instanceof CameraPage camera) camera.shoot();
+        if (page instanceof Through camera) camera.shoot();
     }
 
     public void flip() {
-        if (page instanceof CameraPage camera) camera.flip();
+        if (page instanceof Through camera) camera.flip();
     }
 
     /** The world folder, or null after leaving it. */
     void enter(@Nullable Path world) {
         notes.save();
+        boards.save();
         memos.rest();
+        beep.hangUp();
+        voices.rest();
         chats.enter(world);
         calls.enter(world);
         if (world == null) {
@@ -560,6 +695,15 @@ public final class Phone {
         contacts.enter(calls.past().stream().filter(Calls.Past::mine).map(Calls.Past::name).toList());
         places.enter(world);
         atlas.enter(world);
+        grounds.enter(world);
+        lines.clear();
+        reminders.enter(world);
+        screen.enter(world);
+        findmy.enter(world);
+        sos.enter(world);
+        trades.enter(world);
+        shazam.enter(world);
+        goings.enter(world);
         beam.leave();
         notices.clear();
         signals.clear();
@@ -568,11 +712,15 @@ public final class Phone {
 
     void tick(MinecraftClient client) {
         stills.tick();
+        setup.view.tick();
+        hinge.tick();
         lives();
         while (OPhone.key.wasPressed()) if (client.player != null && client.currentScreen == null) press(client);
+        while (OPhone.fold != null && OPhone.fold.wasPressed()) if (client.currentScreen == null && where != Where.AWAY) fold();
         music(client);
+        tones.tick();
         if (client.player == null || client.world == null) {
-            if (where != Where.AWAY && page instanceof CameraPage) page.closed();
+            if (where != Where.AWAY && page instanceof Through) page.closed();
             where = Where.AWAY;
             out = close = 0;
             // The microphone closes with it.
@@ -600,31 +748,48 @@ public final class Phone {
         beam.tick();
         mirror.tick();
         spare.tick();
+        pocket.tick();
         siri.tick();
         calls.tick();
+        boolean waits = calls.state() == Calls.State.RINGING || calls.state() == Calls.State.CALLING;
+        if (rang && !waits) tones.quiet();
+        rang = waits;
         show(client);
         if (!battery.dead()) {
             clock.tick(client);
+            front.posters.tick();
             calendar.tick();
         }
         chats.tick(client);
         feed.tick();
+        profiles.tick();
         airdrop.tick();
+        voicemail.tick(client);
         update.tick();
         contacts.tick();
         if (client.world != null) fitness.tick(client);
         atlas.tick(client);
+        grounds.tick(client);
         places.tick(client);
         cameras.tick();
         films.tick();
+        reminders.tick(client);
+        screen.tick(client);
+        findmy.tick(client);
+        sos.tick(client);
+        trades.tick(client);
+        shazam.tick(client);
+        goings.tick(client);
         if (ticks++ % 100 == 99) {
             chats.save();
             notes.save();
+            boards.tick();
             settings.keep();
-            // Its messages only come while it's running.
-            if (listens() && online() && web.ready()) web.background(Site.DISCORD);
+            // Their messages only come while they're running.
+            if (online() && web.ready()) for (App app : TELLING) if (listens(app)) web.background(app.site);
         }
-        if (page != null && where != Where.AWAY && !locked || page instanceof CameraPage) safely(page::tick);
+        if (page != null && where != Where.AWAY && !locked || page instanceof CameraPage) safely(() -> pane(page).in(page::tick));
+        if (split.other() != null && where != Where.AWAY && !locked) safely(() -> pane(split.other()).in(split.other()::tick));
 
         float loudness = settings.loudness() * client.options.getSoundVolume(SoundCategory.MASTER);
         boolean talks = calls.state() == Calls.State.TALKING;
@@ -645,31 +810,40 @@ public final class Phone {
         if (video && !loud) {
             still();
             memos.player.pause();
+            voices.player.pause();
         } else if (video && (music.playing() && !tunes || sings && !sang)) web.hush();
         if (sings && !sang) {
             music.pause();
             memos.player.pause();
+            voices.player.pause();
             theirs = true;
         } else if (music.playing() && !tunes) {
             web.still();
             theirs = false;
         }
         loud = video;
-        music.tick(there, calls.busy(), settings.loudness() * (siri.talks() ? 0.25F : 1));
+        music.tick(there, calls.busy() || beep.on(), settings.loudness() * (siri.talks() ? 0.25F : 1));
         tunes = music.playing();
         if (!there) {
             web.still();
             web.awake(false);
         }
-        web.hold(calls.busy());
+        web.hold(calls.busy() || beep.on());
         sang = web.sings();
         site.tick();
         memos.tick(client.player != null && client.world != null, calls.busy(), settings.loudness());
+        voices.tick(there, calls.busy(), settings.loudness());
+        beep.tick(there);
     }
 
     /** Another block of the player's own. */
     public void placed() {
         fitness.placed();
+    }
+
+    /** Where that was, for whoever looks after a field. */
+    public void planted(net.minecraft.util.math.BlockPos pos) {
+        if (MinecraftClient.getInstance().world != null) goings.fields.planted(MinecraftClient.getInstance().world, pos);
     }
 
     /** Whether the game's own music should wait. */
@@ -737,7 +911,39 @@ public final class Phone {
         return recents;
     }
 
-    private Page make(App app) {
+    /** The app next to it was touched. */
+    void trade(Page other) {
+        page = other;
+    }
+
+    /** One that's going to be next to the one that's open. */
+    @Nullable Page beside(App app) {
+        if (battery.dead() || !has(app)) return null;
+        recents.remove(app);
+        recents.addFirst(app);
+        Page one = make(app);
+        one.opened();
+        return one;
+    }
+
+    /** A limit of Screen Time was reached, or somebody goes on anyway, so the app trades places with the page that says so. */
+    void judge() {
+        if (page != null && (screen.why(page.app) != null) != page instanceof TimeUp) {
+            Page was = page;
+            // The camera leaves the mouse to the game, and this has something to press.
+            finger();
+            was.closed();
+            page = make(was.app);
+            page.opened();
+            if (was instanceof TimeUp up && up.how != null) page.start(up.how);
+        }
+        split.judge();
+    }
+
+    /** What an app shows: its own page, or the one that says that its time is up. */
+    Page make(App app) {
+        ScreenTime.Why why = screen.why(app);
+        if (why != null) return new TimeUp(this, app, why);
         return pages.computeIfAbsent(app, one -> switch (one) {
             case MAPS -> new MapsPage(this);
             case PHOTOS -> new PhotosPage(this);
@@ -749,7 +955,8 @@ public final class Phone {
             case NOTES -> new NotesPage(this);
             case STORE -> new StorePage(this);
             case CALCULATOR -> new CalculatorPage(this);
-            case MUSIC -> new MusicPage(this);
+            case JUKEBOX -> new MusicPage(this);
+            case DEBUGGER -> new DebuggerPage(this);
             case CONTACTS -> new ContactsPage(this);
             case FITNESS -> new FitnessPage(this);
             case MEMOS -> new MemosPage(this);
@@ -757,8 +964,15 @@ public final class Phone {
             case CALENDAR -> new CalendarPage(this);
             case COMPASS -> new CompassPage(this);
             case BLOCKS -> new BlocksPage(this);
+            case MINECRAFT -> new PocketPage(this);
             case CLIPS -> new ClipsPage(this);
             case CUBIT -> new CubitPage(this);
+            case FINDMY -> new FindMyPage(this);
+            case REMINDERS -> new RemindersPage(this);
+            case WALLET -> new WalletPage(this);
+            case SHAZAM -> new ShazamPage(this);
+            case FREEFORM -> new FreeformPage(this);
+            case MEASURE -> new MeasurePage(this);
             default -> new SitePage(this, one);
         });
     }
@@ -784,8 +998,14 @@ public final class Phone {
         else in.choose(chats.talk(to), along);
     }
 
+    /** Sends a sticker to somebody, who has to be chosen first. */
+    void stick(Path sticker) {
+        open(App.MESSAGES);
+        if (page instanceof MessagesPage in) in.fresh(new NewMessage.Along(sticker, null));
+    }
+
     void open(App app) {
-        if (battery.dead()) return;
+        if (battery.dead() || setup.on()) return;
         if (!has(app)) {
             open(App.STORE);
             if (page instanceof StorePage store) store.show(app);
@@ -804,11 +1024,14 @@ public final class Phone {
         pulled = false;
         if (page == null || page.app != app) card.whole();
         locked = holdsLock = false;
+        if (split.other() != null && split.other().app == app) split.touch(split.pane(split.other()).center());
         if (page != null && page.app == app) {
             if (shut) page.opened();
             return;
         }
         refuse();
+        // Only one of them can be a website, and some need all of the phone.
+        if (split.on() && (split.other() == null || !Split.fits(app) || app.site != null && split.other().app.site != null)) split.end();
         jumped = page != null && !shut;
         if (page != null) {
             stills.take(page.app, this::scene);
@@ -829,6 +1052,13 @@ public final class Phone {
         jumped = true;
     }
 
+    /** Opens the one that's coming in from the side. */
+    void slideTo(App app) {
+        open(app);
+        // Not from its icon.
+        jumped = true;
+    }
+
     /** Back to the home screen. */
     void home() {
         shade.deck.leave();
@@ -836,6 +1066,7 @@ public final class Phone {
         if (page == null) return;
         refuse();
         stills.take(page.app, this::scene);
+        split.end();
         page.closed();
         home.arrive();
         leaving = page;
@@ -844,13 +1075,19 @@ public final class Phone {
     }
 
     void back() {
-        if (!siri.on() && drops.back()) return;
+        if (sos.screen.back()) return;
+        if (setup.on()) {
+            setup.view.back();
+            return;
+        }
+        if (!siri.covers() && drops.back()) return;
         if (locked && front.back()) return;
         if (locked && pulled) unlock();
         else if (shade.over == Shade.Over.CONTROLS && shade.controls.back()) return;
         else if (siri.on()) siri.stop();
         else if (shade.over != Shade.Over.NONE) shade.over = Shade.Over.NONE;
         else if (question != null) refuse();
+        else if (split.back()) return;
         else if (page == null) home.back();
         else if (!page.back()) home();
     }
@@ -859,6 +1096,7 @@ public final class Phone {
     void end(App app) {
         recents.remove(app);
         stills.drop(stills.release(app));
+        split.ended(app);
         if (page != null && page.app == app) {
             page.closed();
             page = null;
@@ -866,6 +1104,7 @@ public final class Phone {
         }
         pages.remove(app);
         if (app.site != null) web.end(app.site);
+        if (app == App.MINECRAFT) pocket.close();
     }
 
     /** Whether it's on this phone, or only in the App Store. */
@@ -881,12 +1120,21 @@ public final class Phone {
         if (app.site != null) for (App other : App.values()) shared |= other != app && other.site != null && has(other) && other.site.account() == app.site.account();
         if (app.site != null && !shared && settings.linked(app.site)) web.unlink(app.site);
         end(app);
+        if (app == App.MINECRAFT) pocket.remove();
         notices.remove(app);
         home.uninstall(app);
     }
 
+    /** What gets messages from outside of the game, and has to run for that. */
+    static final List<App> TELLING = java.util.Arrays.stream(App.values()).filter(app -> app.site != null && app.site.tells()).toList();
+
+    private boolean listens(App app) {
+        return has(app) && settings.alerts(app.site) && settings.linked(app.site);
+    }
+
     private boolean listens() {
-        return has(App.DISCORD) && settings.discord() && settings.linked(Site.DISCORD);
+        for (App app : TELLING) if (listens(app)) return true;
+        return false;
     }
 
     /** The page about a site's account. */
@@ -895,9 +1143,9 @@ public final class Phone {
         if (page instanceof SitePage site) site.account();
     }
 
-    void discord(boolean on) {
-        settings.discord(on);
-        if (!on && (page == null || page.app != App.DISCORD)) web.end(Site.DISCORD);
+    void alerts(App app, boolean on) {
+        settings.alerts(app.site, on);
+        if (!on && (page == null || page.app != app)) web.end(app.site);
     }
 
     // ---------------------------------------------------------------- the microphone and the camera
@@ -974,6 +1222,38 @@ public final class Phone {
         });
     }
 
+    /**
+     * Asks whether Messages or the Phone app may use the microphone for something that's said to somebody, until the answer is yes.
+     *
+     * @param no also when nobody could see the question
+     */
+    void speaks(App app, Runnable yes, Runnable no) {
+        if (app == App.MESSAGES ? look().speaksMessages : look().speaksCalls) {
+            yes.run();
+            return;
+        }
+        if (locked || where == Where.AWAY || page == null || page.app != app) {
+            no.run();
+            return;
+        }
+        refuse();
+        // It needs the finger for that.
+        if (where == Where.HAND && !beside.front()) {
+            where = Where.CLOSE;
+            screens.accept(new PhoneScreen(this));
+        }
+        question = new Question(app, app.title(), Web.Wish.MICROPHONE, may -> {
+            if (!may) {
+                no.run();
+                return;
+            }
+            if (app == App.MESSAGES) look().speaksMessages = true;
+            else look().speaksCalls = true;
+            settings.changed();
+            yes.run();
+        });
+    }
+
     /** From the settings. */
     void allow(Site site, Web.Wish wish, boolean may) {
         settings.allow(site, wish, may);
@@ -1043,10 +1323,12 @@ public final class Phone {
     int unread(App app) {
         return switch (app) {
             case MESSAGES -> chats.unread();
-            case CALLS -> calls.missed();
+            case CALLS -> calls.missed() + voicemail.unheard();
             case SETTINGS -> update.waiting();
+            case REMINDERS -> reminders.unread();
             case CUBIT -> look().cubit ? feed.unread() : 0;
-            case DISCORD -> Math.max(web.unread(Site.DISCORD), notices.count(app));
+            case DEBUGGER -> reports.unread();
+            case DISCORD, VOICE -> Math.max(web.unread(app.site), notices.count(app));
             default -> 0;
         };
     }
@@ -1057,7 +1339,7 @@ public final class Phone {
     }
 
     public void scroll(double up) {
-        if (page instanceof CameraPage camera) camera.zoom(up);
+        if (page instanceof Through camera) camera.zoom(up);
         else web.wheel(Web.WIDTH * 0.5, Web.HEIGHT * 0.62, -up);
     }
 
@@ -1085,12 +1367,17 @@ public final class Phone {
 
     /** Whether something to watch or to play has the whole phone, in front of the player. */
     boolean films() {
-        return up() && lift >= 1 && !battery.dead() && sideways() && web.film();
+        return up() && lift >= 1 && !battery.dead() && full() && page.film();
+    }
+
+    /** Whether a site has all of the glass, with nothing of the phone on top of it. */
+    private boolean full() {
+        return sideways() || !locked && look().opened && !split.on() && page != null && page.full() && shade.over != Shade.Over.APPS;
     }
 
     boolean sideways() {
         // The list of open apps is upright.
-        return !locked && !look().upright && page instanceof SitePage site && site.sideways() && shade.over != Shade.Over.APPS;
+        return !locked && page != null && page.sideways() && (!look().upright || page instanceof PocketPage) && shade.over != Shade.Over.APPS;
     }
 
     // ---------------------------------------------------------------- drawing
@@ -1126,8 +1413,64 @@ public final class Phone {
         return holder.visible() && MinecraftClient.getInstance().options.getPerspective().isFirstPerson();
     }
 
+    private Handset.@Nullable Size worn;
+
+    /** Takes the shape of whichever iPhone it is now. */
+    void fit() {
+        Handset.Size size = look().size();
+        hinge.rest(look().opened);
+        if (size == worn && Canvas.WIDTH == size.glass() && Pose.WIDTH == size.wide() && Pose.HEIGHT == size.high()) return;
+        // A video can't change its shape in the middle.
+        if (worn != null && films.records()) films.record(false);
+        worn = size;
+        Pose.body(size);
+        Canvas.size(size.glass(), size.round(), size.near());
+        Home.measure(look().large);
+        home.fitted();
+    }
+
+    /** It's another iPhone from now on, in the same color. */
+    void become(Handset what) {
+        Look look = look();
+        look.handset = what;
+        look.opened = false;
+        settings.changed();
+    }
+
+    /** Opens one that opens, or closes it. */
+    void fold() {
+        hinge.turn();
+    }
+
+    /** How far it's open, from 0 to 1. */
+    float open() {
+        return hinge.open();
+    }
+
+    float scale() {
+        return pose == null ? Stills.SHARP : pose.scale();
+    }
+
+    /** The key below the picture: home, or to the open apps when it's pressed twice. */
+    void press() {
+        long now = Util.getMeasuringTimeMs();
+        boolean twice = now - pressed < 420;
+        pressed = twice ? 0 : now;
+        if (battery.dead()) return;
+        if (setup.on()) setup.view.home(twice);
+        else if (siri.covers()) siri.stop();
+        else if (locked) unlock();
+        else if (twice) shade.open(Shade.Over.APPS);
+        else if (shade.over != Shade.Over.NONE) shade.over = Shade.Over.NONE;
+        else home();
+    }
+
+    private long pressed;
+
     /** Once for every picture: where it is by now. */
     private void move() {
+        fit();
+        hinge.move();
         long now = System.nanoTime();
         passed = Math.min((now - lastDrawn) / 1e9F, 0.1F);
         lastDrawn = now;
@@ -1135,6 +1478,9 @@ public final class Phone {
         out = toward(out, where == Where.AWAY ? 0 : 1, passed * 11);
         close = toward(close, up() ? 1 : 0, passed * 13);
         turn = toward(turn, sideways() ? 1 : 0, passed * 11);
+        split.check();
+        if (page != null) page.before(part(page));
+        if (split.other() != null) split.other().before(part(split.other()));
         if (client.player != null) {
             float yaw = client.player.getYaw(), pitch = client.player.getPitch();
             if (Math.abs(yaw - lagYaw) > 90) lagYaw = yaw;
@@ -1144,6 +1490,14 @@ public final class Phone {
         pose = pose(client);
     }
 
+    /** How many of the window's pixels the long side of a film has. */
+    private float fine(float width, float height) {
+        if (!up()) return 0;
+        // That many are too much for most computers already.
+        if (look().opened) return Math.min(Pose.close(width, height).scale() * part(page).width(), Web.LONG * 2.5F);
+        return Pose.wide(width, height).scale() * Pose.GLASS_HEIGHT;
+    }
+
     private void draw(DrawContext context, double mouseX, double mouseY, boolean hand) {
         float seconds = passed;
         MinecraftClient client = MinecraftClient.getInstance();
@@ -1151,6 +1505,8 @@ public final class Phone {
         cameras.feed(where == Where.AWAY || locked || page == null ? null : page.app.site);
         cameras.call(where != Where.AWAY);
         cameras.live(air);
+        if (up()) sos.banner.hide();
+        else sos.banner.draw(context, seconds);
         if (where == Where.AWAY) banner.draw(context, seconds);
         else banner.hide();
         if (where == Where.AWAY && out == 0) {
@@ -1159,17 +1515,18 @@ public final class Phone {
         }
 
         // As sharp as the window is.
-        if (page instanceof SitePage) web.fine(up() ? Pose.wide(client.getWindow().getFramebufferWidth(), client.getWindow().getFramebufferHeight()).scale() * Pose.GLASS_HEIGHT : 0);
+        if (page instanceof SitePage) web.fine(fine(client.getWindow().getFramebufferWidth(), client.getWindow().getFramebufferHeight()));
         Canvas.dress(look().dark);
         Canvas.look = look();
         if (!battery.dead()) wall.take(Wallpaper.now(this), Wallpaper.now(this).startsWith(Wallpaper.WEATHER) ? 500 : -1, home::wallpaper);
         Canvas.wall = Canvas.behind = battery.dead() ? null : wall.soft();
         Canvas.shine = battery.dead() ? null : wall.shine();
-        Shell.look(look().body, lagYaw, lagPitch);
+        Shell.look(look().handset, look().finish(), look().opened, lagYaw, lagPitch);
         Shell.Holder holder = holder();
         Canvas canvas = new Canvas(new Paint(context, pose), mouseX < 0 ? null : pose.under(mouseX, mouseY));
         if (hand && holder != null && holds(holder)) Shell.arm(canvas.paint, holder, close, turn, below());
-        draw(canvas, holder, seconds);
+        if (hinge.moves()) hinge.draw(canvas, holder == null ? 1 : holder.light());
+        else draw(canvas, holder, seconds);
         canvas.paint.finish();
         spots = canvas.spots;
         mirror.look();
@@ -1202,10 +1559,13 @@ public final class Phone {
         long now = Util.getMeasuringTimeMs();
         if (fell == 0 || now - fell > 1000) OPhone.LOG.error("oPhone had to close {}", app == null ? "itself" : app, why);
         fell = now;
+        reports.fell(app, why);
         again = Canvas.bare = false;
         spots = List.of();
         leaving = null;
         try {
+            // Nobody may be kept from using their phone by this.
+            if (setup.on()) setup.done();
             shade.deck.leave();
             shade.over = Shade.Over.NONE;
             if (app == null) away(MinecraftClient.getInstance());
@@ -1245,11 +1605,12 @@ public final class Phone {
 
         if (!holdsLock) lift = toward(lift, locked ? 0 : 1, seconds * 14);
         if (battery.dead()) battery.draw(c);
+        else if (setup.on()) setup.view.draw(c, seconds);
         else {
             if (lift > 0) {
                 content(c, seconds);
                 shade.draw(c, seconds);
-                if (wishes()) shade.over(() -> shade.question(c, question));
+                if (shade.asks.go(wishes())) shade.over(() -> shade.question(c, question));
             }
             if (lift < 1) {
                 // On its way up it's not in the way of a finger anymore.
@@ -1269,16 +1630,20 @@ public final class Phone {
             }
         }
         boolean wide = turn > 0.5F, lock = lift < 0.5F;
-        if (!wide && !battery.dead()) {
+        if (!wide && !battery.dead() && setup.on()) setup.view.above(c, seconds);
+        else if (!wide && !battery.dead() && !full()) {
             boolean controls = shade.over == Shade.Over.CONTROLS || shade.pull.part > 0.03F && shade.over != Shade.Over.APPS;
             shade.over(() -> drops.draw(c, seconds));
             siri.draw(c, seconds);
             // Its two buttons are in the same place.
             if (!controls && (lock ? !front.editing() : page != null || !home.editing() || shade.over != Shade.Over.NONE)) shade.status(c, lock);
+            if (!lock && page != null && shade.over == Shade.Over.NONE && !asked()) split.dots(c, seconds);
             if (!lock) shade.banner(c);
             island.draw(c, seconds, lock && shut() && !front.editing(), lock ? null : page);
             if ((page != null || lock && !front.editing()) && shade.over == Shade.Over.NONE) shade.line(c, holdsLine || holdsLock);
         }
+        if (!wide && !battery.dead()) sos.screen.draw(c, seconds);
+        if (!wide) act.draw(c, seconds);
         snaps.draw(c, wide);
         if (Shade.recentlyShown(volumeShown, VOLUME_SHOWN)) shade.over(() -> shade.volume(c, seconds));
         float dim = (1 - look().brightness) * 0.72F;
@@ -1287,9 +1652,75 @@ public final class Phone {
         c.spots.removeAll(keys);
         c.spots.addAll(keys);
         c.paint.shift(Paint.Shift.NONE);
-        // Whoever watches something on its side wants to see it as it is.
-        if (!battery.dead() && !sideways() && holder != null) Shell.glare(c.paint, close, light);
         Shell.frame(c.paint, light);
+    }
+
+    // ---------------------------------------------------------------- how much of the glass an app has
+
+    /** The color of the strip next to an app on the outer screen. */
+    int rail = Canvas.BLACK;
+    /** What a page has at its top instead of one color, from above to below, how high that is, and how much of it is there. It says so in every picture. */
+    int @Nullable [] stripe;
+    float stripeHigh, stripeShown;
+
+    Pane pane(Page page) {
+        return page.whole() ? Pane.whole() : part(page);
+    }
+
+    private Pane part(Page page) {
+        if (split.on() && (page == this.page || page == split.other())) return split.pane(page);
+        return look().front() == Handset.Front.HOLE ? Pane.outer() : Canvas.WIDTH > 200 && page.narrow() ? Pane.middle() : Pane.whole();
+    }
+
+    /** An app where it belongs, with everything that's next to it. */
+    void show(Canvas c, Page page) {
+        if (split.on() && page == this.page) {
+            fitted(page);
+            if (split.other() != null) fitted(split.other());
+            split.draw(c, page);
+            return;
+        }
+        fitted(page);
+        Pane pane = pane(page);
+        stripe = null;
+        page.backed = !pane.isWhole() && look().front() == Handset.Front.HOLE && page.back(c);
+        int ground = pane.draw(c, page);
+        if (pane.isWhole()) return;
+        // It goes on there, in the color it has behind everything.
+        rail = page.night() ? Canvas.BLACK : page.pale() == Shade.pale(ground) ? ground : page.pale() ? Canvas.WHITE : Canvas.BLACK;
+        if (page.backed) return;
+        // A little of it is on the page, or a thin line would be between their smooth edges.
+        float end = pane.x() + pane.width() - 0.3F, start = pane.x() + 0.3F;
+        if (stripe != null) {
+            // The same colors go on there, until the page with them is gone.
+            int[] colors = new int[stripe.length];
+            for (int i = 0; i < colors.length; i++) colors[i] = Canvas.mix(rail, stripe[i], stripeShown);
+            int below = colors[colors.length - 1];
+            for (float[] side : new float[][]{{0, start}, {end, Canvas.WIDTH - end}}) {
+                if (side[1] <= 0.3F) continue;
+                c.rect(Canvas.X + side[0], Canvas.Y + stripeHigh - 0.5F, side[1], Canvas.HEIGHT - stripeHigh + 0.5F, below);
+                c.fade(Canvas.X + side[0], Canvas.Y, side[1], stripeHigh, 0, colors);
+            }
+            rail = colors[0];
+            return;
+        }
+        if (start > 0.3F) c.rect(Canvas.X, Canvas.Y, start, Canvas.HEIGHT, rail);
+        if (end < Canvas.WIDTH - 0.3F) c.rect(Canvas.X + end, Canvas.Y, Canvas.WIDTH - end, Canvas.HEIGHT, rail);
+    }
+
+    /** Tells it if its part is another width than the last time. */
+    private void fitted(Page page) {
+        Pane pane = pane(page);
+        if (page.had == pane.width()) return;
+        if (page.had != 0) pane.in(page::fitted);
+        page.had = pane.width();
+    }
+
+    /** The part of the glass that a finger there has to do with, or null if it isn't an app's. */
+    @Nullable Pane pane(Vector2f at) {
+        if (page == null || locked || asked() || siri.covers() || drops.covers() || shade.over != Shade.Over.NONE || island.isOpen() || split.asks() || split.divides(at) || snaps.has(at.x, at.y) || at.y < Canvas.TOP || at.y >= Canvas.END) return null;
+        Pane pane = pane(page);
+        return !pane.isWhole() && pane.has(at) ? pane : null;
     }
 
     /** Whatever is open, for frosted glass on top of it. */
@@ -1301,12 +1732,13 @@ public final class Phone {
         boolean was = again;
         again = true;
         if (page == null) home.draw(c);
-        else page.show(c);
+        else show(c, page);
         again = was;
     }
 
     /** What's behind the glass on a page. At the side of the window nobody sees whether that's a moment old. */
     com.mojang.blaze3d.textures.GpuTextureView under(Page page) {
+        Frost under = page == split.other() ? split.under : this.under;
         under.take(page, !used() ? 250 : moves() ? 30 : 60, c -> {
             boolean was = again;
             again = Canvas.bare = true;
@@ -1331,6 +1763,10 @@ public final class Phone {
             shade.deck.draw(c, seconds);
             return;
         }
+        if (glide.shows()) {
+            glide.draw(c, seconds);
+            return;
+        }
         float part = Math.min(1, (Util.getMeasuringTimeMs() - changed) / (float) OPENING);
         part = 1 - (1 - part) * (1 - part) * (1 - part);
         Page moving = page == null ? leaving : jumped ? null : page;
@@ -1338,7 +1774,7 @@ public final class Phone {
             if (leaving != null) card.whole();
             leaving = null;
             if (page == null) home.draw(c);
-            else page.show(c);
+            else show(c, page);
             return;
         }
         home.draw(c);
@@ -1352,7 +1788,7 @@ public final class Phone {
         float x = icon.x() + (card.x - icon.x()) * part, y = icon.y() + (card.y - icon.y()) * part;
         // At first it has the shape of the icon or the widget.
         float shown = high + (Canvas.HEIGHT - high) * part, round = icon.round() + (card.round() - icon.round()) * part;
-        c.still(stills.live(moving, c.paint.scale()), x, y, Canvas.WIDTH * size, Canvas.HEIGHT * size, shown * size, round, Canvas.WHITE);
+        c.still(stills.live(on -> show(on, moving), c.paint.scale()), x, y, Canvas.WIDTH * size, Canvas.HEIGHT * size, shown * size, round, Canvas.WHITE);
     }
 
     /** How far it is from the middle of the phone to the lower edge of the window, in the phone's own pixels. */
@@ -1360,7 +1796,7 @@ public final class Phone {
         return (MinecraftClient.getInstance().getWindow().getFramebufferHeight() - pose.y()) / pose.scale();
     }
 
-    private Pose pose(MinecraftClient client) {
+    private Pose held(MinecraftClient client) {
         float width = client.getWindow().getFramebufferWidth(), height = client.getWindow().getFramebufferHeight();
         int side = client.options.getMainArm().getValue() == Arm.RIGHT ? -1 : 1;
         Pose up = Pose.hand(width, height, side, look(), false), hand = up.below(height, side).to(up.to(Pose.hand(width, height, side, look(), true), turn), out);
@@ -1370,6 +1806,15 @@ public final class Phone {
             hand = hand.moved(-Math.clamp(client.player.getYaw() - lagYaw, -30, 30) * much, -Math.clamp(client.player.getPitch() - lagPitch, -30, 30) * much);
         }
         return hand.to(Pose.close(width, height).to(Pose.wide(width, height), turn), close);
+    }
+
+    private Pose pose(MinecraftClient client) {
+        if (!hinge.moves()) return held(client);
+        Handset what = look().handset;
+        Pose.body(what.size);
+        Pose closed = held(client);
+        Pose.body(what.open);
+        return hinge.pose(closed, held(client));
     }
 
     static float toward(float from, float to, float speed) {

@@ -16,7 +16,7 @@ final class AlarmTray {
 
     /** Times in Minecraft that everybody knows, as minutes of the day. */
     private static final String[] KNOWN = {"sunrise", "noon", "sunset", "night", "midnight"};
-    private static final int[] TIMES = {5 * 60 + 12, 12 * 60, 18 * 60 + 47, 19 * 60 + 11, 0};
+    static final int[] TIMES = {5 * 60 + 12, 12 * 60, 18 * 60 + 47, 19 * 60 + 11, 0};
 
     private final Clock clock;
     private final Tray tray = new Tray();
@@ -198,7 +198,10 @@ final class AlarmTray {
         r.y += 11;
         wheels.draw(c, Rows.LEFT + 4, r.y, Rows.WIDE - 8, seconds);
         r.y += Wheels.HIGH + 2;
-        if (wanted.world) known(r);
+        if (wanted.world) {
+            known(c, Rows.LEFT, r.y, Rows.WIDE, minute(), Canvas.ORANGE, Canvas.CARD, time -> turn(time, false));
+            r.y += 11.5F;
+        }
         r.card(4);
         if (wanted.world) r.toggle(null, 0, Canvas.say("every_day"), wanted.days != 0, () -> wanted.days = wanted.days == 0 ? Clock.EVERY : 0);
         else {
@@ -221,21 +224,20 @@ final class AlarmTray {
         r.end();
     }
 
-    private void known(Rows r) {
-        Canvas c = r.c;
-        float gap = 1.4F, size = 0.33F, all = 0, x = Rows.LEFT, spare;
+    /** Buttons for the times that everybody knows. */
+    static void known(Canvas c, float x, float y, float wide, int on, int color, int back, java.util.function.IntConsumer choose) {
+        float gap = 1.4F, size = Math.min(0.33F, wide * 0.0051F), all = 0, spare;
         for (String key : KNOWN) all += c.width(Canvas.say(key)) * size;
-        spare = (Rows.WIDE - all - gap * (KNOWN.length - 1)) / KNOWN.length;
+        spare = (wide - all - gap * (KNOWN.length - 1)) / KNOWN.length;
         for (int i = 0; i < KNOWN.length; i++) {
             int time = TIMES[i];
             String text = Canvas.say(KNOWN[i]);
-            float wide = c.width(text) * size + spare;
-            boolean on = minute() == time, lit = c.lit(c.spot(x, r.y, wide, 7.5F, () -> turn(time, false)));
-            c.box(x, r.y, wide, 7.5F, 3.75F, on ? Canvas.ORANGE : lit ? Canvas.GRAY : Canvas.CARD);
-            if (on) c.boldCentered(text, x + wide / 2, r.y + 3.75F - 3.5F * size, size * 0.97F, Canvas.WHITE);
-            else c.centered(text, x + wide / 2, r.y + 3.75F - 3.5F * size, size, Canvas.INK);
-            x += wide + gap;
+            float each = c.width(text) * size + spare;
+            boolean chosen = on == time, lit = c.lit(c.spot(x, y, each, 7.5F, () -> choose.accept(time)));
+            c.box(x, y, each, 7.5F, 3.75F, chosen ? color : lit ? Canvas.GRAY : back);
+            if (chosen) c.boldCentered(text, x + each / 2, y + 3.75F - 3.5F * size, size * 0.97F, Canvas.WHITE);
+            else c.centered(text, x + each / 2, y + 3.75F - 3.5F * size, size, Canvas.INK);
+            x += each + gap;
         }
-        r.y += 11.5F;
     }
 }

@@ -6,6 +6,7 @@ import com.mojang.blaze3d.textures.GpuTextureView;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.GpuSampler;
 import net.minecraft.client.network.PlayerListEntry;
+import net.minecraft.item.ItemStack;
 import net.minecraft.text.OrderedText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
@@ -26,7 +27,53 @@ import java.util.Locale;
 
 /** What pages draw with: the glass, everything that can be pressed on it, and the pieces that all apps are made of. */
 final class Canvas {
-    static final int X = Pose.GLASS_X, Y = Pose.GLASS_Y, WIDTH = Pose.GLASS_WIDTH, HEIGHT = Pose.GLASS_HEIGHT, RIGHT = X + WIDTH, BOTTOM = Y + HEIGHT, MIDDLE = X + WIDTH / 2;
+    static final int X = Pose.GLASS_X, Y = Pose.GLASS_Y, HEIGHT = Pose.GLASS_HEIGHT, BOTTOM = Y + HEIGHT;
+    /** These are different for each iPhone, and so is everything that's worked out from them, see {@link #fit}. */
+    static int WIDTH = Handset.PRO_16.size.glass(), RIGHT = X + WIDTH, MIDDLE = X + WIDTH / 2;
+    /** How round the glass is, and the same for its left side, where one has a hinge. */
+    static float ROUND = Handset.PRO_16.size.round(), NEAR = Handset.PRO_16.size.near();
+    private static final List<Runnable> FITS = new ArrayList<>();
+
+    /** Works something out from how large the glass is, now and whenever that changes. What it needs has done the same before. */
+    static void fit(Runnable what) {
+        what.run();
+        FITS.add(what);
+    }
+
+    static void size(int width, float round, float near) {
+        if (width == WIDTH && round == ROUND && near == NEAR) return;
+        WIDTH = width;
+        RIGHT = X + width;
+        MIDDLE = X + width / 2;
+        ROUND = round;
+        NEAR = near;
+        for (int i = 0; i < FITS.size(); i++) FITS.get(i).run();
+    }
+
+    /** Draws something or asks it something as if the glass was only this wide, for an app that doesn't have all of it. */
+    static void narrow(int width, float round, float near, Runnable what) {
+        int was = WIDTH;
+        float roundWas = ROUND, nearWas = NEAR;
+        size(width, round, near);
+        try {
+            what.run();
+        } finally {
+            size(was, roundWas, nearWas);
+        }
+    }
+
+    /** For whatever remembers how something fits: it doesn't anymore once the glass is another width. */
+    static final class Width {
+        private int was;
+
+        /** Whether it's another one than the last time. */
+        boolean changed() {
+            boolean is = was != WIDTH;
+            was = WIDTH;
+            return is;
+        }
+    }
+
     /** Below the clock and the battery. */
     static final int TOP = Y + Pose.STATUS;
     /** Above the line at the bottom that goes home. */
@@ -102,8 +149,6 @@ final class Canvas {
     static final float ICON = 13;
     /** How round an icon is, for its size. */
     static final float BEND = 0.25F;
-    /** How round the glass is. */
-    static final float ROUND = 10;
 
     /** The small white pictures, in the order they are on their sheet. */
     enum Mark {
@@ -118,7 +163,12 @@ final class Canvas {
         ADD_PERSON, SPEED, POWER, CROP, WAND, DUMBBELL, BELL_OFF, PHONE, IMAGE, GAME, TODAY, ROCKET, LAYERS, KEYPAD, RECORD, EYE, EYE_OFF, PENCIL,
         DOCUMENT, HOURGLASS, BED, REDO, DOWN, UP, DOWNLOAD, WAVEFORM, BATTERY, LOW_POWER, DARK_MODE, TEXT_SIZE, LINK, KEY, BOOK, CART, TV, BRUSH, FILM,
         PERSON_CIRCLE, SWAP_CAMERA, MAP, SPLIT, GEAR, SHIELD, FILTER, SORT, HIDE_LIST, JUMP, SWORD, PICKAXE, GIFT, NEWS, BRIEFCASE, SIRI, FLASH_OFF,
-        STAND, CONTRAST_AA, QUOTE, BACK_10, FORWARD_10, PAW, FOOD, BALL, CAR, BULB, FLAG, PLANE, COMMENT
+        STAND, CONTRAST_AA, QUOTE, BACK_10, FORWARD_10, PAW, FOOD, BALL, CAR, BULB, FLAG, PLANE, COMMENT, ASK, SIRI_RING, LOOK_UP,
+        SWAP, CARD, CUBE, WARNING, MEDKIT, EAR, VOICEMAIL, APERTURE, FLASK, LEAF, LOCATE, NOTES, RECEIPT, FISH, BAG,
+        PULSE, CHART, WALLET, EXIT, HAND, STOREFRONT, EGG, SCAN, RADIO, BOAT, PLAY_CIRCLE, BONFIRE, TOOLS, CHECKBOX, CASH,
+        CHEST, HEARD, SLOW, PANO, PORTRAIT, DEPTH, SOS, RADAR, TRADE,
+        LIVE, LIVE_OFF, LOOP, BOUNCE, EXPOSURE, STICKER,
+        EIGHT, PAWN, FOUR, BINOCULARS
     }
 
     /** What the weather can be, on the same sheet after the marks. */
@@ -128,6 +178,10 @@ final class Canvas {
 
     /** Something to press. */
     record Spot(float x, float y, float width, float height, Runnable action) {
+        Spot moved(float right) {
+            return new Spot(x + right, y, width, height, action);
+        }
+
         boolean has(Vector2f at) {
             return at.x >= x && at.x < x + width && at.y >= y && at.y < y + height;
         }
@@ -142,6 +196,8 @@ final class Canvas {
     private float top = Y, bottom = BOTTOM, left = X, right = RIGHT;
     /** The part of the glass that shows, and how round that is, for what's still on its way in or out. */
     private float first = Y, last = BOTTOM, corner = ROUND;
+    /** Whether buttons are only pictures right now. */
+    private boolean asleep;
 
     Canvas(Paint paint, @Nullable Vector2f mouse) {
         this.paint = paint;
@@ -158,12 +214,20 @@ final class Canvas {
     Spot spot(float x, float y, float width, float height, Runnable action) {
         float from = Math.max(y, top), to = Math.min(y + height, bottom);
         Spot spot = new Spot(x, from, width, to - from, action);
-        spots.add(spot);
+        if (!asleep) spots.add(spot);
         return spot;
     }
 
     boolean lit(Spot spot) {
-        return mouse != null && spot.has(mouse);
+        return !asleep && mouse != null && spot.has(mouse);
+    }
+
+    /** Draws something that can't be pressed yet or not anymore if it's asleep, so it doesn't light up either. */
+    void asleep(boolean sleeps, Runnable what) {
+        boolean was = asleep;
+        asleep |= sleeps;
+        what.run();
+        asleep = was;
     }
 
     /** Nothing below can be pressed anymore. */
@@ -206,16 +270,90 @@ final class Canvas {
         paint.shift(was);
     }
 
+    /** A bar with tabs doesn't get wider than this, and stays in the middle of a wide screen. */
+    static final int TABS = 100;
+
+    /** How many are next to each other of something that this many are of on a narrow phone. */
+    static int columns(int narrow) {
+        return Math.max(narrow, WIDTH * narrow / 96);
+    }
+
+    /** Draws something this much larger, and it's still cut off in the same places. */
+    void larger(float x, float y, float by, Runnable what) {
+        if (by == 1) {
+            what.run();
+            return;
+        }
+        Paint.Shift was = paint.shift();
+        float[] sides = {top, bottom, left, right, first, last};
+        paint.shift(was.larger(x, y, by));
+        top = y + (top - y) / by;
+        bottom = y + (bottom - y) / by;
+        first = y + (first - y) / by;
+        last = y + (last - y) / by;
+        left = x + (left - x) / by;
+        right = x + (right - x) / by;
+        what.run();
+        paint.shift(was);
+        top = sides[0];
+        bottom = sides[1];
+        left = sides[2];
+        right = sides[3];
+        first = sides[4];
+        last = sides[5];
+    }
+
     /** The same for what's moved sideways. */
     void sides(float from, float to) {
         left = Math.max(X, from);
         right = Math.min(RIGHT, to);
     }
 
+    /** Draws all of it only this strong, up to 1. Glass shows less of what's behind it then, too. */
+    void faint(float strong, Runnable what) {
+        float was = paint.strong();
+        paint.strong(was * strong);
+        what.run();
+        paint.strong(was);
+    }
+
+    /** Draws something into a part of the glass and nowhere else, with one of its points at another place and this much larger. */
+    void into(Bloom.Plate room, float pointX, float pointY, float x, float y, float by, Runnable what) {
+        Paint.Shift was = paint.shift();
+        float[] sides = {top, bottom, left, right, first, last};
+        paint.shift(was.moved(x - pointX, y - pointY).larger(pointX, pointY, by));
+        top = pointY + (Math.max(top, room.y()) - y) / by;
+        bottom = pointY + (Math.min(bottom, room.y() + room.high()) - y) / by;
+        first = pointY + (first - y) / by;
+        last = pointY + (last - y) / by;
+        left = pointX + (Math.max(left, room.x()) - x) / by;
+        right = pointX + (Math.min(right, room.x() + room.wide()) - x) / by;
+        what.run();
+        paint.shift(was);
+        top = sides[0];
+        bottom = sides[1];
+        left = sides[2];
+        right = sides[3];
+        first = sides[4];
+        last = sides[5];
+    }
+
     /** For something that's drawn this far to the side, so it still ends where the glass does. */
     void aside(float far) {
         left = X - far;
         right = RIGHT - far;
+    }
+
+    /** For something that's drawn smaller or somewhere else: which part of it is still on the glass. */
+    void between(float from, float to) {
+        left = Math.max(X, from);
+        right = Math.min(RIGHT, to);
+    }
+
+    /** For something that isn't on any glass, and can be wider than that. */
+    void loose() {
+        left = -1000;
+        right = 1000;
     }
 
     private Paint.Room room() {
@@ -236,9 +374,9 @@ final class Canvas {
             return;
         }
         // All of the glass, and the shape is the part of it that's needed. A corner is larger than many things that are in it.
-        float from = above ? first : y, to = below ? last : y + height, high = Math.max(to - from, 2 * corner);
+        float from = above ? first : y, to = below ? last : y + height, high = Math.max(to - from, 2 * corner), near = corner == ROUND ? NEAR : corner;
         float start = above ? from : to - high, end = above ? from + high : to, x1 = left ? X : x, x2 = right ? RIGHT : x + width;
-        float[] radii = {left && above ? corner : radius, right && above ? corner : radius, right && below ? corner : radius, left && below ? corner : radius};
+        float[] radii = {left && above ? near : radius, right && above ? corner : radius, right && below ? corner : radius, left && below ? near : radius};
         if (above && !below && height < 2 * corner) radii[2] = radii[3] = 0;
         if (below && !above && height < 2 * corner) radii[0] = radii[1] = 0;
         paint.box(x1, start, x2 - x1, end - start, radii, new Paint.Room(this.left, Math.max(top, from), this.right, Math.min(bottom, to)), tint, rows, picture);
@@ -261,8 +399,23 @@ final class Canvas {
         shape(x, y, width, height, 0, (px, py) -> color, null, null);
     }
 
+    /** Something that goes on beyond the glass, which keeps its own corners there. */
+    void beyond(float x, float y, float width, float height, float radius, int color) {
+        if (x >= right || x + width <= left || y >= bottom || y + height <= top || bare && hidden(x, y, width, height, null)) return;
+        paint.box(x, y, width, height, all(radius), room(), (px, py) -> color, null, null);
+    }
+
     void box(float x, float y, float width, float height, float radius, int color) {
         shape(x, y, width, height, radius, (px, py) -> color, null, null);
+    }
+
+    /** Anywhere on the phone and not only on its glass, in one color, or from one at its top to another one at its bottom. */
+    void free(float x, float y, float width, float height, float radius, int above, int below) {
+        paint.box(x, y, width, height, all(Math.max(0, radius)), Paint.Room.ALL, above == below ? (px, py) -> above : (px, py) -> mix(above, below, Math.clamp((py - y) / height, 0, 1)), null, null);
+    }
+
+    void free(float x, float y, float width, float height, float radius, int color) {
+        free(x, y, width, height, radius, color, color);
     }
 
     /** From one color at the top to the last one at the bottom. */
@@ -286,6 +439,28 @@ final class Canvas {
         paint.line(x1, y1, x2, y2, wide, room(), color);
     }
 
+    /** A line through many places, x and y after each other. */
+    void path(float[] at, float wide, boolean closed, int color) {
+        if (!veiled(at)) paint.path(at, wide, closed, true, room(), color);
+    }
+
+    /** Any shape in one color, also one with dents. @param fill which places make triangles, see {@link Form#fill} */
+    void mesh(float[] at, int[] fill, int color) {
+        if (!veiled(at)) paint.mesh(at, fill, room(), color);
+    }
+
+    private boolean veiled(float[] at) {
+        if (!bare) return false;
+        float x1 = Float.MAX_VALUE, y1 = Float.MAX_VALUE, x2 = -Float.MAX_VALUE, y2 = -Float.MAX_VALUE;
+        for (int i = 0; i + 1 < at.length; i += 2) {
+            x1 = Math.min(x1, at[i]);
+            x2 = Math.max(x2, at[i]);
+            y1 = Math.min(y1, at[i + 1]);
+            y2 = Math.max(y2, at[i + 1]);
+        }
+        return hidden(x1, y1, x2 - x1, y2 - y1, null);
+    }
+
     /** The same with another color at its top than at its bottom. */
     void shape(float[] xs, float[] ys, int above, int below) {
         float first = Float.MAX_VALUE, last = -Float.MAX_VALUE;
@@ -307,6 +482,11 @@ final class Canvas {
         art(name, x, y, width, height, radius, 0, 0, 1, 1, color);
     }
 
+    /** Any piece of a picture, as it is. */
+    void piece(GpuTextureView view, float x, float y, float width, float height, float u1, float v1, float u2, float v2) {
+        shape(x, y, width, height, 0, (px, py) -> WHITE, null, Paint.Picture.on(view, RenderSystem.getSamplerCache().get(FilterMode.LINEAR), x, y, width, height, u1, v1, u2, v2));
+    }
+
     private void art(String name, float x, float y, float width, float height, float radius, float u1, float v1, float u2, float v2, int color) {
         shape(x, y, width, height, radius, (px, py) -> color, null, Paint.Picture.on(Art.view(name), Art.smooth(), x, y, width, height, u1, v1, u2, v2));
     }
@@ -319,6 +499,18 @@ final class Canvas {
     /** Soft light around a place. */
     void glow(float middleX, float middleY, float radius, int color) {
         art(Art.GLOW, middleX - radius, middleY - radius, radius * 2, radius * 2, 0, color);
+    }
+
+    /** One of the phone's own pictures in a circle, turned around its middle by this many whole turns. */
+    void turned(String name, float middleX, float middleY, float radius, float turn) {
+        float cos = (float) Math.cos(Math.PI * 2 * turn) / (2 * radius), sin = (float) Math.sin(Math.PI * 2 * turn) / (2 * radius);
+        shape(middleX - radius, middleY - radius, radius * 2, radius * 2, radius, (px, py) -> WHITE, null,
+            new Paint.Picture(Art.view(name), Art.smooth(), 0.5F - middleX * cos - middleY * sin, cos, sin, 0.5F + middleX * sin - middleY * cos, -sin, cos));
+    }
+
+    /** Like a door in an old wall: its top is half a circle, and its bottom is straight. */
+    void arch(float x, float y, float width, float height, int above, int below) {
+        paint.box(x, y, width, height, new float[]{width / 2, width / 2, 0, 0}, room(), (px, py) -> mix(above, below, Math.clamp((py - y) / height, 0, 1)), null, null);
     }
 
     /** A long, soft cloud of light that can only be seen inside of a ball. */
@@ -340,24 +532,46 @@ final class Canvas {
         image(picture, filter, x, y, width, height, radius, u1, v1, u2, v2, WHITE);
     }
 
+    /** All of a picture with another color at every place, like light that runs over it. */
+    void lit(GpuTextureView picture, float x, float y, float width, float height, Paint.Tint tint) {
+        paint.image(picture, x, y, width, height, 14, 18, room(), tint);
+    }
+
     void image(GpuTextureView picture, FilterMode filter, float x, float y, float width, float height, float radius, float u1, float v1, float u2, float v2, int color) {
         shape(x, y, width, height, radius, (px, py) -> color, null, Paint.Picture.on(picture, RenderSystem.getSamplerCache().get(filter), x, y, width, height, u1, v1, u2, v2));
     }
 
     /** One that fills the glass of a phone on its left side, so its top is on the right. */
     void wide(GpuTextureView picture) {
+        wide(picture, false);
+    }
+
+    /** @param up whether its first line is the lowest one */
+    void wide(GpuTextureView picture, boolean up) {
+        if (up) {
+            shape(X, Y, WIDTH, HEIGHT, 0, (px, py) -> WHITE, null, new Paint.Picture(picture, RenderSystem.getSamplerCache().get(FilterMode.LINEAR), -(float) Y / HEIGHT, 0, 1F / HEIGHT, 1 - (float) RIGHT / WIDTH, 1F / WIDTH, 0));
+            return;
+        }
         shape(X, Y, WIDTH, HEIGHT, 0, (px, py) -> WHITE, null, new Paint.Picture(picture, RenderSystem.getSamplerCache().get(FilterMode.LINEAR), -(float) Y / HEIGHT, 0, 1F / HEIGHT, (float) RIGHT / WIDTH, -1F / WIDTH, 0));
     }
 
     /** One of many next to each other that make one picture, without a seam between them. The box around all of them has round corners. */
     void tile(GpuTextureView picture, GpuSampler sampler, int color, float x, float y, float width, float height, float radius, float fromX, float fromY, float toX, float toY, float u1, float v1, float u2, float v2) {
+        tile(Paint.Picture.on(picture, sampler, fromX, fromY, toX - fromX, toY - fromY, u1, v1, u2, v2), color, x, y, width, height, radius, fromX, fromY, toX, toY);
+    }
+
+    /** The same for one whose pixels all stay as sharp as the screen, however large they are. */
+    void crisp(GpuTextureView picture, int color, float x, float y, float width, float height, float radius, float fromX, float fromY, float toX, float toY, float u1, float v1, float u2, float v2) {
+        tile(Paint.Picture.on(picture, Art.smooth(), fromX, fromY, toX - fromX, toY - fromY, u1, v1, u2, v2).crisp(), color, x, y, width, height, radius, fromX, fromY, toX, toY);
+    }
+
+    private void tile(Paint.Picture picture, int color, float x, float y, float width, float height, float radius, float fromX, float fromY, float toX, float toY) {
         float up = top, down = bottom, from = left, to = right;
         top = Math.max(top, fromY);
         bottom = Math.min(bottom, toY);
         left = Math.max(left, fromX);
         right = Math.min(right, toX);
-        if (top < bottom && left < right) shape(x, y, width, height, radius, (px, py) -> color, null,
-            Paint.Picture.on(picture, sampler, fromX, fromY, toX - fromX, toY - fromY, u1, v1, u2, v2));
+        if (top < bottom && left < right) shape(x, y, width, height, radius, (px, py) -> color, null, picture);
         top = up;
         bottom = down;
         left = from;
@@ -480,6 +694,12 @@ final class Canvas {
         paint.rim(x, y, width, height, all(radius), 0.45F, strong, room());
     }
 
+    /** A line around something that's equally strong everywhere. */
+    void band(float x, float y, float width, float height, float radius, float wide, int color) {
+        if (bare && hidden(x, y, width, height, null)) return;
+        paint.band(x, y, width, height, all(radius), wide, room(), color);
+    }
+
     /** See-through glass, for what's on top of a wallpaper. What's behind it is soft. */
     void glass(float x, float y, float width, float height, float radius, int color) {
         glassy = true;
@@ -496,6 +716,17 @@ final class Canvas {
         box(x, y, width, height, radius, color);
         if (white) paint.rim(x, y, width, height, all(radius), 0.3F, 0.34F, room(), 0x3A3A48);
         rim(x, y, width, height, radius, page ? 0.8F : 0.7F);
+    }
+
+    /** What's at the top of a page, soft and without an edge, so the clock can be read on anything. @param high where all of it is as sharp again as it was */
+    void haze(float high) {
+        glassy = true;
+        if (bare || behind == null) return;
+        Paint.Shift by = paint.shift();
+        if (along != null) by = new Paint.Shift((by.x() - along.x()) / along.size(), (by.y() - along.y()) / along.size(), by.size() / along.size());
+        float sharp = Y + high, soft = Y + high * 0.55F;
+        shape(X, Y, WIDTH, high, 0, (px, py) -> Math.round(255 * Math.clamp((sharp - py) / (sharp - soft), 0, 1)) << 24 | 0xFFFFFF, new float[]{soft, (soft + sharp) / 2},
+            new Paint.Picture(behind, RenderSystem.getSamplerCache().get(FilterMode.LINEAR), (by.x() - X) / WIDTH, by.size() / WIDTH, 0, 1 - (by.y() - Y) / HEIGHT, 0, -by.size() / HEIGHT));
     }
 
     /** Part of a picture that's as large as the glass and stays where it is while things move over it. */
@@ -538,6 +769,19 @@ final class Canvas {
         if (size < 1) paint.text(text, x, y, size, Math.round(strong * 0.42F) << 24 | color & 0xFFFFFF, room());
     }
 
+    /**
+     * One digit of the clock on the lock screen, as far as it's on the glass.
+     *
+     * @param on where the wallpaper is behind it, x, y, how wide and how high, or null if nobody knows what that looks like when it's soft
+     */
+    void digit(GpuTextureView picture, boolean rough, float x, float y, float width, float height, int color, boolean solid, float @Nullable [] on) {
+        float x1 = Math.max(x, left), y1 = Math.max(y, top), x2 = Math.min(x + width, right), y2 = Math.min(y + height, bottom);
+        if (x1 >= x2 || y1 >= y2 || bare && hidden(x, y, width, height, null)) return;
+        boolean known = on != null && wall != null;
+        float[] from = known ? new float[]{(x - on[0]) / on[2], 1 - (y - on[1]) / on[3], width / on[2], -height / on[3]} : new float[4];
+        paint.digit(picture, rough, Paint.Side.front(x1, y1, x2 - x1, y2 - y1), (x1 - x) / width, (y1 - y) / height, (x2 - x) / width, (y2 - y) / height, color, solid, known ? wall : null, from);
+    }
+
     void clearCentered(OrderedText text, float middle, float y, float size, int color, float edge) {
         clear(text, middle - Letters.width(text) * size / 2, y, size, color, edge);
     }
@@ -556,8 +800,29 @@ final class Canvas {
         paint.emoji(one.letter(), middleX, middleY, size, 255, room());
     }
 
+    /** Any item, like in the inventory. */
+    void item(ItemStack stack, float x, float y, float size) {
+        item(stack, x, y, size, 255);
+    }
+
+    /** @param strong up to 255 */
+    void item(ItemStack stack, float x, float y, float size, int strong) {
+        if (y + size <= top || y >= bottom) return;
+        GpuTextureView view = Wares.of(stack, size * paint.scale());
+        if (view != null) paint.cut(view, x, y, size, strong, room());
+    }
+
+    /** Something the graphics chip has drawn on nothing. */
+    void cut(GpuTextureView picture, float x, float y, float size) {
+        if (y + size > top && y < bottom) paint.cut(picture, x, y, size, 255, room());
+    }
+
     void sky(Sky sky, float x, float y, float size) {
-        mark(Mark.values().length + sky.ordinal(), x, y, size, WHITE);
+        sky(sky, x, y, size, WHITE);
+    }
+
+    void sky(Sky sky, float x, float y, float size, int color) {
+        mark(Mark.values().length + sky.ordinal(), x, y, size, color);
     }
 
     /** From 0, which is full, to 7. After that it gets smaller, and what's left of it is on the left. */
@@ -634,8 +899,35 @@ final class Canvas {
         text(Letters.REGULAR.of(text), x, y, size, color);
     }
 
+    /** See {@link Paint#firm}. */
+    void firm(OrderedText text, float x, float y, float size, int color) {
+        if (y + 10 * size <= top || y >= bottom || bare && !panes.isEmpty() && hidden(x, y, Letters.width(text) * size, 7 * size, null)) return;
+        paint.firm(text, x, y, size, color, room());
+    }
+
+    void firm(String text, float x, float y, float size, int color) {
+        firm(Letters.REGULAR.of(text), x, y, size, color);
+    }
+
+    void firmCentered(String text, float middle, float y, float size, int color) {
+        firmCentered(Letters.REGULAR.of(text), middle, y, size, color);
+    }
+
+    void firmBold(String text, float x, float y, float size, int color) {
+        firm(Letters.SEMIBOLD.of(text), x, y, size, color);
+    }
+
+    void firmCentered(OrderedText text, float middle, float y, float size, int color) {
+        firm(text, middle - drawn(text, size) / 2, y, size, color);
+    }
+
+    /** How wide it comes out. Small letters keep to whole pixels, so they need a little more room than when they're measured. */
+    private float drawn(OrderedText text, float size) {
+        return Letters.width(Letters.sized(text, size * paint.scale())) * size;
+    }
+
     void centered(OrderedText text, float middle, float y, float size, int color) {
-        text(text, middle - Letters.width(text) * size / 2, y, size, color);
+        text(text, middle - drawn(text, size) / 2, y, size, color);
     }
 
     void centered(String text, float middle, float y, float size, int color) {
@@ -652,11 +944,15 @@ final class Canvas {
     }
 
     void right(String text, float right, float y, float size, int color) {
-        text(text, right - width(text) * size, y, size, color);
+        right(Letters.REGULAR.of(text), right, y, size, color);
+    }
+
+    private void right(OrderedText text, float right, float y, float size, int color) {
+        text(text, right - drawn(text, size), y, size, color);
     }
 
     void boldRight(String text, float right, float y, float size, int color) {
-        bold(text, right - boldWidth(text) * size, y, size, color);
+        right(Letters.SEMIBOLD.of(text), right, y, size, color);
     }
 
     private static final String CLOCK = DateTimeFormatterBuilder.getLocalizedDateTimePattern(null, FormatStyle.SHORT, IsoChronology.INSTANCE, Locale.getDefault()).contains("a") ? "h:mm" : "H:mm";
@@ -730,7 +1026,7 @@ final class Canvas {
     // ---------------------------------------------------------------- pieces
 
     /** What the page is made of, which its title is on too. */
-    private int ground = BACK;
+    int ground = BACK;
 
     void back() {
         back(BACK);

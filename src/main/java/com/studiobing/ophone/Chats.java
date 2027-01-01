@@ -1,8 +1,9 @@
 package com.studiobing.ophone;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
-import com.google.gson.reflect.TypeToken;
 import com.studiobing.ophone.far.Account;
 import com.studiobing.ophone.far.Far;
 import com.studiobing.ophone.far.Letter;
@@ -44,21 +45,20 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * The conversations. There are three ways for a message, and each one only ever goes one of them:
+ * The conversations. There are two ways for a message, and each one only ever goes one of them:
  * <ul>
  * <li>to anybody who has a phone, from anywhere, see {@link Far}. Somebody on the same server only gets it that way once it's sure that it gets
  * through, which is when their phone has answered before;
  * <li>to anybody else on the same server as one of the server's own private messages, so it also works with players who don't have the mod, and on every
- * server;
- * <li>to every phone on the server, see {@link Everyone}.
+ * server, see {@link Phones}.
  * </ul>
  * To a group it goes to each one in it, one of these ways, see {@link Groups}.
  * <p>
- * What's between players is the same in every world, like on any phone. The one with everyone belongs to its server.
+ * They're the same in every world, like on any phone.
  */
 public final class Chats {
-    /** The name of the conversation with every phone. No player can have it. */
-    static final String EVERYONE = "*";
+    /** Every world used to have a conversation with all the phones on it, by this name. They're still in the files, but nothing shows them. */
+    private static final String EVERYONE = "*";
     /** In front of the names of players who aren't contacts and write from somewhere else. */
     static final String STRANGER = "?";
     static final int MOST_STRANGERS = 100;
@@ -95,8 +95,6 @@ public final class Chats {
         boolean lost;
         /** Whether the server has said it back. */
         transient boolean sure;
-        /** How many phones it's still on its way to. */
-        transient int left;
         /** How it's broken into rows, which takes too long to do again each time. */
         transient @Nullable List<OrderedText> rows;
 
@@ -118,7 +116,22 @@ public final class Chats {
         boolean note;
         /** What the place in it looks like on the map of whoever has sent it, as a small picture. */
         @Nullable String map;
+        /** What it does when somebody sees it for the first time, and whether that was. */
+        @Nullable Effect effect;
+        boolean played;
+        /** What it said before it was changed, the oldest first. */
+        @Nullable List<String> before;
+        /** It was taken back, and this is only what's left of it. */
+        boolean unsent;
+        /** Something to choose from, or the game that it's a turn of. */
+        @Nullable Poll poll;
+        @Nullable Match match;
+        /** Where it is on the one that it's about, if it's a sticker that was put there. */
+        Extra.@Nullable Spot on;
         private transient byte @Nullable [] seen;
+        /** When the ink on it was last wiped away, and whether somebody wants to see what it said before. */
+        transient long clear;
+        transient boolean past;
 
         Line(boolean mine, String from, String text, long time) {
             this.mine = mine;
@@ -154,7 +167,37 @@ public final class Chats {
 
         /** Whether it isn't a real one, or changed by hand into something else. */
         private boolean broken() {
+            if (poll != null && poll.broken()) poll = null;
+            if (match != null && (match.kind == null || match.id == null || match.state == null || !MatchCard.fine(match))) match = null;
+            if (before != null) before.removeIf(java.util.Objects::isNull);
             return from == null || text == null || taps != null && (taps.containsKey(null) || taps.containsValue(null));
+        }
+    }
+
+    /** One that's going to be sent later. */
+    static final class Later {
+        long due;
+        String text;
+        /** Where the photos and stickers are that go along. */
+        List<String> photos = new ArrayList<>();
+        @Nullable String about;
+        @Nullable Effect effect;
+        /** What it looks like until then. */
+        transient @Nullable Line line;
+
+        String words() {
+            Pin pin = Pin.read(text);
+            String words = pin != null ? pin.name() == null ? pin.at() : pin.name() : text;
+            return photos.isEmpty() ? words : (words.isEmpty() ? "" : words + "\n") + (photos.size() == 1 ? say("one_photo", 1) : say("photos_number", photos.size()));
+        }
+
+        private static String say(String key, Object... with) {
+            return Canvas.say(key, with);
+        }
+
+        Later(String text, long due) {
+            this.text = text;
+            this.due = due;
         }
     }
 
@@ -164,6 +207,8 @@ public final class Chats {
         /** What it is if there are several others in it. */
         @Nullable Group group;
         List<Line> lines = new ArrayList<>();
+        /** What's still to be sent, in that order. */
+        List<Later> later = new ArrayList<>();
         int unread;
         boolean pinned, muted;
         /** Goes up with everything that changes, so what's been measured is measured again. */
@@ -182,15 +227,6 @@ public final class Chats {
 
         boolean stranger() {
             return name.startsWith(STRANGER);
-        }
-
-        boolean everyone() {
-            return name.equals(EVERYONE);
-        }
-
-        /** Whether what others write needs their names. */
-        boolean many() {
-            return everyone() || group != null;
         }
 
         /** The player's own name. */
@@ -219,18 +255,13 @@ public final class Chats {
         }
     }
 
-    /** The game's own way to everyone. */
-    private static final class Server implements Everyone.Post, Handoff.Wire {
-        private @Nullable Everyone everyone;
+    /** The game's own way to the others. */
+    private static final class Server implements Phones.Post, Handoff.Wire {
+        private @Nullable Phones phones;
 
         @Override
         public boolean relays() {
             return takes(Relay.Say.ID);
-        }
-
-        @Override
-        public void relay(String text) {
-            ClientPlayNetworking.send(new Relay.Say(text));
         }
 
         @Override
@@ -245,7 +276,7 @@ public final class Chats {
 
         @Override
         public boolean reaches(String player) {
-            return takes(Relay.Pass.ID) && everyone != null && everyone.phones().contains(player);
+            return takes(Relay.Pass.ID) && phones != null && phones.here().contains(player);
         }
 
         @Override
@@ -255,7 +286,7 @@ public final class Chats {
     }
 
     private final Phone phone;
-    final Everyone everyone;
+    final Phones phones;
     final ContactsLink contacts;
     final Media media;
     final Groups groups;
@@ -278,7 +309,8 @@ public final class Chats {
     private final Set<UUID> reached = new HashSet<>();
     /** What somebody is called who isn't a contact and has called, or was called. */
     private final Map<UUID, String> callers = new HashMap<>();
-    private Talk all = new Talk(EVERYONE);
+    /** What's left in the file of a world once its conversations are with the others, and that file. */
+    private @Nullable JsonObject rest;
     private @Nullable Path file;
     /** What came in while there was no world to show it in. */
     private final List<Runnable> late = new ArrayList<>();
@@ -289,16 +321,16 @@ public final class Chats {
 
     private Chats(Phone phone, Server server) {
         this(phone, server, server);
-        server.everyone = everyone;
+        server.phones = phones;
     }
 
-    Chats(Phone phone, Everyone.Post post, Handoff.Wire wire) {
+    Chats(Phone phone, Phones.Post post, Handoff.Wire wire) {
         this.phone = phone;
-        everyone = new Everyone(post);
+        phones = new Phones(post);
         folder = phone.settings.folder().resolve("messages");
         contacts = new ContactsLink(phone);
         media = new Media(phone, folder.resolve("photos"));
-        groups = new Groups(phone, this);
+        groups = new Groups(phone, this, folder.resolve("groups"));
         hands(wire);
         connect(new GameAccount(MinecraftClient.getInstance()));
         load();
@@ -313,6 +345,7 @@ public final class Chats {
         if (far != null) far.close();
         // Whoever plays with two accounts has two phones, as far as others can tell.
         far = new Far(account, new Shelf(folder), new Away(), MinecraftClient.getInstance()::execute);
+        if (phone.profiles != null) phone.profiles.connect(account);
     }
 
     /** Files that nobody else on the computer may read, one folder for each account. */
@@ -346,7 +379,7 @@ public final class Chats {
     }
 
     void tick(MinecraftClient client) {
-        everyone.tick();
+        phones.tick();
         handoff.tick();
         if (waits != null) waits.run();
         if (client.world == null) return;
@@ -354,14 +387,16 @@ public final class Chats {
         phone.signals.next();
         for (var player : client.world.getPlayers()) {
             if (player == client.player) continue;
-            phone.signals.see(player.getUuid(), (player.getDataTracker().get(PlayerLikeEntityAccessor.ophone$parts()) & Everyone.MARK) != 0);
+            phone.signals.see(player.getUuid(), (player.getDataTracker().get(PlayerLikeEntityAccessor.ophone$parts()) & Phones.MARK) != 0);
             Boolean has = second ? phone.signals.has(player.getUuid()) : null;
-            if (has != null) everyone.knows(player.getGameProfile().name(), has);
+            if (has != null) phones.knows(player.getGameProfile().name(), has);
         }
         if (!second) return;
         meet();
         for (Runnable one : late) one.run();
         late.clear();
+        due();
+        groups.photos.tick();
     }
 
     /** Tells the far side who may get through, once a second. */
@@ -405,14 +440,13 @@ public final class Chats {
 
     /** Whether it's with somebody who's neither a contact nor anybody this player has written to or called. */
     boolean unknown(Talk talk) {
-        if (talk.everyone()) return false;
         if (talk.group != null) return talk.stranger();
         if (contacts.of(talk.player()) != null || talk.uuid != null && (contacts.of(talk.uuid) != null || reached.contains(talk.uuid))) return false;
         return talk.stranger() || !wrote(talk) && !phone.calls.called(talk.name);
     }
 
     boolean unknown(String player) {
-        if (player.equals(EVERYONE) || Groups.is(player) || contacts.of(player) != null) return false;
+        if (Groups.is(player) || contacts.of(player) != null) return false;
         Talk talk = talks.get(player);
         if (talk != null && !unknown(talk) || phone.calls.called(player)) return false;
         UUID account = number(player);
@@ -480,7 +514,7 @@ public final class Chats {
 
     /** What the server and everybody near gets to know about this player, with the mark of a phone. */
     public static SyncedClientOptions mark(SyncedClientOptions of) {
-        return new SyncedClientOptions(of.language(), of.viewDistance(), of.chatVisibility(), of.chatColorsEnabled(), OPhone.phone() == null || OPhone.phone().signals.marked() ? of.playerModelParts() | Everyone.MARK : of.playerModelParts(), of.mainArm(), of.filtersText(),
+        return new SyncedClientOptions(of.language(), of.viewDistance(), of.chatVisibility(), of.chatColorsEnabled(), OPhone.phone() == null || OPhone.phone().signals.marked() ? of.playerModelParts() | Phones.MARK : of.playerModelParts(), of.mainArm(), of.filtersText(),
             of.allowsServerListing(), of.particleStatus());
     }
 
@@ -560,33 +594,33 @@ public final class Chats {
         if (said == null) return false;
         // Nothing gets through, not even to the chat, unless the player has called them.
         if (!said.mine && contacts.blocks(said.name) && !phone.calls.with(said.name)) return true;
-        if (phone.calls.signal(said.mine, said.name, said.text) || phone.airdrop.signal(said.mine, said.name, said.text, new byte[0]) || groups.signal(said.mine, said.name, said.text)) return true;
-        String all = Everyone.read(said.text);
-        if (all != null) {
-            if (said.mine) return true;
-            everyone.knows(said.name, true);
-            everybody(said.name, all);
+        if (phone.lines.signal(said.mine, said.name, said.text) || phone.calls.signal(said.mine, said.name, said.text) || phone.airdrop.signal(said.mine, said.name, said.text, new byte[0]) || groups.signal(said.mine, said.name, said.text)) return true;
+        if (Phones.before(said.text)) {
+            if (!said.mine) phones.knows(said.name, true);
             return true;
         }
-        Talk talk = talk(said.name);
-        if (said.mine && sure(talk, said.text)) return false;
-        Line line = new Line(said.mine, said.name, said.text, System.currentTimeMillis());
-        line.way = plain(said.name);
-        add(talk, line);
-        if (!said.mine) news(talk, ContactsLink.title(said.name), said.text);
+        said(said);
         return false;
     }
 
-    /** Somebody wrote to everyone. */
-    void everybody(String from, String text) {
-        if (text.isBlank() || contacts.blocks(from)) return;
-        add(all, new Line(false, from, text, System.currentTimeMillis()));
-        news(all, Canvas.say("everyone"), ContactsLink.title(from) + ": " + text);
+    /** An ordinary private message, from or to somebody. */
+    void said(Said said) {
+        Talk talk = talk(said.name);
+        if (said.mine && sure(talk, said.text)) return;
+        Line line = new Line(said.mine, said.name, said.text, System.currentTimeMillis());
+        line.way = plain(said.name);
+        if (!said.mine) expected(line, ref(line));
+        words(line, said.text);
+        add(talk, line);
+        if (!said.mine) news(talk, ContactsLink.title(said.name), words(line));
     }
 
     void news(Talk talk, String title, String text) {
         touch(talk);
-        if (phone.reading(talk.name)) return;
+        if (phone.reading(talk.name)) {
+            phone.tones.received();
+            return;
+        }
         talk.unread++;
         if (talk.muted || !tells(talk)) return;
         Runnable post = () -> phone.notices.post(App.MESSAGES, talk.name, title, text, () -> phone.talk(talk.name));
@@ -623,7 +657,10 @@ public final class Chats {
     }
 
     private void forget(Line line) {
-        if (line.shot != null) media.delete(line.shot);
+        if (line.shot != null) {
+            if (line.shot.speech != null && line.shot.file != null && phone.voices.has(media.file(line.shot.file))) phone.voices.unload();
+            media.delete(line.shot);
+        }
         if (line.mine && line.id != null) far.forget(line.id);
     }
 
@@ -632,7 +669,18 @@ public final class Chats {
         @Override
         public void letter(Letter letter, @Nullable String name, boolean friend) {
             if (contacts.blocks(letter.from()) || phone.airdrop.takes(letter)) return;
+            if (letter.kind() == Letter.Kind.REPORT) {
+                ContactsLink.Person known = contacts.of(letter.from());
+                String called = known != null ? known.name() : name != null ? name : called(letter.from());
+                if (called != null && Contacts.PLAYER.matcher(called).matches()) phone.reports.hear(letter, called, friend);
+                return;
+            }
             ContactsLink.Person person = contacts.of(letter.from());
+            if (letter.kind() == Letter.Kind.SIGN) {
+                // Only from friends. Nobody else gets to tell this phone where they are.
+                if (person != null) phone.lines.letter(person.name(), letter);
+                return;
+            }
             if (letter.kind() == Letter.Kind.CALL) {
                 String called = person != null ? person.name() : name != null ? name : called(letter.from());
                 if (called == null || !Contacts.PLAYER.matcher(called).matches()) return;
@@ -643,12 +691,22 @@ public final class Chats {
                 called(called, letter);
                 return;
             }
+            Media.Speech speech = letter.parcel() == null ? null : Media.Speech.of(letter.parcel().sort());
+            if (speech == Media.Speech.MAIL || speech == Media.Speech.GREETING) {
+                String called = person != null ? person.name() : name != null ? name : called(letter.from());
+                if (called != null && Contacts.PLAYER.matcher(called).matches() && letter.group() == null) phone.voicemail.letter(called, letter, speech);
+                return;
+            }
             if (letter.group() != null) {
                 String called = person != null ? person.name() : name != null ? name : called(letter.from());
                 if (called != null && Contacts.PLAYER.matcher(called).matches()) groups.hear(letter, new Letter.Member(letter.from(), called), person != null);
                 return;
             }
             Talk talk = with(letter.from());
+            if (letter.kind() == Letter.Kind.EDIT || letter.kind() == Letter.Kind.UNSENT || letter.kind() == Letter.Kind.VOTE) {
+                change(talk, letter, talk == null ? "" : talk.player());
+                return;
+            }
             // Only somebody's card was open, or their conversation, and nothing was written yet.
             if (talk != null && person == null && !talk.stranger() && unknown(talk)) {
                 rename(talk, STRANGER + talk.name);
@@ -674,7 +732,7 @@ public final class Chats {
 
         @Override
         public void state(UUID with, String id, Far.State state) {
-            if (phone.airdrop.state(id, state)) return;
+            if (phone.airdrop.state(id, state) || phone.reports.state(id, state) || phone.voicemail.state(id, state)) return;
             Talk talk = with(with);
             Line line = talk == null ? null : talk.line(id);
             if (line == null) groups.state(with.toString(), id, state);
@@ -686,15 +744,6 @@ public final class Chats {
             line.state = state;
             if (state == Far.State.READ) line.read = System.currentTimeMillis();
             touch(talk);
-        }
-
-        @Override
-        public void moved(UUID with) {
-            Talk talk = with(with);
-            if (talk == null || talk.lines.isEmpty()) return;
-            Line line = new Line(false, talk.player(), Canvas.say("new_phone", ContactsLink.title(talk.player())), System.currentTimeMillis());
-            line.note = true;
-            add(talk, line);
         }
     }
 
@@ -710,15 +759,19 @@ public final class Chats {
     /** A message from somebody else, with words or a photo. */
     void got(Talk talk, Letter letter, String from) {
         if (letter.kind() == Letter.Kind.TEXT && letter.text().isEmpty() || talk.line(letter.id()) != null) return;
+        // Larger than anybody could say in that time.
+        if (letter.parcel() != null && letter.parcel().sort() == Letter.Parcel.Sort.VOICE && letter.parcel().size() > Packed.most(Packed.NOTE) + 64) return;
         Line line = new Line(false, from, letter.text(), Math.min(letter.time(), System.currentTimeMillis()));
         line.way = Way.FAR;
         line.id = letter.id();
         line.about = letter.about();
         if (line.pin() != null) line.map(letter.view());
+        Extra extra = Extra.read(letter.more());
         Letter.Parcel parcel = letter.parcel();
         if (parcel != null) {
             Media.Shot shot = line.shot = new Media.Shot();
             shot.video = parcel.sort() == Letter.Parcel.Sort.VIDEO;
+            shot.speech = Media.Speech.of(parcel.sort());
             shot.wide = parcel.wide();
             shot.high = parcel.high();
             shot.seconds = parcel.seconds();
@@ -726,7 +779,13 @@ public final class Chats {
             shot.letter = letter.json();
             shot.hidden = talk.stranger();
         }
+        extra.into(line);
+        line.on = extra.on();
+        words(line, line.text);
         add(talk, line);
+        List<Letter> changes = early.remove(line.id);
+        if (changes != null) for (Letter one : changes) if (one.from().equals(letter.from())) change(talk, line, one, from);
+        if (line.unsent) return;
         fetch(talk, line);
         news(talk, line);
     }
@@ -756,8 +815,13 @@ public final class Chats {
 
     /** What a message is called where there's only room for words. */
     static String words(Line line) {
-        String[] post = line.note || line.shot != null ? null : Feed.linked(line.text);
-        return post != null ? Canvas.say(post[2].equals("live") ? "cubit.live_by" : "cubit.post_by", post[0]) : line.pin() != null ? line.pin().title() : line.shot == null ? line.text : Canvas.say(line.shot.video ? "a_video" : "a_photo");
+        if (line.note) return line.text;
+        String[] post = line.shot != null ? null : Feed.linked(line.text);
+        if (line.effect == Effect.INK && !line.mine) return Canvas.say("sent_with", Effect.INK.title());
+        if (line.poll != null) return line.poll.title.isEmpty() ? Canvas.say("poll") : Canvas.say("poll") + ": " + line.poll.title;
+        if (line.match != null) return line.match.kind.title();
+        if (line.shot != null && line.shot.sticker) return Canvas.say("sticker");
+        return post != null ? Canvas.say(post[2].equals("live") ? "cubit.live_by" : "cubit.post_by", post[0]) : line.pin() != null ? line.pin().title() : line.shot == null ? line.text : Canvas.say(line.shot.speech != null ? "voice_message" : line.shot.video ? "a_video" : "a_photo");
     }
 
     /** What comes over the server from phone to phone. */
@@ -769,7 +833,7 @@ public final class Chats {
 
         @Override
         public void got(String player, String id, Media.Shot shot, byte[] what) {
-            if (contacts.blocks(player) || phone.airdrop.takes(player, id, shot, what)) return;
+            if (contacts.blocks(player) || phone.airdrop.takes(player, id, shot, what) || phone.voicemail.takes(player, id, shot, what)) return;
             Talk in = groups.coming(player, id), talk = in == null ? talk(player) : in;
             if (talk.line(id) != null) return;
             Line line = new Line(false, player, "", System.currentTimeMillis());
@@ -777,6 +841,7 @@ public final class Chats {
             line.id = id;
             line.shot = shot;
             shot.hidden = contacts.of(player) == null;
+            expected(line, id);
             talk.types = 0;
             add(talk, line);
             work(() -> {
@@ -796,13 +861,14 @@ public final class Chats {
             if (contacts.blocks(player) && !phone.calls.with(player)) return;
             if (text.equals(CALL)) phone.calls.hear(Calls.Way.HERE, player, look, 0);
             else if (text.equals(Groups.OVER)) groups.hear(player, look);
+            else if (text.startsWith(Groups.PHOTO)) groups.picture(player, text.substring(Groups.PHOTO.length()), look);
             else if (text.startsWith(MAP)) shown(player, text.substring(MAP.length()), look);
-            else if (!contacts.blocks(player)) phone.airdrop.signal(false, player, text, look);
+            else if (!contacts.blocks(player) && !phone.lines.signal(false, player, text)) phone.airdrop.signal(false, player, text, look);
         }
 
         @Override
         public void over(String player, String id, boolean fine) {
-            if (phone.airdrop.over(id, fine)) return;
+            if (phone.airdrop.over(id, fine) || phone.voicemail.over(id, fine)) return;
             Line line = talk(player).line(id);
             if (line == null) groups.state(player, id, fine);
             if (line == null) return;
@@ -825,9 +891,7 @@ public final class Chats {
 
     private void shown(String player, String text, byte[] map) {
         if (contacts.blocks(player) || map.length == 0 || Pin.read(text) == null) return;
-        List<Talk> in = new ArrayList<>(talks.values());
-        in.add(all);
-        for (Talk talk : in) {
+        for (Talk talk : talks.values()) {
             for (Line line : talk.lines.reversed()) {
                 if (System.currentTimeMillis() - line.time > 30_000) break;
                 if (line.mine || line.map != null || !line.from.equals(player) || !line.text.equals(text)) continue;
@@ -842,6 +906,7 @@ public final class Chats {
 
     /** Sends where somebody is. It's in the conversation right away, and on its way once there's a picture of the map there. */
     void send(Talk to, Pin pin) {
+        phone.tones.sent();
         Talk talk = answer(to);
         Line line = line(way(talk), pin.text());
         if (talk.group == null) met(talk, line.way);
@@ -857,7 +922,6 @@ public final class Chats {
 
     private void place(Talk talk, Line line) {
         if (talk.group != null) groups.send(talk, line);
-        else if (talk.everyone()) everyone.send(line);
         else if (line.way == Way.FAR) write(talk, line);
         else {
             signal(talk.player(), line.text);
@@ -879,6 +943,12 @@ public final class Chats {
         return here == null ? null : Calls.Way.WHISPER;
     }
 
+    /** Which way something that was said gets to a player's phone right now, or null if there's none. The game's own messages have no room for it. */
+    Calls.@Nullable Way speaks(String name) {
+        Calls.Way way = Groups.is(name) ? null : line(name);
+        return way == Calls.Way.WHISPER ? null : way;
+    }
+
     /** Whether they could be called from here if messages went anywhere. */
     boolean invites(String name) {
         if (Groups.is(name)) {
@@ -891,7 +961,7 @@ public final class Chats {
     void call(Calls.Way way, String name, byte[] signal) {
         switch (way) {
             case HERE -> handoff.tell(name, CALL, signal);
-            case WHISPER -> everyone.whisper(name, Calls.texts(signal), true);
+            case WHISPER -> phones.whisper(name, Calls.texts(signal), true);
             case FAR -> {
                 Runnable lost = () -> phone.calls.lost(signal);
                 UUID known = number(name);
@@ -943,6 +1013,29 @@ public final class Chats {
         });
     }
 
+    /** Plays a voice message, or stops it for a moment. The ones right after it that nobody has heard follow on their own. */
+    void listen(Talk talk, Line line) {
+        phone.voices.toggle(media.file(line.shot.file), () -> {
+            int next = talk.lines.indexOf(line) + 1;
+            Line after = next <= 0 || next >= talk.lines.size() ? null : talk.lines.get(next);
+            if (after != null && !after.mine && after.shot != null && after.shot.speech != null && after.shot.file != null && !after.shot.heard && !after.shot.hidden) listen(talk, after);
+        });
+        if (line.shot.heard) return;
+        line.shot.heard = true;
+        touch(talk);
+    }
+
+    /** Puts the words of a voice message below it, if this phone can find out what they are. */
+    void understand(Talk talk, Line line) {
+        Media.Shot shot = line.shot;
+        if (shot.file == null || shot.hidden || shot.said != null) return;
+        phone.voices.understand(media.file(shot.file), words -> {
+            shot.said = words;
+            line.rows = null;
+            touch(talk);
+        });
+    }
+
     /** How much of a photo has gone or come, from 0 to 1, or -1 if it isn't on its way. */
     float part(Line line) {
         if (line.id == null) return -1;
@@ -955,12 +1048,11 @@ public final class Chats {
 
     /** Which of the server's own ways it is to somebody who's here. */
     private Way plain(String name) {
-        return everyone.phones().contains(name) ? Way.PHONE : Way.TEXT;
+        return phones.here().contains(name) ? Way.PHONE : Way.TEXT;
     }
 
     /** Which way a message to them goes right now, or null if there's none. */
     @Nullable Way way(Talk talk) {
-        if (talk.everyone()) return Way.PHONE;
         if (talk.group != null) return groups.reaches(talk.group) ? Way.PHONE : null;
         boolean here = player(talk.player()) != null, friend = talk.uuid != null && contacts.of(talk.uuid) != null;
         if (phone.look().anywhere && far.able() && (!here || friend && far.reaches(talk.uuid) && far.mutual(talk.uuid))) return Way.FAR;
@@ -975,7 +1067,7 @@ public final class Chats {
     /** Whether they could be reached from here if that was turned on. */
     boolean invites(Talk talk) {
         if (talk.group != null) return groups.invites(talk.group);
-        return !talk.everyone() && !phone.look().anywhere && far.able() && player(talk.player()) == null;
+        return !phone.look().anywhere && far.able() && player(talk.player()) == null;
     }
 
     void send(String to, String text) {
@@ -983,24 +1075,34 @@ public final class Chats {
     }
 
     void send(Talk to, String text, @Nullable Line about) {
+        send(to, text, about, line -> {
+        });
+    }
+
+    /** @param more what the message has besides its words */
+    void send(Talk to, String text, @Nullable Line about, Consumer<Line> more) {
         String clean = text.strip();
         if (clean.isEmpty()) return;
+        phone.tones.sent();
         Talk talk = answer(to);
         Way way = way(talk);
         if (talk.group != null) {
             Line line = line(way, clean);
             line.about = about == null ? null : about.id;
+            more.accept(line);
+            words(line, clean);
             add(talk, line);
             if (!line.lost) groups.send(talk, line);
             return;
         }
         met(talk, way);
-        if (talk.everyone() || way != Way.TEXT && way != Way.PHONE) {
+        if (way != Way.TEXT && way != Way.PHONE) {
             Line line = line(way, clean);
             line.about = about == null ? null : about.id;
+            more.accept(line);
+            words(line, clean);
             add(talk, line);
-            if (talk.everyone()) everyone.send(line);
-            else write(talk, line);
+            write(talk, line);
             return;
         }
         // The game's chat takes less at once than a message can be long.
@@ -1011,10 +1113,31 @@ public final class Chats {
                 if (end < LONGEST / 2) end = Emoji.cut(clean, LONGEST).length();
             }
             Line line = line(way, clean.substring(0, end).strip());
+            if (parts == 0) {
+                if (way == Way.PHONE) more.accept(line);
+                words(line, clean);
+            }
             add(talk, line);
+            beside(talk.player(), line);
             signal(talk.player(), line.text);
             clean = clean.substring(end).strip();
         }
+    }
+
+    /** Sends a turn of a game. */
+    void play(Talk to, Match match) {
+        send(to, Canvas.say("game.turn", match.kind.title(), match.turn), null, line -> line.match = match);
+    }
+
+    void ask(Talk to, Poll poll) {
+        send(to, poll.text(), null, line -> line.poll = poll);
+    }
+
+    /** The message with the newest turn of a game. */
+    static @Nullable Line turn(Talk talk, String match) {
+        Line newest = null;
+        for (Line line : talk.lines) if (line.match != null && line.match.id.equals(match) && (newest == null || line.match.turn >= newest.match.turn)) newest = line;
+        return newest;
     }
 
     /** Whoever is written to on the same server is in the address book from then on. Somebody from anywhere is only once the player adds them. */
@@ -1077,13 +1200,31 @@ public final class Chats {
         line.state = Far.State.WAITING;
         account(talk, () -> {
             if (talk.uuid == null) line.state = Far.State.LOST;
-            else line.id = far.text(talk.uuid, line.text, line.about, line.map()).id();
+            else line.id = far.text(talk.uuid, line.text, line.about, line.map(), Extra.text(line)).id();
             touch(talk);
         });
     }
 
     /** Sends a photo or a video. It's in the conversation right away, and on its way once it's small enough. */
     void send(Talk to, Path photo) {
+        send(to, photo, null);
+    }
+
+    /** Photos and stickers first, and then the words, which would be faster than they are. */
+    void send(Talk to, List<Path> photos, String text, @Nullable Line about, @Nullable Effect effect) {
+        boolean words = !text.isBlank();
+        for (int i = 0; i < photos.size(); i++) {
+            if (phone.stickers.is(photos.get(i))) stick(to, photos.get(i), null, null);
+            else send(to, photos.get(i), words || i < photos.size() - 1 ? null : effect);
+        }
+        if (!words) return;
+        Runnable send = () -> send(to, text, about, line -> line.effect = effect);
+        if (photos.isEmpty()) send.run();
+        else media.after(send);
+    }
+
+    void send(Talk to, Path photo, @Nullable Effect effect) {
+        phone.tones.sent();
         Talk talk = answer(to);
         Line line = line(way(talk), "");
         line.state = line.lost ? null : Far.State.SENDING;
@@ -1091,22 +1232,42 @@ public final class Chats {
         line.shot.video = VideoLink.is(photo);
         line.shot.wide = 3;
         line.shot.high = 4;
+        line.effect = effect;
         if (talk.group == null) met(talk, line.way);
         add(talk, line);
-        media.prepare(photo, ready -> {
-            if (!talk.lines.contains(line)) {
-                if (ready != null) media.delete(ready.shot());
-                return;
-            }
-            touch(talk);
-            if (ready == null) {
-                line.lost = line.shot.gone = true;
-                line.state = null;
-                return;
-            }
-            line.shot = ready.shot();
-            carry(talk, line, ready.send(), ready.look());
-        });
+        media.prepare(photo, ready -> ready(talk, line, ready));
+    }
+
+    /** Sends something that was said the same way. */
+    void speak(Talk to, Path recording, int seconds, byte[] waves) {
+        phone.tones.sent();
+        Talk talk = answer(to);
+        Line line = line(way(talk), "");
+        line.state = line.lost ? null : Far.State.SENDING;
+        Media.Shot shot = line.shot = new Media.Shot();
+        shot.speech = Media.Speech.NOTE;
+        shot.wide = shot.high = 1;
+        shot.seconds = seconds;
+        shot.look = Base64.getEncoder().encodeToString(waves);
+        if (talk.group == null) met(talk, line.way);
+        add(talk, line);
+        media.speech(recording, Media.Speech.NOTE, ready -> ready(talk, line, ready));
+    }
+
+    /** It's small enough now, or can't be sent at all. */
+    private void ready(Talk talk, Line line, Media.@Nullable Ready ready) {
+        if (!talk.lines.contains(line)) {
+            if (ready != null) media.delete(ready.shot());
+            return;
+        }
+        touch(talk);
+        if (ready == null) {
+            line.lost = line.shot.gone = true;
+            line.state = null;
+            return;
+        }
+        line.shot = ready.shot();
+        carry(talk, line, ready.send(), ready.look());
     }
 
     /** Brings a photo that's already in the conversation on its way. */
@@ -1122,12 +1283,13 @@ public final class Chats {
             line.way = way;
             account(talk, () -> {
                 if (talk.uuid == null) line.state = Far.State.LOST;
-                else line.id = far.parcel(talk.uuid, from, shot.video ? Letter.Parcel.Sort.VIDEO : Letter.Parcel.Sort.PHOTO, shot.wide, shot.high, shot.seconds, look).id();
+                else line.id = far.parcel(talk.uuid, from, shot.sort(), shot.wide, shot.high, shot.seconds, look, line.about, Extra.text(line, line.on)).id();
                 touch(talk);
             });
-        } else if (way != null && !talk.everyone() && handoff.reaches(talk.player())) {
+        } else if (way != null && handoff.reaches(talk.player())) {
             line.way = Way.HERE;
             line.id = Letter.newId();
+            beside(talk.player(), line);
             work(() -> {
                 try {
                     byte[] what = Files.readAllBytes(from);
@@ -1163,7 +1325,7 @@ public final class Chats {
     boolean shows(Talk talk) {
         if (talk.group != null) return groups.shows(talk.group);
         Way way = way(talk);
-        return way == Way.FAR || way != null && !talk.everyone() && handoff.reaches(talk.player());
+        return way == Way.FAR || way != null && handoff.reaches(talk.player());
     }
 
     /** Sends one again that didn't get there. */
@@ -1172,7 +1334,7 @@ public final class Chats {
         line.time = System.currentTimeMillis();
         line.lost = false;
         if (line.shot != null) {
-            Path from = line.shot.file == null ? null : line.shot.video ? media.packed(line.shot.file.replace(".mov", "")) : media.file(line.shot.file);
+            Path from = line.shot.file == null ? null : line.shot.video || line.shot.speech != null ? media.packed(line.shot.file.replaceAll("\\.\\w+$", "")) : media.file(line.shot.file);
             add(talk, line);
             if (from == null) line.lost = true;
             else carry(talk, line, from, line.shot.look());
@@ -1185,7 +1347,11 @@ public final class Chats {
         } else {
             touch(talk);
             Line about = talk.line(line.about);
-            send(talk, line.text, about);
+            send(talk, line.text, about, again -> {
+                again.effect = line.effect;
+                again.poll = line.poll;
+                again.match = line.match;
+            });
         }
     }
 
@@ -1202,6 +1368,285 @@ public final class Chats {
         talk.lines.remove(line);
         forget(line);
         touch(talk);
+    }
+
+    // ---------------------------------------------------------------- more than words
+
+    /** For how long a message can be changed and taken back, as on an iPhone, and a little more for the way to the other phone. */
+    private static final long CHANGES = 15 * 60_000, BACK = 2 * 60_000, GRACE = 60_000;
+    private static final int TIMES = 5;
+
+    /** What has come in about messages that aren't here yet, by their numbers. */
+    private final Map<String, List<Letter>> early = new LinkedHashMap<>();
+
+    private record Expected(@Nullable String about, @Nullable String more) {
+    }
+
+    /** What messages have besides their words, or are about, that are about to come in over the server. */
+    private final Map<String, Expected> expected = new LinkedHashMap<>();
+
+    void expect(String from, String ref, @Nullable String about, @Nullable String more) {
+        if (more == null && about == null) return;
+        if (expected.size() > 60) expected.clear();
+        expected.put(from + " " + ref, new Expected(about, more));
+    }
+
+    private void expected(Line line, String ref) {
+        Expected what = expected.remove(line.from + " " + ref);
+        if (what == null) return;
+        Extra extra = Extra.read(what.more);
+        extra.into(line);
+        line.on = extra.on();
+        if (line.shot != null) line.about = what.about;
+    }
+
+    /** Some words do something on their own. */
+    private static void words(Line line, String text) {
+        if (line.effect == null && line.poll == null && line.match == null && line.shot == null) line.effect = Effect.said(text);
+    }
+
+    /** Whether the other phone understands more than words. */
+    boolean rich(Talk talk) {
+        Way way = talk.stranger() ? null : way(talk);
+        return way == Way.PHONE || way == Way.FAR;
+    }
+
+    /** Which message it is, for both phones. The server's own ones have no number, so it's made out of what they said at first. */
+    static String ref(Line line) {
+        if (line.id != null) return line.id;
+        try {
+            byte[] all = java.security.MessageDigest.getInstance("SHA-256").digest((line.before == null || line.before.isEmpty() ? line.text : line.before.getFirst()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(all, 0, 16);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The newest one that it can be. */
+    static @Nullable Line find(Talk talk, @Nullable String ref) {
+        if (ref == null) return null;
+        Line line = talk.line(ref);
+        if (line != null) return line;
+        for (Line one : talk.lines.reversed()) if (one.id == null && !one.note && ref(one).equals(ref)) return one;
+        return null;
+    }
+
+    private static final UUID NOBODY = new UUID(0, 0);
+
+    private static Letter letter(Letter.Kind kind, String about, String text, @Nullable String more) {
+        return new Letter(Letter.newId(), System.currentTimeMillis(), NOBODY, NOBODY, kind, text, null, about, List.of(), null, null, more);
+    }
+
+    /** Sends what the next message on this server has besides its words, just before it. */
+    private void beside(String player, Line line) {
+        String more = Extra.text(line, line.on);
+        if (more == null && (line.shot == null || line.about == null)) return;
+        groups.aside(player, new Letter(ref(line), System.currentTimeMillis(), NOBODY, NOBODY, Letter.Kind.MORE, "", null, line.about == null ? ref(line) : line.about, List.of(), null, null, more));
+    }
+
+    /** From a phone on the same server, for the conversation with it. */
+    void aside(String from, Letter letter) {
+        if (contacts.blocks(from)) return;
+        if (letter.kind() == Letter.Kind.MORE) expect(from, letter.id(), letter.id().equals(letter.about()) ? null : letter.about(), letter.more());
+        else if (letter.kind() == Letter.Kind.EDIT || letter.kind() == Letter.Kind.UNSENT || letter.kind() == Letter.Kind.VOTE) change(talk(from), letter, from);
+    }
+
+    /** Somebody has changed one of theirs, or has chosen something. */
+    void change(@Nullable Talk talk, Letter letter, String from) {
+        Line line = talk == null ? null : find(talk, letter.about());
+        if (line != null) {
+            change(talk, line, letter, from);
+            return;
+        }
+        // The newest ones can come in first.
+        if (early.size() > 200) early.clear();
+        early.computeIfAbsent(letter.about(), one -> new ArrayList<>()).add(letter);
+    }
+
+    private void change(Talk talk, Line line, Letter letter, String from) {
+        long after = letter.time() - line.time;
+        boolean theirs = !line.mine && !line.note && line.from.equals(from);
+        switch (letter.kind()) {
+            case EDIT -> {
+                if (theirs && !letter.text().isEmpty() && after < CHANGES + GRACE && plain(line)) edited(line, letter.text());
+            }
+            case UNSENT -> {
+                if (!theirs || after > BACK + GRACE) return;
+                int at = talk.lines.indexOf(line), left = talk.lines.size() - at;
+                if (talk.unread >= left && at >= 0) talk.unread--;
+                unsent(line, Canvas.say("unsent_by", ContactsLink.title(from)));
+                if (talk.unread == 0) phone.notices.remove(App.MESSAGES, talk.name);
+            }
+            case VOTE -> {
+                if (line.poll == null) return;
+                String more = letter.more();
+                if (more != null) try {
+                    var choice = com.google.gson.JsonParser.parseString(more).getAsJsonObject();
+                    line.poll.add(choice.get("id").getAsString(), Letter.clean(choice.get("text").getAsString()));
+                } catch (RuntimeException ignored) {
+                    // Nothing a phone would send.
+                }
+                line.poll.vote(from, letter.text());
+            }
+            default -> {
+                return;
+            }
+        }
+        touch(talk);
+    }
+
+    /** Whether it's nothing but words. */
+    private static boolean plain(Line line) {
+        return !line.note && line.shot == null && line.poll == null && line.match == null && line.pin() == null && Feed.linked(line.text) == null;
+    }
+
+    private static void edited(Line line, String text) {
+        if (line.before == null) line.before = new ArrayList<>();
+        if (line.before.size() >= TIMES || text.equals(line.text)) return;
+        line.before.add(line.text);
+        line.text = text;
+        line.rows = null;
+    }
+
+    private void unsent(Line line, String note) {
+        forget(line);
+        line.note = line.unsent = true;
+        line.text = note;
+        line.rows = null;
+        line.before = null;
+        line.shot = null;
+        line.taps = null;
+        line.effect = null;
+        line.poll = null;
+        line.match = null;
+        line.on = null;
+        line.map(null);
+        line.about = null;
+        line.lost = false;
+        line.state = null;
+        line.states = null;
+    }
+
+    /** Whether the other phone can still be told something about it. */
+    private boolean changes(Talk talk, Line line) {
+        if (line.note || line.failed()) return false;
+        if (talk.group != null) return line.states != null || !line.mine && line.id != null;
+        if (line.way == Way.FAR) return line.id != null && talk.uuid != null && phone.look().anywhere;
+        return line.way != Way.TEXT && way(talk) != null && phones.here().contains(talk.player());
+    }
+
+    /** Whether the player can still change what it says. */
+    boolean edits(Talk talk, Line line) {
+        return line.mine && plain(line) && System.currentTimeMillis() - line.time < CHANGES && (line.before == null || line.before.size() < TIMES) && changes(talk, line);
+    }
+
+    /** Whether they can take it back. */
+    boolean takesBack(Talk talk, Line line) {
+        return line.mine && System.currentTimeMillis() - line.time < BACK && changes(talk, line);
+    }
+
+    private void tell(Talk talk, Line line, Letter.Kind kind, String text, @Nullable String more) {
+        if (talk.group != null) groups.change(talk, line, kind, text, more);
+        else if (line.way == Way.FAR) far.change(talk.uuid, kind, line.id, text, more);
+        else groups.aside(talk.player(), letter(kind, ref(line), text, more));
+    }
+
+    void edit(Talk talk, Line line, String to) {
+        String clean = Letter.clean(to);
+        if (!edits(talk, line) || clean.isEmpty() || clean.equals(line.text)) return;
+        tell(talk, line, Letter.Kind.EDIT, clean, null);
+        edited(line, clean);
+        touch(talk);
+    }
+
+    void takeBack(Talk talk, Line line) {
+        if (!takesBack(talk, line)) return;
+        tell(talk, line, Letter.Kind.UNSENT, "", null);
+        unsent(line, Canvas.say("unsent_mine"));
+        touch(talk);
+    }
+
+    /** Whether the player can choose something in there. */
+    boolean votes(Talk talk, Line line) {
+        return line.poll != null && !talk.stranger() && (talk.group == null || !talk.group.left) && changes(talk, line);
+    }
+
+    void vote(Talk talk, Line line, Poll.Choice choice) {
+        if (!votes(talk, line)) return;
+        line.poll.toggle(choice);
+        tell(talk, line, Letter.Kind.VOTE, line.poll.chosen(), null);
+        touch(talk);
+    }
+
+    /** One more choice for everybody. */
+    void suggest(Talk talk, Line line, String text) {
+        Poll.Choice choice = votes(talk, line) ? line.poll.add(text) : null;
+        if (choice == null) return;
+        com.google.gson.JsonObject json = new com.google.gson.JsonObject();
+        json.addProperty("id", choice.id);
+        json.addProperty("text", choice.text);
+        tell(talk, line, Letter.Kind.VOTE, line.poll.chosen(), json.toString());
+        touch(talk);
+    }
+
+    /** Sends a sticker, or puts it onto a message. */
+    void stick(Talk to, Path sticker, @Nullable Line about, Extra.@Nullable Spot where) {
+        Path file = phone.stickers.used(sticker);
+        phone.tones.sent();
+        Talk talk = answer(to);
+        Line line = line(way(talk), "");
+        line.state = line.lost ? null : Far.State.SENDING;
+        line.shot = new Media.Shot();
+        line.shot.sticker = true;
+        line.shot.wide = line.shot.high = 1;
+        if (about != null) {
+            line.about = ref(about);
+            line.on = where;
+        }
+        if (talk.group == null) met(talk, line.way);
+        add(talk, line);
+        media.sticker(file, ready -> ready(talk, line, ready));
+    }
+
+    // ---------------------------------------------------------------- what's sent later
+
+    void later(Talk to, String text, List<Path> photos, @Nullable Line about, @Nullable Effect effect, long due) {
+        String clean = text.strip();
+        if (clean.isEmpty() && photos.isEmpty()) return;
+        Talk talk = answer(to);
+        Later later = new Later(clean, due);
+        for (Path photo : photos) later.photos.add((phone.stickers.is(photo) ? phone.stickers.used(photo) : photo).toString());
+        later.about = about == null ? null : about.id;
+        later.effect = effect;
+        talk.later.add(later);
+        order(talk);
+    }
+
+    void order(Talk talk) {
+        talk.later.sort(Comparator.comparingLong(one -> one.due));
+        touch(talk);
+    }
+
+    /** Sends one right now. */
+    void now(Talk talk, Later later) {
+        if (!talk.later.remove(later)) return;
+        touch(talk);
+        Pin pin = Pin.read(later.text);
+        if (pin != null) send(talk, pin);
+        List<Path> photos = new ArrayList<>();
+        for (String one : later.photos) if (Files.isRegularFile(Path.of(one))) photos.add(Path.of(one));
+        send(talk, photos, pin != null ? "" : later.text, talk.line(later.about), later.effect);
+    }
+
+    void drop(Talk talk, Later later) {
+        talk.later.remove(later);
+        touch(talk);
+    }
+
+    /** Sends whatever it's time for. What can't get there right now waits until it can. */
+    private void due() {
+        long now = System.currentTimeMillis();
+        for (Talk talk : List.copyOf(talks.values())) while (!talk.later.isEmpty() && talk.later.getFirst().due <= now && way(talk) != null) now(talk, talk.later.getFirst());
     }
 
     /** Whether something can be stuck onto it, which the other phone has to understand. */
@@ -1224,7 +1669,7 @@ public final class Chats {
     /** The player is writing something, which the other phone shows if it's on the same server. */
     void types(Talk talk) {
         long now = System.currentTimeMillis();
-        if (talk.many() || talk.stranger() || now - typed < 3000) return;
+        if (talk.group != null || talk.stranger() || now - typed < 3000) return;
         typed = now;
         handoff.types(talk.player());
     }
@@ -1240,7 +1685,6 @@ public final class Chats {
     // ---------------------------------------------------------------- the conversations
 
     Talk talk(String name) {
-        if (name.equals(EVERYONE)) return all;
         Talk talk = talks.computeIfAbsent(name, Talk::new);
         if (talk.group == null && Groups.is(talk.player())) {
             // Something still leads to one that isn't there anymore.
@@ -1282,6 +1726,8 @@ public final class Chats {
         if (there != null) {
             // There was already something from before with that name.
             for (Line line : talk.lines) add(there, line);
+            there.later.addAll(talk.later);
+            order(there);
             there.unread += talk.unread;
             there.uuid = talk.uuid;
             touch(there);
@@ -1311,17 +1757,16 @@ public final class Chats {
     }
 
     int unread() {
-        int unread = all.unread;
+        int unread = 0;
         for (Talk talk : talks.values()) if (talk.unread > 0 && tells(talk)) unread += talk.unread;
         return unread;
     }
 
-    /** Everyone, and then everybody by who wrote last. Unknown ones are only in here as long as the player wants to hear of them. */
+    /** By who wrote last. Unknown ones are only in here as long as the player wants to hear of them. */
     List<Talk> all() {
         List<Talk> all = new ArrayList<>(talks.values());
-        all.removeIf(talk -> talk.lines.isEmpty() || talk.stranger() && !phone.look().unknownMessages);
+        all.removeIf(talk -> talk.lines.isEmpty() && talk.later.isEmpty() || talk.stranger() && !phone.look().unknownMessages);
         all.sort(Comparator.comparingLong(talk -> -talk.last()));
-        all.addFirst(this.all);
         return all;
     }
 
@@ -1357,14 +1802,16 @@ public final class Chats {
     void delete(Talk talk) {
         for (Line line : talk.lines) forget(line);
         talk.lines.clear();
+        talk.later.clear();
         talk.unread = 0;
         talk.pinned = talk.muted = false;
         phone.notices.remove(App.MESSAGES, talk.name);
         touch(talk);
         // The others go on writing in a group, and it's still the same one then.
-        if (talk.everyone() || talk.group != null && talk.group.known && !talk.group.left && !talk.stranger()) return;
+        if (talk.group != null && talk.group.known && !talk.group.left && !talk.stranger()) return;
         talks.remove(talk.name);
         delete(file(talk));
+        if (talk.group != null) groups.photos.drop(talk.group.photo);
     }
 
     /** A stranger is a contact now, so everything they've sent may be seen, and they may know that it's here. */
@@ -1429,7 +1876,7 @@ public final class Chats {
 
     // ---------------------------------------------------------------- remembering
 
-    private void work(Runnable what) {
+    void work(Runnable what) {
         try {
             work.execute(what);
         } catch (RejectedExecutionException ignored) {
@@ -1458,10 +1905,12 @@ public final class Chats {
             for (Path file : files.filter(one -> one.getFileName().toString().endsWith(".json")).toList()) {
                 Talk talk = Kept.read(file, Talk.class);
                 // Copies that a cloud makes have other names than what's in them.
-                if (talk == null || talk.lines == null || talk.name == null || talk.name.isEmpty() || talk.everyone()) continue;
+                if (talk == null || talk.lines == null || talk.name == null || talk.name.isEmpty()) continue;
                 if (Groups.is(talk.player()) != (talk.group != null) || talk.group != null && (talk.group.broken() || !talk.player().equals(Groups.MARK + talk.group.id)) || !file(talk).equals(file)) continue;
                 talk.lines = new ArrayList<>(talk.lines);
-                talk.lines.removeIf(line -> line == null || line.broken());
+                // Versions before said it here when somebody had a new phone, which nobody has to know. Only groups still have something to say.
+                talk.lines.removeIf(line -> line == null || line.broken() || line.note && talk.group == null && !line.unsent);
+                talk.later = talk.later == null ? new ArrayList<>() : new ArrayList<>(talk.later.stream().filter(one -> one != null && one.text != null && one.photos != null && (!one.text.isBlank() || !one.photos.isEmpty())).toList());
                 // Whatever was on its way over a server, or wasn't even ready for that when the game was closed, never got there.
                 for (Line line : talk.lines) if (line.state == Far.State.SENDING && (line.way == Way.HERE || line.id == null)) line.state = Far.State.LOST;
                 talks.put(talk.name, talk);
@@ -1477,28 +1926,28 @@ public final class Chats {
         groups.clear();
         phone.airdrop.clear();
         save();
-        everyone.enter(world);
-        all = new Talk(EVERYONE);
+        phones.enter(world);
         for (Talk talk : talks.values()) talk.types = 0;
         file = world == null ? null : world.resolve("messages.json");
         if (file == null || !Files.isRegularFile(file)) return;
         try {
-            Map<String, Talk> read = GSON.fromJson(Files.readString(file), new TypeToken<LinkedHashMap<String, Talk>>() {
-            }.getType());
-            if (read != null) read.forEach((name, talk) -> {
+            JsonObject all = GSON.fromJson(Files.readString(file), JsonObject.class);
+            if (all == null) return;
+            JsonElement everyone = all.remove(EVERYONE);
+            Map<String, Talk> read = new LinkedHashMap<>();
+            for (Map.Entry<String, JsonElement> one : all.entrySet()) read.put(one.getKey(), GSON.fromJson(one.getValue(), Talk.class));
+            if (read.isEmpty()) return;
+            // Every world used to have its own ones with everybody.
+            read.forEach((name, talk) -> {
                 // Without a name it's the server's chat, which used to be in here.
                 if (talk == null || talk.lines == null || name.isEmpty()) return;
                 Talk back = talk(name);
-                // Every world used to have its own ones with everybody.
                 Set<String> there = new HashSet<>();
                 for (Line line : back.lines) there.add(line.time + line.text);
-                for (Line line : talk.lines) if (line != null && !line.broken() && there.add(line.time + line.text)) {
-                    if (back.everyone()) back.lines.add(line);
-                    else add(back, line);
-                }
-                if (back.everyone()) back.unread = talk.unread;
-                else all.unsaved = true;
+                for (Line line : talk.lines) if (line != null && !line.broken() && there.add(line.time + line.text)) add(back, line);
             });
+            rest = new JsonObject();
+            if (everyone != null) rest.add(EVERYONE, everyone);
         } catch (IOException | JsonParseException e) {
             OPhone.LOG.warn("oPhone couldn't read the messages: {}", e.getClass().getSimpleName());
         }
@@ -1506,19 +1955,20 @@ public final class Chats {
 
     /** Only the conversations that have changed, and never on the game's own thread. */
     void save() {
-        everyone.save();
+        phones.save();
         for (Talk talk : talks.values()) {
-            if (!talk.unsaved || talk.lines.isEmpty() && (talk.group == null || !talk.group.known)) continue;
+            if (!talk.unsaved || talk.lines.isEmpty() && talk.later.isEmpty() && (talk.group == null || !talk.group.known)) continue;
             talk.unsaved = false;
             var what = GSON.toJsonTree(talk);
             Path to = file(talk);
             work(() -> Kept.write(to, what));
         }
-        if (!all.unsaved || file == null) return;
-        all.unsaved = false;
-        var what = GSON.toJsonTree(Map.of(EVERYONE, all));
+        if (rest == null || file == null) return;
+        JsonObject what = rest;
         Path to = file;
-        work(() -> Kept.write(to, what));
+        rest = null;
+        if (what.isEmpty()) delete(to);
+        else work(() -> Kept.write(to, what));
     }
 
     /** The game closes. */

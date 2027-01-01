@@ -82,6 +82,8 @@ final class Lens {
     /** How the last picture was made, for whatever comes on top of it. */
     Vec3d eye = Vec3d.ZERO;
     Matrix4f turned = new Matrix4f(), through = new Matrix4f();
+    /** Who was in it, by their numbers in the world, to draw one of them once more. */
+    final java.util.Map<Integer, EntityRenderState> who = new java.util.HashMap<>();
 
     Lens(Scenery scenery) {
         this.scenery = scenery;
@@ -129,15 +131,20 @@ final class Lens {
         Vector3f aim = front ? new Vector3f((float) (eyes.x - at.x), (float) (eyes.y - 0.1 - at.y), (float) (eyes.z - at.z)).normalize() : look;
 
         List<EntityRenderState> all = new ArrayList<>();
+        this.who.clear();
         for (Entity one : world.getEntities()) {
             if (one == who && !front || one.isInvisible() || one.squaredDistanceTo(at) > OTHERS * OTHERS || all.size() > MOST) continue;
             if (one != who && one instanceof LivingEntity == false && one.squaredDistanceTo(at) > OTHERS * OTHERS / 4) continue;
-            if (one != who) all.add(state(client, one, part));
+            if (one == who) continue;
+            EntityRenderState state = state(client, one, part);
+            all.add(state);
+            this.who.put(one.getId(), state);
         }
         if (front && !who.isSpectator()) {
             EntityRenderState state = state(client, who, part);
             if (state instanceof PlayerEntityRenderState player) hold(player, new Vector3f((float) (at.x - feet.x), (float) (at.y - feet.y), (float) (at.z - feet.z)), aim);
             all.add(state);
+            this.who.put(who.getId(), state);
         }
         draw(world, at, aim, all, width, height, zoom);
     }
@@ -163,7 +170,7 @@ final class Lens {
         draw(null, new Vec3d(at.x, at.y, at.z), aim, List.of(state), width, height, 1);
     }
 
-    private static EntityRenderState state(MinecraftClient client, Entity one, float part) {
+    static EntityRenderState state(MinecraftClient client, Entity one, float part) {
         EntityRenderState state = client.getEntityRenderDispatcher().getAndUpdateRenderState(one, part);
         // Names belong on the screen, and shadows would need the ground to be there.
         state.displayName = null;
@@ -396,7 +403,8 @@ final class Lens {
         }
     }
 
-    private void everybody(List<EntityRenderState> all, List<Scenery.Section> sections, Vec3d at, Matrix4f turn) {
+    /** Only them, and nothing else of the world. */
+    static void everybody(List<EntityRenderState> all, List<Scenery.Section> sections, Vec3d at, Matrix4f turn) {
         MinecraftClient client = MinecraftClient.getInstance();
         client.gameRenderer.getDiffuseLighting().setShaderLights(DiffuseLighting.Type.LEVEL);
         var dispatcher = client.gameRenderer.getEntityRenderDispatcher();

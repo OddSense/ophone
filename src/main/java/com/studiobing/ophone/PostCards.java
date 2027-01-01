@@ -16,12 +16,19 @@ import java.util.Set;
 
 /** Posts below each other, each with who it's from, its picture or video, and what others think of it. Of the videos, the one in the middle plays. */
 final class PostCards {
-    private static final float HEAD = 11.5F, BAR = 9.4F, LINE = 4.3F, TEXT = 0.42F, SMALL = 0.36F, GAP = 5, LEFT = Canvas.X + 3.6F, ROOM = Canvas.WIDTH - 7.2F;
+    private static final float HEAD = 11.5F, BAR = 9.4F, LINE = 4.3F, TEXT = 0.42F, SMALL = 0.36F, GAP = 5, LEFT = Canvas.X + 3.6F;
+    private static float ROOM;
+
+    static {
+        Canvas.fit(() -> ROOM = Canvas.WIDTH - 7.2F);
+    }
+
     private static final int ROWS = 3, TWICE = 280, BEAT = 850;
     private final CubitPage page;
     private final Feed feed;
     /** What's written below each one, which is only broken into rows once, and the ones that show all of it. */
     private final Map<String, List<OrderedText>> rows = new HashMap<>();
+    private final Canvas.Width width = new Canvas.Width();
     private final Set<String> whole = new HashSet<>();
     /** The last press on a picture, which waits for another one. */
     private @Nullable String pressed;
@@ -39,6 +46,7 @@ final class PostCards {
     }
 
     private List<OrderedText> rows(Bit post) {
+        if (width.changed()) rows.clear();
         return rows.computeIfAbsent(post.id(), id -> post.text().isEmpty() ? List.of() : Letters.REGULAR.wrap(post.text(), ROOM / TEXT));
     }
 

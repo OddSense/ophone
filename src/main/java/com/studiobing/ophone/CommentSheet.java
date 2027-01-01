@@ -12,7 +12,13 @@ import java.util.Map;
 
 /** What players say about a post, on a sheet from below, with a line to say something too. */
 final class CommentSheet {
-    private static final float TOP = Canvas.Y + 40, HIGH = Canvas.BOTTOM - TOP, HEAD = TOP + 12.5F, TEXT = 0.4F, LINE = 4.1F, LEFT = Canvas.X + 14, ROOM = Canvas.RIGHT - 11 - LEFT;
+    private static final float TOP = Canvas.Y + 40, HIGH = Canvas.BOTTOM - TOP, HEAD = TOP + 12.5F, TEXT = 0.4F, LINE = 4.1F, LEFT = Canvas.X + 14;
+    private static float ROOM;
+
+    static {
+        Canvas.fit(() -> ROOM = Canvas.RIGHT - 11 - LEFT);
+    }
+
     private final CubitPage page;
     private final Feed feed;
     private final Bit post;
@@ -22,6 +28,7 @@ final class CommentSheet {
     private boolean open = true;
     private int count = -1;
     private final Map<String, List<OrderedText>> rows = new HashMap<>();
+    private final Canvas.Width width = new Canvas.Width();
 
     CommentSheet(CubitPage page, Bit post) {
         this.page = page;
@@ -120,6 +127,7 @@ final class CommentSheet {
     }
 
     private List<OrderedText> rows(Bit one) {
+        if (width.changed()) rows.clear();
         return rows.computeIfAbsent(one.id(), id -> Letters.REGULAR.wrap(one.text(), ROOM / TEXT));
     }
 

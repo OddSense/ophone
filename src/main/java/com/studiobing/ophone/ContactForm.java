@@ -186,6 +186,8 @@ final class ContactForm {
         who.month = month;
         who.day = day;
         who.color = color;
+        // From now on the player knows that others see it, as it says so right below.
+        if (who == phone.contacts.me() && photo != null && !photo.equals(who.photo) && !phone.look().toldPhoto) phone.profiles.show();
         phone.contacts.photo(who, photo);
         photo = null;
         phone.contacts.changed();
@@ -270,7 +272,8 @@ final class ContactForm {
         }
         y += 8;
         if (of != null) {
-            c.centered(of.name, Canvas.MIDDLE, y - 1, 0.42F, Canvas.SOFT);
+            boolean seen = of == phone.contacts.me() && photo != null && phone.profiles.reaches() && (phone.profiles.shown() || !phone.look().toldPhoto && !photo.equals(of.photo));
+            c.centered(seen ? Canvas.say("photo_seen") : of.name, Canvas.MIDDLE, y - 1, seen ? 0.36F : 0.42F, Canvas.SOFT);
             y += 5.6F;
         }
 
@@ -301,7 +304,7 @@ final class ContactForm {
         return r.y;
     }
 
-    private static void link(Canvas c, String key, float middle, float y, Runnable action) {
+    static void link(Canvas c, String key, float middle, float y, Runnable action) {
         String text = Canvas.say(key);
         float wide = c.boldWidth(text) * 0.4F + 4;
         boolean lit = c.lit(c.spot(middle - wide / 2, y - 0.5F, wide, 6.4F, action));
@@ -407,20 +410,11 @@ final class ContactForm {
     /** As many lines as it takes. */
     private void note(Canvas c, Rows r) {
         float room = Rows.WIDE - 7.2F, x = Rows.LEFT + 3.6F;
-        List<int[]> lines = Letters.REGULAR.rows(note.text, room / NOTE);
-        r.tall(10.2F + Math.max(2, lines.size()) * LINE);
-        float y = r.y, all = 10.2F + Math.max(2, lines.size()) * LINE;
-        c.spot(Rows.LEFT, y, Rows.WIDE, all, () -> focus(note));
-        c.text(Canvas.say("app.notes"), x, y + 3, 0.34F, Canvas.SOFT);
-        y += 7.6F;
-        int caret = note.caret();
-        for (int i = 0; i < lines.size(); i++) {
-            int from = lines.get(i)[0], to = Math.min(lines.get(i)[1], note.text.length());
-            String line = note.text.substring(from, to);
-            c.text(line, x, y + i * LINE, NOTE, Canvas.INK);
-            boolean here = caret >= from && (i == lines.size() - 1 || caret < lines.get(i + 1)[0]);
-            if (note.focused && here && Util.getMeasuringTimeMs() / 500 % 2 == 0) c.rect(x + c.width(note.text.substring(from, Within.of(caret, from, to))) * NOTE, y + i * LINE - 0.5F, 0.5F, 8 * NOTE, Canvas.BLUE);
-        }
+        int lines = Math.max(2, Pieces.lines(note, room, NOTE).size());
+        r.tall(10.2F + lines * LINE);
+        c.spot(Rows.LEFT, r.y, Rows.WIDE, 10.2F + lines * LINE, () -> focus(note));
+        c.text(Canvas.say("app.notes"), x, r.y + 3, 0.34F, Canvas.SOFT);
+        Pieces.area(c, note, x, r.y + 7.6F, room, NOTE, LINE, 2, () -> focus(note));
         r.end();
     }
 }

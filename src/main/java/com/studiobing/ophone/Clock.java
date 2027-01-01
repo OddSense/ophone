@@ -134,7 +134,8 @@ final class Clock {
     private final Path file;
     private Saved saved;
     private final List<Ring> rings = new ArrayList<>();
-    private int beat, tried = -1, trying;
+    /** Whether somebody is hearing one they might choose. */
+    private boolean tried;
     /** What time it was in the world a moment ago, or -1. */
     private long world = -1;
 
@@ -237,6 +238,11 @@ final class Clock {
             return at.atZone(zone).toInstant().toEpochMilli();
         }
         return 0;
+    }
+
+    /** The one that rings next, and those for Minecraft only without any others. */
+    @Nullable Alarm soonest() {
+        return saved.alarms.stream().filter(alarm -> alarm.on).min(Comparator.comparing((Alarm alarm) -> alarm.world).thenComparing(alarm -> alarm.next).thenComparing(alarm -> alarm.minute)).orElse(null);
     }
 
     /** The one that's been put off and comes back first. */
@@ -394,7 +400,6 @@ final class Clock {
 
     private void ring(@Nullable Alarm alarm, @Nullable Timer timer, long now) {
         rings.removeIf(ring -> alarm != null && ring.alarm == alarm);
-        if (rings.isEmpty()) beat = 0;
         rings.add(new Ring(alarm, timer, now));
         phone.rang();
     }
@@ -409,12 +414,12 @@ final class Clock {
 
     /** Lets somebody hear what they've chosen. */
     void hear(int chime) {
-        tried = chime;
-        trying = 0;
+        tried = true;
+        phone.tones.show(Chimes.of(chime));
     }
 
     void quiet() {
-        tried = -1;
+        tried = false;
     }
 
     void tick(MinecraftClient client) {
@@ -450,8 +455,8 @@ final class Clock {
         changed |= world(now, world);
         Ring ring = ring();
         if (ring != null) {
-            tried = -1;
-            Chimes.play(ring.chime(), beat++);
+            tried = false;
+            phone.tones.ring(Chimes.of(ring.chime()), Tones.SOON, true);
             if (now - ring.since > RINGS) {
                 // Nobody's there, so it comes back later, or it's in the list of what's new.
                 if (ring.alarm != null && ring.alarm.snooze) snooze(now);
@@ -460,10 +465,7 @@ final class Clock {
                     missed(ring.title(), ring.alarm != null ? "missed_alarm" : "missed_timer", ring.since);
                 }
             }
-        } else if (tried >= 0) {
-            Chimes.play(tried, trying++);
-            if (trying >= Chimes.length(tried)) tried = -1;
-        }
+        } else if (tried) phone.tones.keep();
         if (changed) save();
     }
 

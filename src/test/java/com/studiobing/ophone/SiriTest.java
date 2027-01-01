@@ -64,15 +64,15 @@ class SiriTest {
         phone.look().speaks = false;
         phone.siri.knows = (question, to) -> fail("Google was asked: " + question);
         shots.finger.close();
-        String[][] all = {{"Set a timer for 5 minutes", "5 minutes"}, {"How much time is left on my timer?", "left"}, {"Set a 10-minute timer called smelting", "Smelting"}, {"Remind me to feed the cows in half an hour", "Feed the cows"}, {"Pause the timer", "paused"}, {"Resume the timer.", "left"},
+        String[][] all = {{"Set a timer for 5 minutes", "5 minutes"}, {"How much time is left on my timer?", "left"}, {"Set a 10-minute timer called smelting", "Smelting"}, {"Remind me in half an hour", "30 minutes"}, {"Pause the timer", "paused"}, {"Resume the timer.", "left"},
             {"Cancel all timers", "canceled"}, {"how much time is left", "No timer"}, {"Wake me up at 7:30 a.m.", "7:30"}, {"Set an alarm for 6 AM every day", "Every Day"}, {"Set an alarm for sunrise", "Minecraft"}, {"When's my next alarm?", "at "}, {"Turn off all alarms", "off"}, {"What's on my calendar today?", "Nothing"},
-            {"Remind me to call Noor tomorrow at 5 PM", "Call Noor"}, {"Add Build battle to my calendar tomorrow at 3", "Build battle"}, {"what do I have tomorrow", "2 events"}, {"How many steps have I taken today?", "steps"}, {"How are my rings?", "Explore"}};
+            {"Remind me to call Noor tomorrow at 5 PM", "Call Noor"}, {"Add Build battle to my calendar tomorrow at 3", "Build battle"}, {"Remind me to feed the cows in half an hour", "Feed the cows"}, {"what do I have tomorrow", "Build battle"}, {"How many steps have I taken today?", "steps"}, {"How are my rings?", "Explore"}};
         for (String[] one : all) {
             phone.siri.ask(one[0]);
             assertEquals(Siri.State.ANSWERS, phone.siri.state(), one[0]);
             System.out.println("LIVE " + one[0] + " -> " + phone.siri.text());
             assertTrue(phone.siri.text().contains(one[1]) && !phone.siri.text().contains("ophone.") && !phone.siri.text().contains("siri."), one[0] + ": " + phone.siri.text());
-            if (one[0].startsWith("Remind me to feed")) {
+            if (one[0].startsWith("Remind me in half")) {
                 assertEquals(3, clock.timers().size());
                 shots.finger.pause(500);
                 shots.take("timers");
@@ -81,7 +81,8 @@ class SiriTest {
         assertEquals(0, clock.timers().size());
         assertEquals(3, clock.alarms().size());
         var tomorrow = phone.calendar.on(java.time.LocalDate.now().plusDays(1));
-        assertEquals(java.util.Set.of(java.time.LocalTime.of(17, 0), java.time.LocalTime.of(15, 0)), new java.util.HashSet<>(tomorrow.stream().map(one -> one.start().toLocalTime()).toList()));
+        assertEquals(java.util.List.of(java.time.LocalTime.of(15, 0)), tomorrow.stream().map(one -> one.start().toLocalTime()).toList());
+        assertEquals(java.util.Set.of("Call Noor", "Feed the cows"), new java.util.HashSet<>(phone.reminders.in(Reminders.Smart.SCHEDULED).stream().map(one -> one.title).toList()));
         phone.siri.stop();
         phone.siri.ask("Start the stopwatch");
         assertTrue(clock.runs());

@@ -9,12 +9,13 @@ import org.jspecify.annotations.Nullable;
 import java.nio.file.Path;
 import java.util.function.Consumer;
 
-/** Picks a picture for what somebody looks like on this phone: first which one, and then which part of it goes into the circle. */
+/** Picks a picture for what somebody or a group looks like: first which one, and then which part of it goes into the circle. */
 final class FaceChoice {
     private static final float TOP = Canvas.TOP + 2, FROM = TOP + 14, ROUND = 31, MIDDLE = 75, CLOSEST = 8;
     private final Phone phone;
     private final Grid grid;
     private final Consumer<NativeImage> then;
+    private final boolean computer;
     private boolean open;
     private final Pull pull = new Pull(), frame = new Pull();
     /** The one that's being moved into the circle, and what's in the middle of that. */
@@ -23,9 +24,15 @@ final class FaceChoice {
     private final Vector2f last = new Vector2f();
     private boolean working;
 
-    /** @param then gets the square around the circle, and closes it */
     FaceChoice(Phone phone, Consumer<NativeImage> then) {
+        this(phone, true, then);
+    }
+
+    /** @param computer whether there's a way to bring some from the computer
+     *  @param then gets the square around the circle, and closes it */
+    FaceChoice(Phone phone, boolean computer, Consumer<NativeImage> then) {
         this.phone = phone;
+        this.computer = computer;
         this.then = then;
         grid = new Grid(phone, FROM, Pose.HOME + 2);
     }
@@ -143,8 +150,7 @@ final class FaceChoice {
             float line = TOP + 7;
             c.boldCentered(Canvas.say("choose_photo"), Canvas.MIDDLE, line - 1.7F, 0.5F, Canvas.INK);
             c.glassMark(Canvas.Mark.CROSS, Canvas.X + 8.4F, line, 9, this::shut);
-            // From the computer.
-            c.glassMark(Canvas.Mark.PLUS, Canvas.RIGHT - 8.4F, line, 9, phone.photos::choose);
+            if (computer) c.glassMark(Canvas.Mark.PLUS, Canvas.RIGHT - 8.4F, line, 9, phone.photos::choose);
         });
         if (frame.part > 0.01F && shown != null) frame(c, shown);
     }

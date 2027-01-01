@@ -1,0 +1,40 @@
+<!doctype html><meta charset=utf-8><body><script>
+// Draws one wallpaper after the other, in small tiles so that the rest of the computer never waits, and hands them over as text.
+const ask = JSON.parse(ASK), W = ask.wide, H = ask.high, N = ask.samples;
+const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+const g = canvas.getContext('webgl2', {preserveDrawingBuffer: true, antialias: false, alpha: false}); g.getExtension('EXT_color_buffer_float'); g.getExtension('EXT_float_blend');
+const VERT = '#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}';
+function build(frag) { const p = g.createProgram(); for (const [t, s] of [[g.VERTEX_SHADER, VERT], [g.FRAGMENT_SHADER, frag]]) { const o = g.createShader(t); g.shaderSource(o, s); g.compileShader(o); if (!g.getShaderParameter(o, g.COMPILE_STATUS)) throw Error(g.getShaderInfoLog(o)); g.attachShader(p, o); }
+    g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) throw Error(g.getProgramInfoLog(p)); return p; }
+const tex = g.createTexture(); g.bindTexture(g.TEXTURE_2D, tex); g.texStorage2D(g.TEXTURE_2D, 1, g.RGBA32F, W, H); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.NEAREST); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.NEAREST);
+const fb = g.createFramebuffer(); g.bindFramebuffer(g.FRAMEBUFFER, fb); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, tex, 0);
+const end = build(`#version 300 es
+precision highp float; uniform sampler2D all; uniform float n, grade; out vec4 o; float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+void main(){vec3 c=texelFetch(all,ivec2(gl_FragCoord.xy),0).rgb/n;c=pow(clamp(c,0.,1.),vec3(1./2.2));if(grade>.5){c=mix(c,c*c*(3.-2.*c),.22);c=clamp(mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.13),0.,1.);}vec2 q=gl_FragCoord.xy;c+=(h(q*.731)+h(q*.573+9.)-1.)/255.*${ask.grain ?? 1}.;o=vec4(c,1);}`);
+const blur = build(`#version 300 es
+precision highp float; uniform sampler2D all; uniform vec2 way; uniform float n, wide, first; out vec4 o;
+void main(){ivec2 q=ivec2(gl_FragCoord.xy),m=textureSize(all,0)-1;vec3 s=vec3(0);float w=0.;int r=int(wide*2.6);for(int i=-r;i<=r;i++){float g=exp(-.5*float(i*i)/(wide*wide));vec3 c=texelFetch(all,clamp(q+ivec2(way)*i,ivec2(0),m),0).rgb/n;if(first>.5)c*=smoothstep(.6,1.05,max(c.r,max(c.g,c.b)));s+=c*g;w+=g;}o=vec4(s/w,1);}`);
+const pad = [0, 1].map(() => { const t = g.createTexture(); g.bindTexture(g.TEXTURE_2D, t); g.texStorage2D(g.TEXTURE_2D, 1, g.RGBA32F, W, H); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.NEAREST); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.NEAREST); const f = g.createFramebuffer(); g.bindFramebuffer(g.FRAMEBUFFER, f); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, t, 0); return {t, f}; }); g.bindTexture(g.TEXTURE_2D, tex);
+function glow(much) { g.useProgram(blur); g.disable(g.SCISSOR_TEST); const u = k => g.getUniformLocation(blur, k); for (const [wide, part] of [[W * .007, .55], [W * .03, .45]]) { g.disable(g.BLEND); g.uniform1f(u('wide'), wide); g.uniform1f(u('n'), N); g.uniform1f(u('first'), 1); g.uniform2f(u('way'), 1, 0); g.bindTexture(g.TEXTURE_2D, tex); g.bindFramebuffer(g.FRAMEBUFFER, pad[0].f); g.drawArrays(g.TRIANGLES, 0, 3);
+        g.uniform1f(u('first'), 0); g.uniform1f(u('n'), 1); g.uniform2f(u('way'), 0, 1); g.bindTexture(g.TEXTURE_2D, pad[0].t); g.bindFramebuffer(g.FRAMEBUFFER, pad[1].f); g.drawArrays(g.TRIANGLES, 0, 3); add(pad[1].t, much * part * N); } g.bindTexture(g.TEXTURE_2D, tex); }
+const sum = build(`#version 300 es
+precision highp float; uniform sampler2D all; uniform float much; out vec4 o; void main(){o=vec4(texelFetch(all,ivec2(gl_FragCoord.xy),0).rgb*much,0);}`);
+function add(t, much) { g.useProgram(sum); g.uniform1f(g.getUniformLocation(sum, 'much'), much); g.bindTexture(g.TEXTURE_2D, t); g.bindFramebuffer(g.FRAMEBUFFER, fb); g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE); g.drawArrays(g.TRIANGLES, 0, 3); g.disable(g.BLEND); g.useProgram(blur); }
+const halton = (i, b) => { let f = 1, r = 0; while (i) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
+g.viewport(0, 0, W, H); g.bindVertexArray(g.createVertexArray());
+for (const {name, text} of ask.all) {
+    const out = document.createElement('pre'); out.id = name; document.body.append(out); const from = performance.now();
+    try {
+        const p = build(text); let land = null;
+        // The land of a landscape is worked out once, block by block, and then only looked up.
+        if (/uniform (highp )?u?sampler2D baked/.test(text)) { const b = build(text.replace('#version 300 es\n', '#version 300 es\n#define BAKE\n')), B = 768; land = g.createTexture(); g.bindTexture(g.TEXTURE_2D, land); g.texStorage2D(g.TEXTURE_2D, 1, text.includes('usampler2D baked') ? g.RGBA32UI : g.RGBA32F, B, B); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.NEAREST); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.NEAREST);
+            const f = g.createFramebuffer(); g.bindFramebuffer(g.FRAMEBUFFER, f); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, land, 0); g.disable(g.BLEND); g.disable(g.SCISSOR_TEST); g.viewport(0, 0, B, B); g.useProgram(b); g.drawArrays(g.TRIANGLES, 0, 3); g.viewport(0, 0, W, H); g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, land); g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, tex); } g.bindFramebuffer(g.FRAMEBUFFER, fb); g.disable(g.SCISSOR_TEST); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT); g.useProgram(p); g.uniform2f(g.getUniformLocation(p, 'size'), W, H); g.uniform3f(g.getUniformLocation(p, 'crop'), ...(ask.crop ?? [0, 0, 1])); if (land) g.uniform1i(g.getUniformLocation(p, 'baked'), 1);
+        g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE); g.enable(g.SCISSOR_TEST); const one = new Float32Array(4), T = ask.tile;
+        for (let i = 0; i < N; i++) { g.uniform1f(g.getUniformLocation(p, 'turn_'), i); g.uniform2f(g.getUniformLocation(p, 'jitter'), halton(i + 1, 2) - .5, halton(i + 1, 3) - .5);
+            for (let y = 0; y < H; y += T) for (let x = 0; x < W; x += T) { g.scissor(x, y, T, T); g.drawArrays(g.TRIANGLES, 0, 3); g.readPixels(x, y, 1, 1, g.RGBA, g.FLOAT, one); } }
+        const bloom = text.match(/#define BLOOM ([.\d]+)/); if (bloom) glow(+bloom[1]);
+        g.disable(g.BLEND); g.disable(g.SCISSOR_TEST); g.bindFramebuffer(g.FRAMEBUFFER, null); g.useProgram(end); g.uniform1f(g.getUniformLocation(end, 'grade'), bloom ? 1 : 0); g.uniform1f(g.getUniformLocation(end, 'n'), N); g.drawArrays(g.TRIANGLES, 0, 3);
+        out.textContent = canvas.toDataURL('image/png') + ' ' + Math.round(performance.now() - from); g.deleteProgram(p);
+    } catch (e) { out.textContent = 'ERROR ' + e.message; }
+}
+</script>

@@ -29,6 +29,11 @@ final class Prints {
 
     /** @param longest its longest side is never longer than this */
     static BufferedImage read(byte[] file, int longest) throws IOException {
+        return read(file, longest, PIXELS);
+    }
+
+    /** @param most how many pixels it may have before that */
+    static BufferedImage read(byte[] file, int longest, long most) throws IOException {
         try (MemoryCacheImageInputStream in = new MemoryCacheImageInputStream(new ByteArrayInputStream(file))) {
             Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
             if (!readers.hasNext()) throw new IOException("Not a picture");
@@ -38,7 +43,7 @@ final class Prints {
                 String kind = reader.getFormatName().toLowerCase(java.util.Locale.ROOT);
                 if (!kind.equals("jpeg") && !kind.equals("png")) throw new IOException("Not a photo");
                 int wide = reader.getWidth(0), high = reader.getHeight(0);
-                if (wide < 1 || high < 1 || (long) wide * high > PIXELS) throw new IOException("Too large");
+                if (wide < 1 || high < 1 || (long) wide * high > most) throw new IOException("Too large");
                 return shrink(reader.read(0), longest);
             } finally {
                 reader.dispose();
@@ -100,6 +105,14 @@ final class Prints {
             if (last.length <= most) return last;
         }
         return image.getWidth() < 64 ? last : jpeg(shrink(image, Math.max(image.getWidth(), image.getHeight()) * 3 / 4), most);
+    }
+
+    /** From the game's kind of picture, which stays open. */
+    static BufferedImage picture(NativeImage from) {
+        int wide = from.getWidth(), high = from.getHeight();
+        BufferedImage to = new BufferedImage(wide, high, BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < high; y++) for (int x = 0; x < wide; x++) to.setRGB(x, y, from.getColorArgb(x, y));
+        return to;
     }
 
     /** For the graphics chip. */

@@ -29,11 +29,11 @@ final class Cameras {
     static final int WEB_WIDTH = 600, WEB_HEIGHT = 800;
     private static final int WEB_PACE = 66, REST = 5000;
     /** What somebody far away gets, which has the shape of their glass. */
-    static final int CALL_WIDTH = 432, CALL_HEIGHT = CALL_WIDTH * Canvas.HEIGHT / Canvas.WIDTH / 2 * 2;
+    static final int CALL_WIDTH = 432, CALL_HEIGHT = 936;
     /** With several of them, everybody only has a part of the glass, and that has many shapes. */
     static final int GROUP_WIDTH = 336, GROUP_HEIGHT = 448;
     /** What everybody who watches a live gets, and how often, in milliseconds. */
-    static final int LIVE_WIDTH = 540, LIVE_HEIGHT = LIVE_WIDTH * Canvas.HEIGHT / Canvas.WIDTH / 2 * 2, LIVE_PACE = 50;
+    static final int LIVE_WIDTH = 540, LIVE_HEIGHT = 1170, LIVE_PACE = 50;
     /** How long it's dark while the phone turns to its other camera, and how close each of them gets. */
     private static final int TURNING = 260;
     private static final float WIDEST = 0.5F, BACK_MOST = 6, FRONT_MOST = 2;

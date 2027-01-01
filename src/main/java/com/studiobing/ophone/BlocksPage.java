@@ -15,7 +15,13 @@ final class BlocksPage extends Page {
     /** Light, middle, and dark for each color. */
     private static final int[][] COLORS = {null, {0xFFFF8A80, 0xFFF4473F, 0xFFB51F25}, {0xFFFFC266, 0xFFFF9318, 0xFFC25F00}, {0xFFFFEC8A, 0xFFFFCE1F, 0xFFC99400}, {0xFF9BEF8B, 0xFF3FCB4C, 0xFF1C8A33},
         {0xFF8FE9FF, 0xFF25BFEA, 0xFF0A7FA8}, {0xFF93B1FF, 0xFF4672F6, 0xFF2443B4}, {0xFFDFA3FF, 0xFFAA52EE, 0xFF6E25AE}};
-    private static final float CELL = 7.75F, BOARD = CELL * Blocks.SIZE, LEFT = Canvas.MIDDLE - BOARD / 2, TOP = 43, HAND = 126, SMALL = 3.7F, LIFT = 11;
+    private static final float CELL = 7.75F, BOARD = CELL * Blocks.SIZE, TOP = 43, HAND = 126, SMALL = 3.7F, LIFT = 11;
+    private static float LEFT;
+
+    static {
+        Canvas.fit(() -> LEFT = Canvas.MIDDLE - BOARD / 2);
+    }
+
     private static final int CLEAR = 420, OVER = 900;
 
     /** A piece of confetti. */
@@ -35,6 +41,7 @@ final class BlocksPage extends Page {
     private final Random random = new Random();
     private final Blocks game;
     private boolean playing, menu;
+    private final Bloom pause = new Bloom();
     private int held = -1;
     private final Vector2f finger = new Vector2f(), from = new Vector2f();
     /** How large the held one is on its way up, and where the others come from. */
@@ -223,11 +230,17 @@ final class BlocksPage extends Page {
     // ---------------------------------------------------------------- drawing
 
     @Override
+    boolean back(Canvas c) {
+        c.fade(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, 0, 0xFF3A2A86, 0xFF241A5E, 0xFF140F38);
+        return true;
+    }
+
+    @Override
     void draw(Canvas c) {
         long now = Util.getMeasuringTimeMs();
         float seconds = Math.min((now - drawn) / 1000F, 0.1F);
         drawn = now;
-        c.fade(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, 0, 0xFF3A2A86, 0xFF241A5E, 0xFF140F38);
+        if (!backed) back(c);
         if (!playing) {
             start(c, now);
             return;
@@ -248,7 +261,7 @@ final class BlocksPage extends Page {
         confetti(c, now, seconds);
         words(c, now);
         if (game.over && now - ended > OVER) over(c, Math.min(1, (now - ended - OVER) / 250F));
-        else if (menu) menu(c);
+        else if (pause.go(menu)) menu(c);
     }
 
     private static String number(int number) {
@@ -406,9 +419,15 @@ final class BlocksPage extends Page {
         c.rect(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, Math.round(0xB8 * part) << 24 | 0x100B2E);
     }
 
+    /** The game gets dark, and the buttons come from the front. */
     private void menu(Canvas c) {
-        veil(c, 1);
+        float part = pause.part(0, 1);
+        veil(c, part);
         c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, () -> menu = false);
+        c.larger(Canvas.MIDDLE, 85, 0.8F + 0.2F * pause.size(), () -> c.faint(part, () -> c.asleep(!pause.ready(), () -> paused(c))));
+    }
+
+    private void paused(Canvas c) {
         c.boldCentered(Canvas.say("blocks.paused"), Canvas.MIDDLE, 50, 1, Canvas.WHITE);
         big(c, Canvas.say("blocks.continue"), 70, 4, () -> menu = false);
         big(c, Canvas.say("blocks.again"), 87, 6, this::again);

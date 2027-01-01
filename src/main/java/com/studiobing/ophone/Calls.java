@@ -85,6 +85,10 @@ final class Calls {
         /** @param name of a player or a group */
         void missed(String name);
 
+        /** Somebody was called and hasn't picked up, or can't be reached. */
+        default void unanswered(String player) {
+        }
+
         /** Once for every ring. */
         void ring(boolean incoming);
 
@@ -994,9 +998,11 @@ final class Calls {
             if (there != null) there.time = System.currentTimeMillis();
         }
         List.copyOf(others).forEach(this::drop);
+        boolean unanswered = mine && room == null && state == State.CALLING && (why.equals("no_answer") || why.equals("declined") || why.equals("not_here"));
         state = State.OVER;
         reason = why;
         ticks = 0;
+        if (unanswered) line.unanswered(name);
     }
 
     /** The game closes, so nothing goes on a moment longer. */

@@ -14,7 +14,7 @@ import java.util.UUID;
 
 /**
  * Everybody else with a phone: whoever is in the list that all phones share, see {@link Far}. Each of them was put in there by their own phone, which has
- * proven whose it is. The mark in a skin's settings, see {@link Everyone#MARK}, only looks like a phone, so nobody gets in here just for being on the
+ * proven whose it is. The mark in a skin's settings, see {@link Phones#MARK}, only looks like a phone, so nobody gets in here just for being on the
  * same server.
  */
 final class Roster {
@@ -35,6 +35,11 @@ final class Roster {
     List<Contacts.Contact> all() {
         look();
         return all;
+    }
+
+    Contacts.@Nullable Contact of(UUID player) {
+        for (Contacts.Contact one : all()) if (player.equals(one.uuid)) return one;
+        return null;
     }
 
     /** Whether there may be somebody in a moment. */

@@ -35,6 +35,14 @@ final class Facts {
         /** Put together in Clips, and only out of things from the game. */
         boolean made;
         float zoom = 1;
+        /** Only for a portrait, a slow video, and a panorama, which knows how many degrees it goes around. */
+        @Nullable Portrait portrait;
+        @Nullable Slow slow;
+        float around;
+        boolean lapse;
+        /** Only for a Live Photo: what it does with what happened around it, and when in there it was taken, in milliseconds. */
+        @Nullable Motion live;
+        int still;
         /** Of a video, in milliseconds, or 0. */
         int length;
         int width, height;
@@ -43,6 +51,8 @@ final class Facts {
         List<String> albums = new ArrayList<>();
         /** What it was changed to, as long as the one from before is still there. */
         @Nullable Edit edit;
+        /** Everything the camera saw, on its way to a file of its own. It's never sent to anybody. */
+        transient @Nullable Scene scene;
 
         /** What's written under it, or nothing without a place. For old ones that's still where in the world it was. */
         String place() {
@@ -129,6 +139,8 @@ final class Facts {
             if (fact.seen == null) fact.seen = new ArrayList<>();
             fact.seen.removeIf(one -> one == null || !one.fine());
             if (fact.edit != null) fact.edit.mended();
+            if (fact.portrait != null && !fact.portrait.fine()) fact.portrait = null;
+            if (fact.slow != null && !fact.slow.fine()) fact.slow = null;
         }
         synchronized (this) {
             saved = read;

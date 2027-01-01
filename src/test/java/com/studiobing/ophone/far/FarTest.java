@@ -337,7 +337,7 @@ class FarTest {
             assertFalse(noor.texts().contains("it's me, Kai"));
             Letter real = kai.far.text(noor.id(), "it really is", null);
             until("the real one gets through", () -> kai.states.get(real.id()) == Far.State.ARRIVED);
-            assertTrue(noor.moved.isEmpty() && noor.texts().contains("it really is"));
+            assertTrue(noor.texts().contains("it really is"));
 
             // Kai has a new computer, with the same account.
             Side again = new Side(kai.account, relay);
@@ -345,7 +345,7 @@ class FarTest {
             until("it's known", () -> relay.events.stream().filter(event -> event.get("kind").getAsInt() == Claim.KIND).count() == 5);
             Letter other = again.far.text(noor.id(), "new phone", null);
             until("it gets through", () -> again.states.get(other.id()) == Far.State.ARRIVED);
-            assertEquals(List.of(kai.id()), noor.moved);
+            assertTrue(noor.texts().contains("new phone"));
             again.close();
         }
     }

@@ -41,7 +41,7 @@ import java.util.function.Consumer;
 final class Frost {
     /** Pixels for each of the phone's, in the first picture. Every next one is half as large. */
     private static final int SHARP = 4, LEVELS = 5;
-    private static final int WIDTH = Canvas.WIDTH * SHARP, HEIGHT = Canvas.HEIGHT * SHARP;
+    private static final int HEIGHT = Canvas.HEIGHT * SHARP;
 
     /** Everything the graphics chip needs for it, once for all of them. */
     private static final class Kit {
@@ -52,11 +52,24 @@ final class Frost {
     private record Piece(RenderPipeline pipeline, TextureSetup setup, int first, int corners) {
     }
 
-    private final GpuTexture[] pictures = new GpuTexture[LEVELS];
-    private final GpuTextureView[] views = new GpuTextureView[LEVELS];
-    /** The way back up, from the softest one on, and a much lighter one. */
-    private final GpuTexture[] larger = new GpuTexture[3];
-    private final GpuTextureView[] smooth = new GpuTextureView[3];
+    /** All of it for one width of the glass. */
+    private static final class Pictures {
+        final int width;
+        final GpuTextureView[] views = new GpuTextureView[LEVELS];
+        /** The way back up, from the softest one on, and a much lighter one. */
+        final GpuTextureView[] smooth = new GpuTextureView[3];
+
+        Pictures(int width) {
+            this.width = width;
+            for (int i = 0; i < LEVELS; i++) views[i] = RenderSystem.getDevice().createTextureView(texture(width >> i, HEIGHT >> i));
+            for (int i = 0; i < 3; i++) smooth[i] = RenderSystem.getDevice().createTextureView(texture(width >> 2, HEIGHT >> 2));
+        }
+    }
+
+    /** By how wide the glass was. Hardly anybody's ever has more than two widths, so they all stay. */
+    private final Map<Integer, Pictures> all = new HashMap<>();
+    private GpuTextureView[] views = new GpuTextureView[LEVELS], smooth = new GpuTextureView[3];
+    private int width;
     private long last = -1000;
     private @Nullable Object seen;
 
@@ -98,7 +111,7 @@ final class Frost {
      */
     void take(Object what, int every, Consumer<Canvas> drawing) {
         long now = Util.getMeasuringTimeMs();
-        if (what.equals(seen) && (every < 0 || now - last < every)) return;
+        if (what.equals(seen) && width == Canvas.WIDTH && (every < 0 || now - last < every)) return;
         seen = what;
         last = now;
         prepare();
@@ -108,7 +121,7 @@ final class Frost {
     /** Everything that's drawn, on glass that fills the whole picture. */
     private static List<SimpleGuiElementRenderState> parts(int sharp, Consumer<Canvas> drawing) {
         List<SimpleGuiElementRenderState> parts = new ArrayList<>();
-        Pose pose = new Pose((Pose.WIDTH / 2F - Canvas.X) * sharp, (Pose.HEIGHT / 2F - Canvas.Y) * sharp, sharp, 0, 0, 0);
+        Pose pose = new Pose((Pose.MIDDLE_X - Canvas.X) * sharp, (Pose.MIDDLE_Y - Canvas.Y) * sharp, sharp, 0, 0, 0);
         Canvas canvas = new Canvas(new Paint(parts::add, pose, 1), null);
         drawing.accept(canvas);
         canvas.paint.finish();
@@ -140,15 +153,11 @@ final class Frost {
     }
 
     private void prepare() {
-        if (pictures[0] != null) return;
-        for (int i = 0; i < LEVELS; i++) {
-            pictures[i] = texture(WIDTH >> i, HEIGHT >> i);
-            views[i] = RenderSystem.getDevice().createTextureView(pictures[i]);
-        }
-        for (int i = 0; i < 3; i++) {
-            larger[i] = texture(WIDTH >> 2, HEIGHT >> 2);
-            smooth[i] = RenderSystem.getDevice().createTextureView(larger[i]);
-        }
+        if (width == Canvas.WIDTH) return;
+        width = Canvas.WIDTH;
+        Pictures now = all.computeIfAbsent(width, one -> new Pictures(one * SHARP));
+        views = now.views;
+        smooth = now.smooth;
     }
 
     static GpuTexture texture(int width, int height) {
@@ -255,10 +264,11 @@ final class Frost {
         List<Piece> pieces = collect(parts, corners);
         Counted blur = corners.computeIfAbsent(VertexFormats.POSITION_TEXTURE_COLOR, Counted::new);
         int first = blur.count;
-        for (int i = 1; i < LEVELS; i++) soften(blur, WIDTH >> i - 1, HEIGHT >> i - 1, 1);
+        int wide = width * SHARP;
+        for (int i = 1; i < LEVELS; i++) soften(blur, wide >> i - 1, HEIGHT >> i - 1, 1);
         // The two results, from the softest picture and the one before.
-        soften(blur, WIDTH >> LEVELS - 1, HEIGHT >> LEVELS - 1, 1);
-        soften(blur, WIDTH >> LEVELS - 2, HEIGHT >> LEVELS - 2, 1);
+        soften(blur, wide >> LEVELS - 1, HEIGHT >> LEVELS - 1, 1);
+        soften(blur, wide >> LEVELS - 2, HEIGHT >> LEVELS - 2, 1);
         // For the last one: the picture, half of it once more on top of that, and then white.
         int bright = blur.count;
         whole(blur, 0xFFFFFFFF);
@@ -275,7 +285,7 @@ final class Frost {
         RenderSystem.backupProjectionMatrix();
         try {
             GpuBufferSlice where = RenderSystem.getDynamicUniforms().write(new Matrix4f().setTranslation(0, 0, -11000), new Vector4f(1), new Vector3f(), new Matrix4f());
-            RenderSystem.setProjectionMatrix(Kit.WHOLE.set(WIDTH, HEIGHT), ProjectionType.ORTHOGRAPHIC);
+            RenderSystem.setProjectionMatrix(Kit.WHOLE.set(wide, HEIGHT), ProjectionType.ORTHOGRAPHIC);
             try (RenderPass pass = pass(views[0], where)) {
                 pass.setIndexBuffer(indices, order.getIndexType());
                 put(pass, pieces, buffers);
@@ -297,7 +307,7 @@ final class Frost {
                 pass.setVertexBuffer(0, buffers.get(VertexFormats.POSITION_TEXTURE_COLOR));
                 pass.bindTexture("Sampler0", smooth[0], RenderSystem.getSamplerCache().get(FilterMode.LINEAR));
                 pass.drawIndexed(bright, 0, 6, 1);
-                pass.setPipeline(RenderPipelines.GUI_NAUSEA_OVERLAY);
+                pass.setPipeline(Paint.LIGHT);
                 pass.bindTexture("Sampler0", smooth[0], RenderSystem.getSamplerCache().get(FilterMode.LINEAR));
                 pass.drawIndexed(bright + 4, 0, 6, 1);
                 pass.setPipeline(RenderPipelines.GUI);
@@ -340,13 +350,16 @@ final class Frost {
 
     void close() {
         seen = null;
-        for (int i = 0; i < LEVELS; i++) shut(views[i], pictures[i]);
-        for (int i = 0; i < 3; i++) shut(smooth[i], larger[i]);
-        pictures[0] = null;
+        for (Pictures one : all.values()) {
+            for (GpuTextureView view : one.views) shut(view);
+            for (GpuTextureView view : one.smooth) shut(view);
+        }
+        all.clear();
+        width = 0;
     }
 
-    private static void shut(@Nullable GpuTextureView view, @Nullable GpuTexture texture) {
-        if (view != null) view.close();
-        if (texture != null) texture.close();
+    private static void shut(GpuTextureView view) {
+        view.close();
+        view.texture().close();
     }
 }

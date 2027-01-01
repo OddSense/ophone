@@ -435,7 +435,7 @@ final class AirDrop {
         public List<String> near(double reach) {
             MinecraftClient client = MinecraftClient.getInstance();
             if (client.world == null || client.player == null) return List.of();
-            List<String> phones = phone.chats.everyone.phones();
+            List<String> phones = phone.chats.phones.here();
             // Nobody is found this way who's hiding from everybody else.
             return client.world.getPlayers().stream()
                 .filter(one -> one != client.player && !one.isSpectator() && !one.isInvisible() && one.distanceTo(client.player) <= reach && phones.contains(one.getGameProfile().name()))

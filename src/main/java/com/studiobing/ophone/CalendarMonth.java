@@ -12,7 +12,12 @@ import java.util.List;
 /** The days of a month, with dots for what's on them, or its names. The months before and after it come in from above and below. */
 final class CalendarMonth {
     static final float LETTERS = Head.TITLE + 9, TOP = LETTERS + 5;
-    private static final float SIDE = Canvas.X + 2, EACH = (Canvas.WIDTH - 4) / 7F, ROW = 10.8F, NAME = 3.55F;
+    private static final float SIDE = Canvas.X + 2, ROW = 10.8F, NAME = 3.55F;
+    private static float EACH;
+
+    static {
+        Canvas.fit(() -> EACH = (Canvas.WIDTH - 4) / 7F);
+    }
 
     private final Calendar calendar;
     /** The one that's in the middle. */

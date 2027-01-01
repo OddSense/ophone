@@ -17,7 +17,7 @@ public enum Site {
     /** Its phone site is nothing but a link to the app. */
     DISCORD("discord", "Discord", "https://discord.com/login", "https://discord.com/channels/@me", true,
         "https://discord.com/login",
-        List.of("https://discord.com"), Is.PRIVATE),
+        List.of("https://discord.com"), Is.PRIVATE, Is.TELLS),
     CHATGPT("chatgpt", "ChatGPT", "https://chatgpt.com/", "https://chatgpt.com/", false,
         "https://chatgpt.com/auth/login",
         List.of("https://chatgpt.com", "https://auth.openai.com", "https://openai.com")),
@@ -30,10 +30,18 @@ public enum Site {
     GMAIL("gmail", "Gmail", "https://mail.google.com/mail/mu/mp/", "https://mail.google.com/mail/mu/mp/", false,
         "https://accounts.google.com/ServiceLogin?service=mail&continue=https%3A%2F%2Fmail.google.com%2Fmail%2F",
         YOUTUBE.places, Is.PRIVATE),
+    /** Texts to real phones, and calls. Guests would only see an ad for companies, and whoever has no number yet gets to pick one first. */
+    VOICE("googlevoice", "Google Voice", "https://voice.google.com/signup", "https://voice.google.com/u/0/messages", false,
+        "https://accounts.google.com/ServiceLogin?service=grandcentral&continue=https%3A%2F%2Fvoice.google.com%2Fsignup",
+        java.util.stream.Stream.concat(java.util.stream.Stream.of("https://voice.google.com"), YOUTUBE.places.stream()).toList(), Is.PRIVATE, Is.TELLS),
     /** Only made for computers. Its camera is the one in the game. */
     SNAPCHAT("snapchat", "Snapchat", "https://www.snapchat.com/web", "https://www.snapchat.com/web", true,
         "https://accounts.snapchat.com/v2/login?continue=https%3A%2F%2Fwww.snapchat.com%2Fweb",
         List.of("https://www.snapchat.com", "https://web.snapchat.com", "https://accounts.snapchat.com"), Is.COMPUTER, Is.PRIVATE),
+    /** Real songs with the player's own Apple account, on Apple's own site. */
+    APPLEMUSIC("applemusic", "Apple Music", "https://music.apple.com/new", "https://music.apple.com/home", false,
+        "https://music.apple.com/login",
+        List.of("https://music.apple.com", "https://idmsa.apple.com", "https://account.apple.com", "https://buy.music.apple.com", "https://authorize.music.apple.com"), Is.MUSIC),
     SPOTIFY("spotify", "Spotify", "https://open.spotify.com/", "https://open.spotify.com/", false,
         "https://accounts.spotify.com/login?continue=https%3A%2F%2Fopen.spotify.com%2F",
         List.of("https://open.spotify.com", "https://accounts.spotify.com", "https://www.spotify.com"), Is.MUSIC),
@@ -138,7 +146,9 @@ public enum Site {
         /** Too wide for a phone that's upright. */
         WIDE,
         /** Its songs go on while it's closed. */
-        MUSIC
+        MUSIC,
+        /** Somebody can write or call while it's closed. */
+        TELLS
     }
 
     public final String id;
@@ -162,7 +172,7 @@ public enum Site {
 
     /** Whose account it uses: YouTube's is a Google account. */
     public Site account() {
-        return this == GOOGLE || this == GEMINI || this == GMAIL || this == YTMUSIC ? YOUTUBE : this;
+        return this == GOOGLE || this == GEMINI || this == GMAIL || this == VOICE || this == YTMUSIC ? YOUTUBE : this;
     }
 
     /** Whether there's nothing to see without an account. */
@@ -178,6 +188,11 @@ public enum Site {
     /** Whether it's for songs, which go on while it's closed. */
     public boolean music() {
         return is.contains(Is.MUSIC);
+    }
+
+    /** Whether it tells about messages and keeps a call going while it's closed. */
+    public boolean tells() {
+        return is.contains(Is.TELLS);
     }
 
     /** Whether all keys are for the site while it's open, because it's something to play. */

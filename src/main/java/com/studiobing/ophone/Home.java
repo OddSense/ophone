@@ -1,6 +1,7 @@
 package com.studiobing.ophone;
 
 import net.minecraft.client.input.KeyInput;
+import net.minecraft.text.OrderedText;
 import net.minecraft.util.Util;
 import org.joml.Vector2f;
 import org.jspecify.annotations.Nullable;
@@ -20,35 +21,106 @@ import java.util.Set;
  * shake, and then it can be moved, removed, and put together.
  */
 final class Home {
-    /** From one icon to the next, and where the middle of the first one is. All of it is measured on a real iPhone. */
-    static final float STEP = 15.7F, ROW = 17.9F, BAR = 2.3F;
-    private static final float FIRST_X = Canvas.MIDDLE - 1.5F * STEP, FIRST_Y = Canvas.Y + 20.9F, DOCK_Y = Canvas.BOTTOM - 12.5F;
+    /** From one icon to the next, and how much larger everything is than on a narrow phone. All of it is measured on real ones. */
+    static float STEP, ROW, BIG;
+    static final float BAR = 2.3F;
+    /** How many pages are next to each other, and how far it is from one to the next. */
+    static int SHOWN;
+    private static float SPAN;
+    /** What's usually at the bottom is on the right, like on everything that opens. */
+    private static boolean SIDE;
     /** Large ones have no names below them, and keep their middle. */
-    static float ICON, GAP, LEFT, FIRST, DOCK;
-
-    static {
-        measure(false);
-    }
+    static float ICON, LEFT, FIRST, DOCK;
+    /** The middle of the first icon, of the first one on a page that's on the right, and of a page. */
+    private static float FIRST_X, SECOND_X, FIRST_Y, MIDDLE;
+    /** The middle of what's always there, and the glass below it. */
+    private static float DOCK_X, DOCK_Y, DOCK_ICON, DOCK_STEP, DOCK_TOP;
+    /** How far a widget goes over the icons around it. */
+    private static float MORE;
+    /** Where it shows which page it is. */
+    private static float DOTS_X, DOTS_Y;
 
     static void measure(boolean large) {
-        ICON = large ? 13.6F : 11.6F;
-        GAP = STEP - ICON;
+        float glass = Canvas.WIDTH, icon = 11.6F;
+        SIDE = glass > 105;
+        SHOWN = glass > 200 ? 2 : 1;
+        SPAN = glass / SHOWN;
+        DOCK_X = Canvas.MIDDLE;
+        DOCK_Y = Canvas.BOTTOM - 12.5F;
+        DOCK_TOP = 2 * DOCK_Y - Canvas.BOTTOM + BAR;
+        MORE = 0;
+        MIDDLE = DOTS_X = Canvas.MIDDLE;
+        DOTS_Y = DOCK_TOP - 3.6F;
+        if (SIDE) {
+            STEP = SHOWN == 2 ? 18.7F : 19.9F;
+            ROW = 22.4F;
+            icon = SHOWN == 2 ? 13.2F : 13.5F;
+            FIRST_X = Canvas.X + (SHOWN == 2 ? 35 : 15.7F);
+            SECOND_X = Canvas.X + 15;
+            FIRST_Y = Canvas.Y + 21.4F;
+            MORE = 1.6F;
+            DOCK_X = Canvas.RIGHT - Bezel.HOLE_X;
+            DOCK_Y = Canvas.Y + 88.6F;
+            if (SHOWN == 1) MIDDLE = FIRST_X + 1.5F * STEP;
+            DOTS_X = SHOWN == 2 ? SECOND_X + SPAN + 1.5F * STEP : MIDDLE;
+            DOTS_Y = Canvas.Y + 150.3F;
+        } else {
+            boolean wide = glass > 80;
+            STEP = wide ? glass * 0.232F : 15.7F;
+            ROW = wide ? 19.9F : 17.9F;
+            if (wide) icon = 14;
+            FIRST_X = Canvas.MIDDLE - 1.5F * STEP;
+            // There's no island above them.
+            FIRST_Y = Canvas.Y + (wide ? 16.7F : 20.9F);
+        }
+        BIG = icon / 11.6F;
+        ICON = large ? icon * 1.172F : icon;
+        DOCK_ICON = SIDE ? large ? 11.6F : 10.8F : ICON;
+        DOCK_STEP = SIDE ? 14.3F : STEP;
         LEFT = FIRST_X - ICON / 2;
         FIRST = FIRST_Y - ICON / 2;
         DOCK = DOCK_Y - ICON / 2;
+        PILL_Y = Canvas.Y + (glass > 80 && !SIDE ? 1.2F : 3);
+
+        FOLDER_WIDE = 58 * BIG;
+        FOLDER_HIGH = 63 * BIG;
+        FOLDER_STEP = 17.5F * BIG;
+        FOLDER_X = MIDDLE - FOLDER_WIDE / 2;
+        FOLDER_Y = 81.5F - FOLDER_HIGH / 2;
+
+        BOX = 28 * BIG;
+        BOX_ICON = 10.6F * BIG;
+        BOX_GAP = (BOX - 2 * BOX_ICON) / 3;
+        BOX_SMALL = 4.8F * BIG;
+        BOX_ROW = 35.4F * BIG;
+        BOX_STEP = 31.8F * BIG;
+        BOXES = SHOWN * 2;
+        BOX_LEFT = MIDDLE - (BOXES * BOX_STEP - (BOX_STEP - BOX)) / 2;
+        SHEET_WIDE = Math.min(glass, 104);
+        SHEET_X = Canvas.MIDDLE - SHEET_WIDE / 2;
     }
 
-    /** The glass below the apps at the bottom. */
-    private static final float DOCK_TOP = DOCK_Y - (Canvas.BOTTOM - BAR - DOCK_Y);
-    private static final float LABEL = 0.265F, TAP = 2.5F, SHEET = 22;
+    static final float LABEL = 0.265F, SHEET = 22;
+    private static final float TAP = 2.5F;
     /** How round a widget is. */
     static final float WIDGET = 6;
     /** How long to hold until everything shakes, until something makes room, until a folder opens for an app, and until the next page comes. */
     private static final int HOLD = 450, ROOM = 170, FOLD = 380, TURN = 550, FLIP = 280, ARRIVES = 1900;
-    private static final float FOLDER_X = Canvas.MIDDLE - 29, FOLDER_Y = 50, FOLDER_WIDE = 58, FOLDER_HIGH = 63, FOLDER_STEP = 17.5F;
-    private static final float BOX = 28, BOX_ICON = 10.6F, BOX_GAP = (BOX - 2 * BOX_ICON) / 3, BOX_SMALL = 4.8F, BOX_ROW = 35.4F, BOX_FIRST = 28, BOX_LEFT = Canvas.MIDDLE - BOX - 1.9F, BOX_STEP = BOX + 3.8F;
+    private static float FOLDER_X, FOLDER_Y, FOLDER_WIDE, FOLDER_HIGH, FOLDER_STEP;
+    /** The App Library: its boxes, what's in them, and how many are next to each other. */
+    private static final float BOX_FIRST = 28;
+    private static float BOX, BOX_ICON, BOX_GAP, BOX_SMALL, BOX_ROW, BOX_STEP, BOX_LEFT;
+    private static int BOXES;
+    /** What comes up from below, which doesn't get wider than this. */
+    static float SHEET_X, SHEET_WIDE;
+
     /** The buttons while everything shakes, next to the island. */
-    private static final float PILL_Y = Canvas.Y + 3, PILL_WIDE = 17, PILL_HIGH = 8;
+    private static final float PILL_WIDE = 17, PILL_HIGH = 8;
+    private static float PILL_Y;
+
+    static {
+        measure(false);
+    }
 
     /** Where something is, and how round. */
     record Place(float x, float y, float wide, float high, float round) {
@@ -59,12 +131,13 @@ final class Home {
         /** Right on it, or on its name. */
         boolean near(float atX, float atY) {
             return atX >= x - 0.3F && atX < x + wide + 0.3F && atY >= y - 0.3F && atY < y + high + 0.3F
-                || !phoneLarge && wide > BOX_ICON + 0.1F && Math.abs(atX - x - wide / 2) < wide / 2 + 0.5F && atY >= y + high && atY < y + high + 4.2F;
+                || !phoneLarge && wide > BOX_ICON + 0.1F && Math.abs(atX - x - wide / 2) < wide / 2 + 0.5F && atY >= y + high && atY < y + high + 4.2F * BIG;
         }
     }
 
     /** Whether the icons are the large ones, which have no names. */
     private static boolean phoneLarge;
+    private boolean light;
 
     /** What's under a finger. In a folder and in the App Library there's only the app. */
     private record Touch(Layout.@Nullable Item item, @Nullable App app, Place place) {
@@ -78,7 +151,7 @@ final class Home {
     private record Aim(Layout.@Nullable Item onto, int page, int x, int y) {
     }
 
-    private enum Over {
+    enum Over {
         NONE, MENU, WIDGETS, REMOVE, LOOK
     }
 
@@ -91,8 +164,13 @@ final class Home {
     private boolean editing;
     private float shake;
     private Over over = Over.NONE;
+    /** The menu on its way out of its button, and the question on its way to the front. */
+    private final Bloom menu = new Bloom(), asks = new Bloom();
     private final Pull sheet = new Pull();
-    private final Page.Scroll widgets = new Page.Scroll(), library = new Page.Scroll();
+    private final Page.Scroll library = new Page.Scroll();
+    private final WidgetGallery gallery;
+    /** What can be pressed on the widgets that show, before they were made larger. */
+    private final Map<Layout.Item, List<Canvas.Spot>> presses = new IdentityHashMap<>();
     /** The sheet with the looks of the icons, and the slider the finger has there. */
     private final Pull looks = new Pull();
     private int slider = -1;
@@ -110,6 +188,7 @@ final class Home {
     private final Map<App, float[]> inside = new java.util.EnumMap<>(App.class);
     private final Map<App, Long> arriving = new java.util.EnumMap<>(App.class);
     private long lastDrawn, flipped;
+    private final Lean lean = new Lean();
 
     private boolean down, moved, swiping;
     private final Vector2f start = new Vector2f(), finger = new Vector2f();
@@ -134,6 +213,7 @@ final class Home {
 
     Home(Phone phone) {
         this.phone = phone;
+        gallery = new WidgetGallery(phone, this::add, () -> over = Over.NONE);
         file = phone.settings.folder().resolve("home.json");
         Layout read = Kept.read(file, Layout.class);
         // Whoever has used an app before still has it.
@@ -146,13 +226,25 @@ final class Home {
 
     private void save() {
         seats.keySet().retainAll(new HashSet<>(layout.all()));
+        presses.keySet().retainAll(seats.keySet());
         Kept.write(file, layout);
     }
 
     // ---------------------------------------------------------------- where things are
 
-    private static float cellX(int x) {
-        return LEFT + x * STEP;
+    /** With all pages next to each other. */
+    private static float cellX(int x, int page) {
+        return (page % SHOWN == 0 ? FIRST_X : SECOND_X) - ICON / 2 + page * SPAN + x * STEP;
+    }
+
+    /** The first page of those that show together with one. */
+    private static int front(int page) {
+        return Math.max(0, page) / SHOWN * SHOWN;
+    }
+
+    /** Where the App Library is, right after the last ones. */
+    private int end() {
+        return front(layout.pages.size() + SHOWN - 1);
     }
 
     private static float cellY(int y) {
@@ -168,35 +260,76 @@ final class Home {
         return (item.high() - 1) * ROW + ICON - (item.small() ? 0 : 0.7F);
     }
 
-    /** With fewer than there's room for, they're in the middle. */
-    private static float dockX(int at, int count) {
-        return Canvas.MIDDLE + (at - (count - 1) / 2F) * STEP - ICON / 2;
+    /** One of those that are always there. With fewer than there's room for, they're in the middle. */
+    private static Place docked(int at, int count) {
+        float away = (at - (count - 1) / 2F) * DOCK_STEP;
+        return Place.icon(DOCK_X + (SIDE ? 0 : away) - DOCK_ICON / 2, DOCK_Y + (SIDE ? away : 0) - DOCK_ICON / 2, DOCK_ICON);
     }
 
-    private static Place place(Layout.Item item, float x, float y) {
-        return item.small() ? Place.icon(x, y, ICON) : new Place(x, y, wide(item), high(item), WIDGET);
+    private static Place place(Layout.Item item, float x, float y, float size) {
+        return item.small() ? Place.icon(x, y, size) : new Place(x - MORE, y - MORE * 0.8F, wide(item) + 2 * MORE, high(item) + 1.3F * MORE, WIDGET * BIG);
+    }
+
+    /** Whether it's so bright that everything on it is black instead of white. */
+    boolean light() {
+        return light;
+    }
+
+    private int ink() {
+        return light ? 0xFF1C1C1E : Canvas.WHITE;
+    }
+
+    /** Away with what's behind a folder or the App Library, whatever their names are written in. */
+    private void calm(Canvas c, float part, int shade) {
+        c.frost(phone.wall.soft(), Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, 0, Math.round(255 * part) << 24 | 0xFFFFFF);
+        c.rect(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, Math.round(shade * part) << 24 | (light ? 0xFFFFFF : 0));
+    }
+
+    /** An app's icon, which is darker while Screen Time keeps the app closed. */
+    private void icon(Canvas c, App app, float x, float y, float size) {
+        c.home(app, x, y, size);
+        if (phone.screen.closed(app)) c.box(x, y, size, size, size * Canvas.BEND, 0x8C000000);
+    }
+
+    /** Its name, with a small hourglass in front of it for the same reason. */
+    private void label(Canvas c, @Nullable App app, String text, float middleX, float y, float room) {
+        if (app == null || !phone.screen.closed(app)) {
+            label(c, text, middleX, y, room);
+            return;
+        }
+        // Most names have some room left at their sides.
+        float glass = 3 * BIG, size = LABEL * BIG, most = room - glass / 4, wide = Math.min(c.width(text) * size, most);
+        c.mark(Canvas.Mark.HOURGLASS, middleX - (wide + glass) / 2, y - 0.1F * BIG, 2.6F * BIG, ink());
+        label(c, text, middleX + glass / 2, y, most);
     }
 
     /** A name under something. A long one gets smaller first, so it stays away from its neighbors. */
-    private static void label(Canvas c, String text, float middleX, float y, float room) {
-        float size = Within.of(room * 0.99F / Math.max(1, c.width(text)), LABEL * 0.82F, LABEL);
-        c.clearCentered(Letters.REGULAR.of(c.fit(text, size, room)), middleX, y + (LABEL - size) * 4, size, Canvas.WHITE, 0.07F);
+    private void label(Canvas c, String text, float middleX, float y, float room) {
+        float most = LABEL * BIG, size = Within.of(room * 0.99F / Math.max(1, c.width(text)), most * 0.82F, most);
+        solid(c, Letters.REGULAR.of(c.fit(text, size, room)), middleX, y + (most - size) * 4, size);
+    }
+
+    /** What's written on the wallpaper is solid, with only as much of a shadow as it takes to read it on something bright. */
+    private void solid(Canvas c, OrderedText text, float middle, float y, float size) {
+        if (!light) c.centered(text, middle, y + 0.16F * size, size, 0x38000000);
+        c.firmCentered(text, middle, y, size, ink());
     }
 
     /** Where it belongs on the glass, or null if its page doesn't show. */
     private @Nullable Place place(Layout.Item item) {
         int dock = layout.dock.indexOf(item);
-        if (dock >= 0) return library() ? null : place(item, dockX(dock, layout.dock.size()), DOCK);
-        return layout.page(item) == page ? place(item, cellX(item.x), cellY(item.y)) : null;
+        if (dock >= 0) return library() ? null : docked(dock, layout.dock.size());
+        int on = layout.page(item);
+        return on >= 0 && front(on) == page ? place(item, cellX(item.x, on) - page * SPAN, cellY(item.y), ICON) : null;
     }
 
     private static Place inFolder(int at) {
-        return Place.icon(Canvas.MIDDLE - ICON / 2 + (at % 3 - 1) * FOLDER_STEP, FOLDER_Y + 5.5F + at / 3 * ROW, ICON);
+        return Place.icon(MIDDLE - ICON / 2 + (at % 3 - 1) * FOLDER_STEP, FOLDER_Y + 5.5F * BIG + at / 3 * 17.9F * BIG, ICON);
     }
 
     /** One of the small ones that show what's in a folder. */
-    private static Place mini(float x, float y, int at) {
-        float size = ICON * 0.24F, step = ICON * 0.29F, first = (ICON - 2 * step - size) / 2;
+    private static Place mini(float x, float y, float icon, int at) {
+        float size = icon * 0.24F, step = icon * 0.29F, first = (icon - 2 * step - size) / 2;
         return Place.icon(x + first + at % 3 * step, y + first + at / 3 * step, size);
     }
 
@@ -211,7 +344,7 @@ final class Home {
         if (library()) for (Touch one : shelf()) if (one.app == app) return one.place;
         Layout.Item item = layout.with(app);
         Place place = item == null ? null : place(item);
-        if (place != null) return item.apps == null ? place : mini(place.x, place.y, item.apps.indexOf(app));
+        if (place != null) return item.apps == null ? place : mini(place.x, place.y, place.wide, item.apps.indexOf(app));
         return Place.icon(Canvas.MIDDLE - ICON / 2, 74, ICON);
     }
 
@@ -229,11 +362,11 @@ final class Home {
     }
 
     private static float boxX(int at) {
-        return BOX_LEFT + at % 2 * BOX_STEP;
+        return BOX_LEFT + at % BOXES * BOX_STEP;
     }
 
     private float boxY(int at) {
-        return BOX_FIRST + at / 2 * BOX_ROW - library.at;
+        return BOX_FIRST + at / BOXES * BOX_ROW - library.at;
     }
 
     private List<Touch> shelf() {
@@ -258,7 +391,7 @@ final class Home {
         else if (library()) all = shelf();
         else {
             for (Layout.Item item : layout.dock) all.add(new Touch(item, item.app, place(item)));
-            if (page < layout.pages.size()) for (Layout.Item item : layout.pages.get(page)) all.add(new Touch(item, item.app, place(item)));
+            for (int i = page; i < Math.min(page + SHOWN, layout.pages.size()); i++) for (Layout.Item item : layout.pages.get(i)) all.add(new Touch(item, item.app, place(item)));
         }
         for (Touch one : all) if (one.place.near(point.x, point.y)) return one;
         return null;
@@ -277,6 +410,11 @@ final class Home {
         finger.set(point);
         since = Util.getMeasuringTimeMs();
         from = at;
+        if (over == Over.WIDGETS) {
+            touched = null;
+            gallery.down(point);
+            return;
+        }
         touched = under(point);
         if (name.focused) named();
         if (over == Over.LOOK) {
@@ -289,6 +427,10 @@ final class Home {
     void drag(Vector2f point) {
         float up = finger.y - point.y;
         finger.set(point);
+        if (over == Over.WIDGETS) {
+            gallery.drag(point);
+            return;
+        }
         if (over == Over.LOOK) {
             if (slider >= 0) slide(slider, Math.clamp((point.x - SLIDER_X) / SLIDER_WIDE, 0, 1));
             return;
@@ -306,7 +448,7 @@ final class Home {
             if (moved && library() && folder == null) library.by(up);
             return;
         }
-        float to = from - (point.x - start.x) / Canvas.WIDTH, last = layout.pages.size();
+        float to = from - (point.x - start.x) / SPAN, last = end();
         // There's nothing there, so it follows less and less.
         at = to < 0 ? to / 3 : to > last ? last + (to - last) / 3 : to;
     }
@@ -314,6 +456,10 @@ final class Home {
     void up(Vector2f point) {
         if (!down) return;
         down = false;
+        if (over == Over.WIDGETS) {
+            gallery.up();
+            return;
+        }
         if (over == Over.LOOK) {
             if (slider < 0 && point.y < LOOK_TOP) over = Over.NONE;
             slider = -1;
@@ -326,7 +472,7 @@ final class Home {
             drop();
         } else if (swiping) {
             float far = at - from;
-            flip(Math.abs(far) > 0.18F ? far > 0 ? 1 : -1 : 0);
+            flip(Math.abs(far) > 0.18F * SHOWN ? far > 0 ? 1 : -1 : 0);
         } else if (!moved) tap(was, point);
         swiping = false;
     }
@@ -347,24 +493,35 @@ final class Home {
         }
         if (editing) return;
         if (on.app != null) phone.open(on.app);
-        else if (on.item != null && on.item.widget != null) {
-            Place out = on.place;
-            App app = on.item.widget.app;
-            phone.open(app);
-            widget = out;
-            widgetApp = app;
-        }
+        else if (on.item != null && on.item.widget != null) press(on.item, on.place, point);
+    }
+
+    /** Something on a widget, or all of it, which opens its app. */
+    private void press(Layout.Item item, Place out, Vector2f point) {
+        // It was drawn as on a narrow phone, and then made larger.
+        Vector2f inside = new Vector2f(out.x + (point.x - out.x) / BIG, out.y + (point.y - out.y) / BIG);
+        List<Canvas.Spot> all = presses.getOrDefault(item, List.of());
+        Canvas.Spot pressed = null;
+        for (Canvas.Spot one : all) if (one.has(inside)) pressed = one;
+        Page before = phone.page();
+        if (pressed == null) phone.open(item.widget.app);
+        else pressed.action().run();
+        if (phone.page() == null || phone.page() == before) return;
+        // One of the suggestions comes out of its own icon.
+        widget = pressed == null || item.widget != Layout.Widget.SUGGESTIONS ? out
+            : Place.icon(out.x + (pressed.x() - out.x) * BIG, out.y + (pressed.y() - out.y) * BIG, pressed.width() * BIG);
+        widgetApp = phone.page().app;
     }
 
     /** To another page, or back to this one. */
     private void flip(int by) {
-        page = Within.of(page + by, 0, layout.pages.size());
+        page = Within.of(page + by * SHOWN, 0, end());
         widget = null;
     }
 
     void wheel(double up, double sideways) {
         if (over == Over.WIDGETS) {
-            widgets.by((float) -up * 14);
+            gallery.wheel(up, sideways);
             return;
         }
         double to = Math.abs(sideways) > Math.abs(up) ? -sideways : -up;
@@ -385,7 +542,7 @@ final class Home {
         if (over == Over.LOOK && down > 0 && from.y >= LOOK_TOP && slider(from) < 0) return Page.sheet(looks, Canvas.BOTTOM - LOOK_TOP, open -> {
             if (!open) over = Over.NONE;
         });
-        if (over != Over.WIDGETS || down < 0 || from.y < SHEET || from.y > SHEET + 13 && widgets.at > 0) return null;
+        if (over != Over.WIDGETS || down < 0 || from.y < SHEET || !gallery.lets(from)) return null;
         return Page.sheet(sheet, Canvas.BOTTOM - SHEET, open -> {
             if (!open) over = Over.NONE;
         });
@@ -397,7 +554,7 @@ final class Home {
     }
 
     void slide(float by) {
-        widgets.by(by);
+        gallery.slide(by);
     }
 
     // ---------------------------------------------------------------- holding, moving, and letting go
@@ -435,7 +592,7 @@ final class Home {
                 held = Layout.Item.of(what.app);
             }
             layout.take(held);
-            page = layout.pages.size() - 1;
+            page = front(layout.pages.size() - 1);
         }
         before = layout.before();
     }
@@ -452,7 +609,8 @@ final class Home {
 
     /** Whether one more page after the last one makes sense. */
     private boolean more() {
-        return page + 1 < layout.pages.size() || layout.pages.size() < Layout.PAGES && page < layout.pages.size() && layout.pages.get(page).stream().anyMatch(item -> item != held);
+        int next = page + SHOWN, size = layout.pages.size();
+        return next < size || next == size && size < Layout.PAGES && layout.pages.getLast().stream().anyMatch(item -> item != held);
     }
 
     /** Makes room for what's held, wherever it stays for a moment. */
@@ -461,7 +619,7 @@ final class Home {
         if (within) {
             if (finger.x < FOLDER_X - 2 || finger.x > FOLDER_X + FOLDER_WIDE + 2 || finger.y < FOLDER_Y - 3 || finger.y > FOLDER_Y + FOLDER_HIGH + 3) out();
             else {
-                int column = Math.clamp(Math.round((finger.x - grabX - Canvas.MIDDLE + ICON / 2 + FOLDER_STEP) / FOLDER_STEP), 0, 2), row = Math.clamp(Math.round((finger.y - grabY - FOLDER_Y - 5.5F) / ROW), 0, 2);
+                int column = Math.clamp(Math.round((finger.x - grabX - MIDDLE + ICON / 2 + FOLDER_STEP) / FOLDER_STEP), 0, 2), row = Math.clamp(Math.round((finger.y - grabY - FOLDER_Y - 5.5F * BIG) / 17.9F / BIG), 0, 2);
                 int to = Math.min(row * 3 + column, folder.apps.size() - 1);
                 if (folder.apps.indexOf(held.app) != to) {
                     folder.apps.remove(held.app);
@@ -470,10 +628,10 @@ final class Home {
             }
             return;
         }
-        int edge = finger.x > Canvas.RIGHT - 4.5F ? 1 : finger.x < Canvas.X + 4.5F ? -1 : 0;
+        int edge = finger.x > Canvas.RIGHT - (SIDE ? 2.4F : 4.5F) ? 1 : finger.x < Canvas.X + 4.5F ? -1 : 0;
         if (edge == 0 || edge < 0 && page == 0 || edge > 0 && !more()) edgeSince = now;
         else if (now - edgeSince > TURN) {
-            page += edge;
+            page += edge * SHOWN;
             edgeSince = now + TURN;
         }
         Aim next = edge != 0 && edgeSince != now || Math.abs(at - page) > 0.04F ? null : aim();
@@ -491,19 +649,22 @@ final class Home {
 
     private @Nullable Aim aim() {
         float x = finger.x - grabX, y = finger.y - grabY;
-        if (held.small() && y + ICON / 2 > DOCK_TOP) {
-            for (int i = 0; i < layout.dock.size(); i++) if (onto(layout.dock.get(i), x, y, dockX(i, layout.dock.size()), DOCK)) return new Aim(layout.dock.get(i), -1, i, 0);
-            int count = layout.dock.size() + (layout.dock.contains(held) ? 0 : 1);
-            return count > Layout.DOCK ? null : new Aim(null, -1, Within.of((int) ((x + ICON / 2 - dockX(0, count) + GAP / 2) / STEP), 0, count - 1), 0);
+        int count = layout.dock.size() + (layout.dock.contains(held) ? 0 : 1);
+        if (held.small() && (SIDE ? x + ICON / 2 > DOCK_X - 8 && Math.abs(y + ICON / 2 - DOCK_Y) < (count + 1) * DOCK_STEP / 2 : y + ICON / 2 > DOCK_TOP)) {
+            for (int i = 0; i < layout.dock.size(); i++) if (onto(layout.dock.get(i), x, y, docked(i, layout.dock.size()))) return new Aim(layout.dock.get(i), -1, i, 0);
+            float away = SIDE ? y + ICON / 2 - DOCK_Y : x + ICON / 2 - DOCK_X;
+            return count > Layout.DOCK ? null : new Aim(null, -1, Within.of((int) Math.floor(away / DOCK_STEP + count / 2F), 0, count - 1), 0);
         }
-        int cellX = Within.of(Math.round((x - LEFT) / STEP), 0, Layout.ACROSS - held.wide()), cellY = Within.of(Math.round((y - FIRST) / ROW), 0, Layout.DOWN - held.high());
-        if (!held.small()) cellX = Within.of(Math.round((x - LEFT) / STEP / 2) * 2, 0, Layout.ACROSS - held.wide());
-        Layout.Item there = layout.at(page, cellX, cellY);
-        return new Aim(there != null && onto(there, x, y, cellX(cellX), cellY(cellY)) ? there : null, page, cellX, cellY);
+        // The one that's under the finger, of two.
+        int on = Math.min(page + (SHOWN == 2 && finger.x >= Canvas.MIDDLE ? 1 : 0), layout.pages.size());
+        float far = (x + page * SPAN - cellX(0, on)) / STEP;
+        int cellX = Within.of(held.small() ? Math.round(far) : Math.round(far / 2) * 2, 0, Layout.ACROSS - held.wide()), cellY = Within.of(Math.round((y - FIRST) / ROW), 0, Layout.DOWN - held.high());
+        Layout.Item there = layout.at(on, cellX, cellY);
+        return new Aim(there != null && onto(there, x, y, Place.icon(cellX(cellX, on) - page * SPAN, cellY(cellY), ICON)) ? there : null, on, cellX, cellY);
     }
 
-    private boolean onto(Layout.Item there, float x, float y, float atX, float atY) {
-        return Layout.folds(held, there) && Math.abs(x - atX) < ICON * 0.33F && Math.abs(y - atY) < ICON * 0.4F;
+    private boolean onto(Layout.Item there, float x, float y, Place at) {
+        return Layout.folds(held, there) && Math.abs(x + ICON / 2 - at.x - at.wide / 2) < at.wide * 0.33F && Math.abs(y + ICON / 2 - at.y - at.wide / 2) < at.wide * 0.4F;
     }
 
     private void apply(Aim to) {
@@ -529,8 +690,8 @@ final class Home {
             Aim last = aim != null ? aim : aim();
             if (last != null && !aimed) apply(new Aim(null, last.page, last.x, last.y));
             boolean dock = layout.dock.contains(let);
-            if (!dock) page = layout.page(let) < 0 ? layout.add(let, Math.min(page, layout.pages.size() - 1)) : layout.page(let);
-            seats.put(let, new float[]{finger.x - grabX + (dock ? 0 : at * Canvas.WIDTH), finger.y - grabY});
+            if (!dock) page = front(layout.page(let) < 0 ? layout.add(let, Math.min(page, layout.pages.size() - 1)) : layout.page(let));
+            seats.put(let, new float[]{finger.x - grabX + (dock ? 0 : at * SPAN), finger.y - grabY, ICON});
         }
         held = null;
         before = null;
@@ -548,9 +709,10 @@ final class Home {
         layout.tidy();
         int now = Math.min(page, layout.pages.size() - 1);
         for (int i = 0; i < layout.pages.size(); i++) if (layout.pages.get(i) == shown) now = i;
+        now = front(now);
         for (Map.Entry<Layout.Item, float[]> one : seats.entrySet()) {
             int before = were.get(one.getKey()), after = layout.page(one.getKey());
-            if (before >= 0 && after >= 0) one.getValue()[0] += (after - before) * Canvas.WIDTH;
+            if (before >= 0 && after >= 0) one.getValue()[0] += (after - before) * SPAN;
         }
         at += now - page;
         page = now;
@@ -575,6 +737,7 @@ final class Home {
 
     /** One step back, or false if there's none. */
     boolean back() {
+        if (over == Over.WIDGETS && gallery.back()) return true;
         if (over != Over.NONE) over = Over.NONE;
         else if (name.focused) named();
         else if (folder != null) shut();
@@ -604,6 +767,17 @@ final class Home {
         opened = 0;
     }
 
+    /** It's on other glass, where everything has another place. */
+    void fitted() {
+        cancel();
+        boolean library = page >= layout.pages.size();
+        measure(phone.look().large);
+        at = page = library ? end() : front(page);
+        seats.clear();
+        inside.clear();
+        widget = null;
+    }
+
     /** The phone's put away. */
     void rest() {
         leave();
@@ -611,15 +785,17 @@ final class Home {
     }
 
     boolean typing() {
-        return name.focused;
+        return name.focused || over == Over.WIDGETS && gallery.search.focused;
     }
 
     void type(String text) {
-        name.type(text);
+        if (over == Over.WIDGETS) gallery.type(text);
+        else name.type(text);
     }
 
     void key(KeyInput input) {
-        if (input.isEnter()) named();
+        if (over == Over.WIDGETS) gallery.key(input);
+        else if (input.isEnter()) named();
         else name.key(input);
     }
 
@@ -662,9 +838,9 @@ final class Home {
         return Math.min(1, part);
     }
 
-    private void add(Layout.Widget which, boolean large) {
+    private void add(Layout.Widget which, Layout.Size size) {
         over = Over.NONE;
-        page = layout.add(Layout.Item.of(which, large), Math.min(page, layout.pages.size() - 1));
+        page = front(layout.add(Layout.Item.of(which, size), Math.min(page, layout.pages.size() - 1)));
         save();
     }
 
@@ -674,7 +850,8 @@ final class Home {
         long time = System.nanoTime(), now = Util.getMeasuringTimeMs();
         float seconds = Math.min((time - lastDrawn) / 1e9F, 0.1F);
         lastDrawn = time;
-        if (down && !moved && held == null && now - since > HOLD) {
+        lean.tick(seconds);
+        if (down && !moved && held == null && over == Over.NONE && now - since > HOLD) {
             editing = moved = true;
             if (touched != null) lift(touched);
         }
@@ -688,54 +865,60 @@ final class Home {
         grown = Phone.toward(grown, 1.14F, seconds * 14);
 
         phoneLarge = phone.look().large;
+        light = Wallpaper.light(phone);
         measure(phoneLarge);
         behind(c);
         if (Canvas.isDark() && !Wallpaper.photo(phone.settings.wallpaper())) c.rect(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, 0x1F000000);
         // The App Library is on top of a softer wallpaper, and the bottom goes out of its way.
-        float shelf = held != null ? 0 : Math.clamp(at - layout.pages.size() + 1, 0, 1);
+        float shelf = held != null ? 0 : Math.clamp((at - end()) / SHOWN + 1, 0, 1);
         if (shelf > 0) {
-            c.frost(phone.wall.soft(), Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, 0, Math.round(255 * shelf) << 24 | 0xFFFFFF);
-            c.rect(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, Math.round(0x40 * shelf) << 24);
+            calm(c, shelf, 0x40);
         }
-        for (int i = Math.max(0, (int) Math.floor(at)); i <= at + 0.999F && i <= layout.pages.size(); i++) page(c, i, seconds);
-        if (shelf < 1) dock(c, -shelf * Canvas.WIDTH, seconds);
+        for (int i = front((int) Math.floor(at)); i < at + SHOWN - 0.001F && i <= end(); i += SHOWN) pages(c, i, seconds);
+        if (shelf < 1) dock(c, SIDE ? shelf * (Canvas.RIGHT - DOCK_X + 10) : -shelf * Canvas.WIDTH, seconds);
         dots(c, shelf);
         if (opened > 0) folder(c, seconds);
         if (editing) {
-            pill(c, "edit", Canvas.X + 3.5F, () -> over = Over.MENU);
-            pill(c, "done", Canvas.RIGHT - 3.5F - PILL_WIDE, this::done);
+            pill(c, "edit", Canvas.X + (SHOWN == 2 ? 8 : 3.5F), () -> over = Over.MENU);
+            pill(c, "done", (SIDE ? DOCK_X - 10 : Canvas.RIGHT - 3.5F) - PILL_WIDE, this::done);
         }
         if (held != null) {
-            Place at = place(held, finger.x - grabX, finger.y - grabY);
+            Place at = place(held, finger.x - grabX + (held.small() ? 0 : MORE), finger.y - grabY + (held.small() ? 0 : MORE * 0.8F), ICON);
             c.paint.shift(Paint.Shift.around(at.x + at.wide / 2, at.y + at.high / 2, 0, folding == null ? grown : 0.8F, 0));
             picture(c, held, at);
             c.paint.shift(Paint.Shift.NONE);
         }
-        if (over == Over.MENU) menu(c);
-        if (sheet.part > 0) sheet(c);
+        if (menu.go(over == Over.MENU)) menu(c);
+        if (sheet.part > 0) sheet(c, seconds);
         if (looks.part > 0) looks(c);
-        if (over == Over.REMOVE && removing != null) question(c);
+        if (asks.go(over == Over.REMOVE && removing != null)) {
+            if (removing != null) question(c, removing);
+            else asks.leave(c);
+        }
     }
 
-    /** Moves towards its place. New ones are there right away. */
-    private float[] seat(Layout.Item item, float x, float y, float seconds) {
-        float[] seat = seats.computeIfAbsent(item, one -> new float[]{x, y});
+    /** Moves towards its place, and gets as large as it is there. New ones are there right away. */
+    private float[] seat(Layout.Item item, float x, float y, float size, float seconds) {
+        float[] seat = seats.computeIfAbsent(item, one -> new float[]{x, y, size});
         seat[0] = Phone.toward(seat[0], x, seconds * 15);
         seat[1] = Phone.toward(seat[1], y, seconds * 15);
+        seat[2] = Phone.toward(seat[2], size, seconds * 15);
         return seat;
     }
 
-    private void page(Canvas c, int i, float seconds) {
-        float right = (i - at) * Canvas.WIDTH;
+    /** All that show together, from the first one on. */
+    private void pages(Canvas c, int first, float seconds) {
+        float right = (first - at) * SPAN;
         if (Math.abs(right) >= Canvas.WIDTH) return;
         c.sides(Canvas.X - right, Canvas.RIGHT - right);
-        if (i < layout.pages.size()) {
+        for (int i = first; i < Math.min(first + SHOWN, layout.pages.size()); i++) {
             for (Layout.Item item : List.copyOf(layout.pages.get(i))) {
                 if (item == held) continue;
-                float[] seat = seat(item, cellX(item.x) + i * Canvas.WIDTH, cellY(item.y), seconds);
-                item(c, item, place(item, seat[0] - i * Canvas.WIDTH, seat[1]), right, true);
+                float[] seat = seat(item, cellX(item.x, i), cellY(item.y), ICON, seconds);
+                item(c, item, place(item, seat[0] - first * SPAN, seat[1], seat[2]), right, true);
             }
-        } else if (held == null) shelf(c, right);
+        }
+        if (first >= layout.pages.size() && held == null) shelf(c, right);
         c.sides(Canvas.X, Canvas.RIGHT);
         c.paint.shift(Paint.Shift.NONE);
     }
@@ -743,13 +926,17 @@ final class Home {
     private void dock(Canvas c, float right, float seconds) {
         c.sides(Canvas.X - right, Canvas.RIGHT - right);
         c.paint.shift(new Paint.Shift(right, 0, 1));
-        c.glass(Canvas.X + BAR, DOCK_TOP, Canvas.WIDTH - 2 * BAR, Canvas.BOTTOM - BAR - DOCK_TOP, Canvas.ROUND - BAR, Canvas.isDark() ? 0x40808088 : 0x59FFFFFF);
-        int count = layout.dock.size();
+        int count = layout.dock.size(), color = Canvas.isDark() ? 0x40808088 : 0x59FFFFFF;
+        if (SIDE) {
+            float wide = 15.2F, high = count * DOCK_STEP + 0.9F;
+            if (count > 0) c.glass(DOCK_X - wide / 2, DOCK_Y - high / 2, wide, high, 4.8F, color);
+        } else c.glass(Canvas.X + BAR, DOCK_TOP, Canvas.WIDTH - 2 * BAR, Canvas.BOTTOM - BAR - DOCK_TOP, Canvas.ROUND - BAR, color);
         for (int i = 0; i < count; i++) {
             Layout.Item item = layout.dock.get(i);
             if (item == held) continue;
-            float[] seat = seat(item, dockX(i, count), DOCK, seconds);
-            item(c, item, place(item, seat[0], seat[1]), right, false);
+            Place to = docked(i, count);
+            float[] seat = seat(item, to.x, to.y, to.wide, seconds);
+            item(c, item, place(item, seat[0], seat[1], seat[2]), right, false);
         }
         c.sides(Canvas.X, Canvas.RIGHT);
         c.paint.shift(Paint.Shift.NONE);
@@ -768,79 +955,104 @@ final class Home {
         c.paint.shift(Paint.Shift.around(middleX, middleY, right, 1, angle(item, !item.small())));
         if (item == folding) {
             float more = 1.8F;
-            c.glass(place.x - more, place.y - more, ICON + 2 * more, ICON + 2 * more, (ICON + 2 * more) * Canvas.BEND, 0x73FFFFFF);
+            c.glass(place.x - more, place.y - more, place.wide + 2 * more, place.wide + 2 * more, (place.wide + 2 * more) * Canvas.BEND, 0x73FFFFFF);
             if (item.app != null) c.paint.shift(Paint.Shift.around(middleX, middleY, right, 0.8F, angle(item, false)));
         }
+        Paint.Shift still = c.paint.shift();
+        boolean calm = free && !editing && !swiping && right == 0, pressed = calm && down && !moved && touched != null && touched.item == item;
+        c.paint.shift(lean.of(item, middleX, middleY, item.small(), calm && !down && c.mouse != null && place.near(c.mouse.x, c.mouse.y) ? c.mouse : null, still));
         // An open folder is out of its place.
         if (item != closing || opened < 0.02F) picture(c, item, place);
-        if (free && !editing && !swiping && right == 0) {
-            boolean pressed = down && !moved && touched != null && touched.item == item;
-            if (pressed) c.box(place.x, place.y, place.wide, place.high, place.round, 0x4D000000);
-            else if (c.mouse != null && !down && place.near(c.mouse.x, c.mouse.y)) c.box(place.x, place.y, place.wide, place.high, place.round, item.small() ? 0x40FFFFFF : 0x24FFFFFF);
-        }
-        if (label && !(phoneLarge && item.small())) label(c, title(item), middleX, place.y + place.high + (item.small() ? 1.35F : 2.05F), place.wide + (item.small() ? 4.2F : 2));
-        if (item.app != null) c.badge(phone.unread(item.app), place.x + ICON + 1.6F, place.y - 1.6F, 0.42F);
-        else if (item.apps != null) c.badge(item.apps.stream().mapToInt(phone::unread).sum(), place.x + ICON + 1.6F, place.y - 1.6F, 0.42F);
+        if (pressed) c.box(place.x, place.y, place.wide, place.high, place.round, 0x4D000000);
+        Paint.Shift leans = c.paint.shift();
+        // Only what's above it moves, and not its name.
+        c.paint.shift(still);
+        if (label && !(phoneLarge && item.small())) label(c, item.app, title(item), middleX, place.y + place.high + (item.small() ? 1.35F : 2.05F) * BIG, place.wide + (item.small() ? STEP - 11.5F * BIG : 2));
+        c.paint.shift(leans);
+        if (item.app != null) c.badge(phone.unread(item.app), place.x + place.wide + 1.6F, place.y - 1.6F, 0.42F * BIG);
+        else if (item.apps != null) c.badge(item.apps.stream().mapToInt(phone::unread).sum(), place.x + place.wide + 1.6F, place.y - 1.6F, 0.42F * BIG);
+        c.paint.shift(still);
         if (editing && right == 0) {
             if (over == Over.NONE && folder == null) c.spot(place.x - 3, place.y - 3, 7, 7, () -> {
                 removing = item;
                 over = Over.REMOVE;
             });
-            float middle = 0.6F;
-            c.disc(place.x + middle, place.y + middle, 2.6F, 0xF2D5D5DB);
-            c.box(place.x + middle - 1.3F, place.y + middle - 0.3F, 2.6F, 0.6F, 0.3F, 0xFF1C1C1E);
+            float middle = 0.6F, size = 2.6F * BIG;
+            c.disc(place.x + middle, place.y + middle, size, 0xF2D5D5DB);
+            c.box(place.x + middle - size / 2, place.y + middle - 0.3F * BIG, size, 0.6F * BIG, 0.3F * BIG, 0xFF1C1C1E);
         }
     }
 
     private static String title(Layout.Item item) {
-        return item.apps != null ? item.folder : item.app != null ? item.app.title() : item.widget.app.title();
+        return item.apps != null ? item.folder : item.app != null ? item.app.title() : item.widget.title();
     }
 
     private void picture(Canvas c, Layout.Item item, Place at) {
-        if (item.widget != null) Widgets.draw(c, phone, item.widget, item.large, at.x, at.y, at.wide, at.high);
+        if (item.widget != null) {
+            int before = c.spots.size();
+            widget(c, phone, item.widget, item.size(), at.x, at.y, at.wide, at.high);
+            // A finger here can also move the page or the widget, so they only count once it's let go.
+            List<Canvas.Spot> mine = c.spots.subList(before, c.spots.size());
+            presses.put(item, List.copyOf(mine));
+            mine.clear();
+        }
         else if (item.app != null) {
-            c.home(item.app, at.x, at.y, ICON);
+            icon(c, item.app, at.x, at.y, at.wide);
             float part = arrived(item.app);
             if (part < 1) {
-                c.box(at.x, at.y, ICON, ICON, ICON * Canvas.BEND, 0x99000000);
-                c.ring(at.x + ICON / 2, at.y + ICON / 2, 3.6F, 0.9F, part, Canvas.WHITE);
+                c.box(at.x, at.y, at.wide, at.wide, at.wide * Canvas.BEND, 0x99000000);
+                c.ring(at.x + at.wide / 2, at.y + at.wide / 2, 3.6F * BIG, 0.9F * BIG, part, Canvas.WHITE);
             }
         }
         else {
-            c.glass(at.x, at.y, ICON, ICON, ICON * Canvas.BEND, 0x59FFFFFF);
+            c.glass(at.x, at.y, at.wide, at.wide, at.wide * Canvas.BEND, 0x59FFFFFF);
             for (int i = 0; i < item.apps.size(); i++) {
-                Place mini = mini(at.x, at.y, i);
-                c.home(item.apps.get(i), mini.x, mini.y, mini.wide);
+                Place mini = mini(at.x, at.y, at.wide, i);
+                icon(c, item.apps.get(i), mini.x, mini.y, mini.wide);
             }
         }
+    }
+
+    /** The same picture as on a narrow phone, only larger. */
+    static void widget(Canvas c, Phone phone, Layout.Widget which, Layout.Size size, float x, float y, float wide, float high) {
+        c.larger(x, y, BIG, () -> Widgets.draw(c, phone, which, size, x, y, wide / BIG, high / BIG));
+    }
+
+    /** How wide and how high one is. */
+    static float[] room(Layout.Size size) {
+        return new float[]{(size.wide - 1) * STEP + ICON + 2 * MORE, (size.high - 1) * ROW + ICON - 0.7F + 1.3F * MORE};
     }
 
     /** Which page it is. The last one is the App Library. */
     private void dots(Canvas c, float shelf) {
-        int count = layout.pages.size() + 1, on = Within.of(Math.round(at), 0, count - 1);
+        int count = end() / SHOWN + 1, on = Within.of(Math.round(at / SHOWN), 0, count - 1);
         if (shelf >= 1) return;
-        float step = 3, x = Canvas.MIDDLE - (count - 1) * step / 2, y = DOCK_TOP - 3.6F;
-        for (int i = 0; i < count; i++) c.disc(x + i * step, y, 0.75F, Math.round((i == on ? 255 : 0x73) * (1 - shelf)) << 24 | 0xFFFFFF);
+        float step = 3 * BIG, x = DOTS_X - (count - 1) * step / 2, y = DOTS_Y;
+        for (int i = 0; i < count; i++) c.disc(x + i * step, y, 0.75F * BIG, Math.round((i == on ? 255 : 0x73) * (1 - shelf)) << 24 | ink() & 0xFFFFFF);
     }
 
     private void shelf(Canvas c, float right) {
         c.paint.shift(new Paint.Shift(right, 0, 1));
         List<Box> boxes = boxes();
-        library.fit((boxes.size() + 1) / 2 * BOX_ROW + 4, Canvas.BOTTOM - BOX_FIRST);
+        library.fit((boxes.size() + BOXES - 1) / BOXES * BOX_ROW + 4, Canvas.BOTTOM - BOX_FIRST);
         c.clip(Canvas.TOP + 1, Canvas.BOTTOM);
-        c.clearCentered(Letters.SEMIBOLD.of(Canvas.say("app_library")), Canvas.MIDDLE, Canvas.TOP + 4 - library.at, 0.52F, Canvas.WHITE, 0.08F);
+        solid(c, Letters.SEMIBOLD.of(Canvas.say("app_library")), MIDDLE, Canvas.TOP + 4 - library.at, 0.52F);
         for (int i = 0; i < boxes.size(); i++) {
             if (boxY(i) > Canvas.BOTTOM || boxY(i) + BOX_ROW < Canvas.TOP) continue;
-            c.glass(boxX(i), boxY(i), BOX, BOX, 7, 0x40FFFFFF);
-            c.clearCentered(Letters.REGULAR.of(boxes.get(i).title), boxX(i) + BOX / 2, boxY(i) + BOX + 1.5F, 0.3F, Canvas.WHITE, 0.07F);
+            c.glass(boxX(i), boxY(i), BOX, BOX, 7 * BIG, 0x40FFFFFF);
+            solid(c, Letters.REGULAR.of(boxes.get(i).title), boxX(i) + BOX / 2, boxY(i) + BOX + 1.5F * BIG, 0.3F * BIG);
         }
-        for (Touch one : shelf()) {
+        List<Touch> shelf = shelf();
+        for (int i = 0; i < shelf.size(); i++) {
+            Touch one = shelf.get(i);
             Place at = one.place;
-            c.paint.shift(Paint.Shift.around(at.x + at.wide / 2, at.y + at.high / 2, right, 1, angle(one.app, false)));
+            float middleX = at.x + at.wide / 2, middleY = at.y + at.high / 2;
+            // The same app can be in two boxes, so it's by its place.
+            c.paint.shift(lean.of("shelf " + i, middleX, middleY, true, right == 0 && !editing && !down && c.mouse != null && at.near(c.mouse.x, c.mouse.y) ? c.mouse : null,
+                Paint.Shift.around(middleX, middleY, right, 1, angle(one.app, false))));
             if (at.y > Canvas.BOTTOM || at.y + at.high < Canvas.TOP) continue;
-            c.home(one.app, at.x, at.y, at.wide);
-            if (right == 0 && !editing && !down && c.mouse != null && at.near(c.mouse.x, c.mouse.y)) c.box(at.x, at.y, at.wide, at.high, at.round, 0x40FFFFFF);
-            if (at.wide == BOX_ICON) c.badge(phone.unread(one.app), at.x + at.wide + 1.6F, at.y - 1.6F, 0.42F);
+            icon(c, one.app, at.x, at.y, at.wide);
+            if (at.wide == BOX_ICON) c.badge(phone.unread(one.app), at.x + at.wide + 1.6F, at.y - 1.6F, 0.42F * BIG);
         }
         c.clip();
         c.paint.shift(Paint.Shift.NONE);
@@ -852,8 +1064,7 @@ final class Home {
         Layout.Item open = closing;
         Place icon = open == null ? null : place(open);
         // Everything behind it goes away, as it would only make the names in the folder hard to read.
-        if (opened > 0) c.frost(phone.wall.soft(), Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, 0, Math.round(255 * opened) << 24 | 0xFFFFFF);
-        c.rect(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, Math.round(0x38 * opened) << 24);
+        if (opened > 0) calm(c, opened, 0x38);
         if (icon == null || open.apps == null) return;
         if (folder != null) c.cover();
         float size = icon.wide / FOLDER_WIDE;
@@ -861,7 +1072,7 @@ final class Home {
         float x = icon.x + (FOLDER_X - icon.x) * opened, y = icon.y + (FOLDER_Y - icon.y) * opened;
         Paint.Shift whole = new Paint.Shift(x - FOLDER_X * size, y - FOLDER_Y * size, size);
         c.paint.shift(whole);
-        c.glass(FOLDER_X, FOLDER_Y, FOLDER_WIDE, FOLDER_HIGH, 9, 0x59FFFFFF);
+        c.glass(FOLDER_X, FOLDER_Y, FOLDER_WIDE, FOLDER_HIGH, 9 * BIG, 0x59FFFFFF);
         for (int i = 0; i < open.apps.size(); i++) {
             App app = open.apps.get(i);
             Place to = inFolder(i);
@@ -871,11 +1082,12 @@ final class Home {
             if (within && held != null && held.app == app) continue;
             // Its own turn, and then with the folder.
             float angle = angle(app, false), middleX = seat[0] + ICON / 2, middleY = seat[1] + ICON / 2;
-            c.paint.shift(new Paint.Shift(whole.x(), whole.y(), size, middleX, middleY, (float) Math.cos(angle), (float) Math.sin(angle)));
-            c.home(app, seat[0], seat[1], ICON);
-            if (!editing && !down && c.mouse != null && opened == 1 && to.near(c.mouse.x, c.mouse.y)) c.box(seat[0], seat[1], ICON, ICON, ICON * Canvas.BEND, 0x40FFFFFF);
-            label(c, app.title(), middleX, seat[1] + ICON + 1.4F, ICON + 4.2F);
-            c.badge(phone.unread(app), seat[0] + ICON + 1.6F, seat[1] - 1.6F, 0.42F);
+            Paint.Shift still = new Paint.Shift(whole.x(), whole.y(), size, middleX, middleY, (float) Math.cos(angle), (float) Math.sin(angle));
+            c.paint.shift(still);
+            label(c, app, app.title(), middleX, seat[1] + ICON + 1.4F * BIG, ICON + 4.2F * BIG);
+            c.paint.shift(lean.of(app, middleX, middleY, true, !editing && !down && c.mouse != null && opened == 1 && to.near(c.mouse.x, c.mouse.y) ? c.mouse : null, still));
+            icon(c, app, seat[0], seat[1], ICON);
+            c.badge(phone.unread(app), seat[0] + ICON + 1.6F, seat[1] - 1.6F, 0.42F * BIG);
         }
         c.paint.shift(Paint.Shift.NONE);
         if (opened < 0.9F || folder == null) return;
@@ -887,28 +1099,30 @@ final class Home {
             });
             if (!name.focused) name.set(folder.folder, false);
             name.draw(c, FOLDER_X, titleY, FOLDER_WIDE, 11, Canvas.say("folder_name"), 0x59FFFFFF);
-        } else c.clearCentered(Letters.SEMIBOLD.of(c.boldFit(folder.folder, 0.85F, Canvas.WIDTH - 8)), Canvas.MIDDLE, titleY + 2, 0.85F, Canvas.WHITE, 0.1F);
+        } else solid(c, Letters.SEMIBOLD.of(c.boldFit(folder.folder, 0.85F, FOLDER_WIDE + 6)), MIDDLE, titleY + 2, 0.85F);
     }
 
     private void pill(Canvas c, String key, float x, Runnable action) {
         boolean lit = c.lit(c.spot(x - 3, Canvas.Y, PILL_WIDE + 5, Canvas.TOP - Canvas.Y + 1, action));
         c.glass(x, PILL_Y, PILL_WIDE, PILL_HIGH, PILL_HIGH / 2, lit ? 0x73C8C8DC : 0x4DB4B4C8);
-        c.boldCentered(Canvas.say(key), x + PILL_WIDE / 2, PILL_Y + 2.6F, 0.4F, Canvas.WHITE);
+        c.boldCentered(Canvas.say(key), x + PILL_WIDE / 2, PILL_Y + 2.6F, 0.4F, ink());
     }
 
     private void menu(Canvas c) {
-        c.cover();
-        c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, () -> over = Over.NONE);
-        float x = Canvas.X + 3.5F, y = PILL_Y + PILL_HIGH + 2, wide = 46, row = 12;
-        c.glass(x, y, wide, 3 * row, 6, 0xB82A2A30);
-        choice(c, Canvas.Mark.APPS, "add_widget", x, y, wide, row, () -> {
-            widgets.at = 0;
-            over = Over.WIDGETS;
+        float x = Canvas.X + (SHOWN == 2 ? 8 : 3.5F), y = PILL_Y + PILL_HIGH + 2, wide = 46, row = 12;
+        menu.draw(c, new Bloom.Plate(x, PILL_Y, PILL_WIDE, PILL_HIGH, PILL_HIGH / 2), new Bloom.Plate(x, y, wide, 3 * row, 6), 0xB82A2A30, false, () -> over = Over.NONE, on -> {
+            choice(on, Canvas.Mark.APPS, "add_widget", x, y, wide, row, () -> {
+                gallery.open();
+                over = Over.WIDGETS;
+            });
+            on.rect(x + 4, y + row, wide - 8, 0.25F, 0x33FFFFFF);
+            choice(on, Canvas.Mark.PALETTE, "customize", x, y + row, wide, row, () -> over = Over.LOOK);
+            on.rect(x + 4, y + 2 * row, wide - 8, 0.25F, 0x33FFFFFF);
+            choice(on, Canvas.Mark.IMAGE, "wallpaper", x, y + 2 * row, wide, row, () -> {
+                over = Over.NONE;
+                phone.open(App.SETTINGS, "wallpaper");
+            });
         });
-        c.rect(x + 4, y + row, wide - 8, 0.25F, 0x33FFFFFF);
-        choice(c, Canvas.Mark.PALETTE, "customize", x, y + row, wide, row, () -> over = Over.LOOK);
-        c.rect(x + 4, y + 2 * row, wide - 8, 0.25F, 0x33FFFFFF);
-        choice(c, Canvas.Mark.IMAGE, "wallpaper", x, y + 2 * row, wide, row, () -> phone.open(App.SETTINGS, "wallpaper"));
     }
 
     private static void choice(Canvas c, Canvas.Mark mark, String key, float x, float y, float wide, float high, Runnable action) {
@@ -918,55 +1132,28 @@ final class Home {
     }
 
     /** Every widget as it would look, from below. */
-    private void sheet(Canvas c) {
+    private void sheet(Canvas c, float seconds) {
         boolean open = over == Over.WIDGETS;
         c.rect(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, Math.round(0x66 * sheet.part) << 24);
         if (open) {
             c.cover();
-            c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, () -> over = Over.NONE);
+            // Only around it, as a finger on the widgets themselves turns to the next one.
+            c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, SHEET - Canvas.Y, () -> over = Over.NONE);
+            c.spot(Canvas.X, SHEET, SHEET_X - Canvas.X, Canvas.BOTTOM - SHEET, () -> over = Over.NONE);
+            c.spot(SHEET_X + SHEET_WIDE, SHEET, Canvas.RIGHT - SHEET_X - SHEET_WIDE, Canvas.BOTTOM - SHEET, () -> over = Over.NONE);
         }
-        c.lower((1 - sheet.part) * (Canvas.BOTTOM - SHEET), () -> gallery(c, open));
+        c.lower((1 - sheet.part) * (Canvas.BOTTOM - SHEET), () -> gallery.draw(c, open, seconds));
     }
 
-    private void gallery(Canvas c, boolean open) {
-        float top = SHEET, list = top + 13;
-        c.box(Canvas.X, top, Canvas.WIDTH, Canvas.BOTTOM - top, 9, 0xF21C1C1E);
-        // Next to the widgets isn't outside.
-        if (open) c.spot(Canvas.X, top, Canvas.WIDTH, Canvas.BOTTOM - top, () -> {
-        });
-        c.boldCentered(Canvas.say("widgets"), Canvas.MIDDLE, top + 4.5F, 0.52F, Canvas.WHITE);
-        boolean lit = open && c.lit(c.spot(Canvas.RIGHT - 13, top, 13, 12, () -> over = Over.NONE));
-        c.box(Canvas.MIDDLE - 5, top + 1.6F, 10, 1, 0.5F, 0x66FFFFFF);
-        c.disc(Canvas.RIGHT - 8, top + 6.5F, 3.6F, lit ? 0xFF5A5A5F : Canvas.GRAY);
-        c.mark(Canvas.Mark.CROSS, Canvas.RIGHT - 10.3F, top + 4.2F, 4.6F, 0xFFD8D8DE);
-        float high = ROW + ICON, each = high + 11;
-        widgets.fit(each * 2 * Layout.Widget.values().length + 4, Canvas.BOTTOM - list);
-        c.clip(list, Canvas.BOTTOM);
-        float y = list + 2 - widgets.at;
-        for (Layout.Widget one : Layout.Widget.values()) {
-            for (boolean large : new boolean[]{false, true}) {
-                float wide = (large ? 3 : 1) * STEP + ICON, x = Canvas.MIDDLE - wide / 2;
-                if (y < Canvas.BOTTOM && y + each > list) {
-                    boolean over = open && c.lit(c.spot(x, y, wide, high, () -> add(one, large)));
-                    Widgets.draw(c, phone, one, large, x, y, wide, high);
-                    if (over) c.box(x, y, wide, high, WIDGET, 0x33FFFFFF);
-                    c.centered(one.app.title(), Canvas.MIDDLE, y + high + 1.8F, LABEL, Canvas.WHITE);
-                }
-                y += each;
-            }
-        }
-        c.clip();
-    }
-
-    private void question(Canvas c) {
-        c.cover();
-        c.rect(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, 0x66000000);
-        Layout.Item item = removing;
+    private void question(Canvas c, Layout.Item item) {
         String what = item.app != null ? item.app.title() : Canvas.say(item.apps != null ? "folder" : "widget");
         boolean extra = item.app != null && item.app.extra();
-        float wide = Canvas.WIDTH - 12, x = Canvas.X + 6, high = extra ? 52 : item.widget != null ? 27 : 33, y = 81 - high / 2, inside = wide - 8;
-        c.glass(x, y, wide, high, 8, 0xB82A2A30);
-        c.boldCentered(c.boldFit(Canvas.say("remove_what", what), 0.52F, inside), Canvas.MIDDLE, y + 5, 0.52F, Canvas.WHITE);
+        float wide = Math.min(76, Canvas.WIDTH - 12), x = Canvas.MIDDLE - wide / 2, high = extra ? 52 : item.widget != null ? 27 : 33, y = 81 - high / 2;
+        asks.alert(c, new Bloom.Plate(x, y, wide, high, 8), 0xB82A2A30, 0x66, null, on -> question(on, item, what, extra, x, y, wide, high));
+    }
+
+    private void question(Canvas c, Layout.Item item, String what, boolean extra, float x, float y, float wide, float high) {
+        c.boldCentered(c.boldFit(Canvas.say("remove_what", what), 0.52F, wide - 8), Canvas.MIDDLE, y + 5, 0.52F, Canvas.WHITE);
         Runnable cancel = () -> {
             over = Over.NONE;
             removing = null;
@@ -989,7 +1176,15 @@ final class Home {
 
     // ---------------------------------------------------------------- the looks of the icons
 
-    private static final float LOOK_TOP = 100, SLIDER_X = Canvas.X + 9, SLIDER_WIDE = Canvas.WIDTH - 18, SLIDER_Y = LOOK_TOP + 41, SLIDER_STEP = 6.6F;
+    private static final float LOOK_TOP = 100, SLIDER_Y = LOOK_TOP + 41, SLIDER_STEP = 6.6F;
+    private static float SLIDER_X, SLIDER_WIDE;
+
+    static {
+        Canvas.fit(() -> {
+            SLIDER_WIDE = Math.min(Canvas.WIDTH, 104) - 18;
+            SLIDER_X = Canvas.MIDDLE - SLIDER_WIDE / 2;
+        });
+    }
 
     private int slider(Vector2f point) {
         if (phone.look().icons != Look.Icons.TINTED || point.x < SLIDER_X - 3 || point.x > SLIDER_X + SLIDER_WIDE + 3) return -1;
@@ -1016,16 +1211,16 @@ final class Home {
         boolean tinted = look.icons == Look.Icons.TINTED;
         c.cover();
         c.lower((1 - looks.part) * (Canvas.BOTTOM - LOOK_TOP), () -> {
-            float x = Canvas.X + 1.5F, wide = Canvas.WIDTH - 3, high = Canvas.BOTTOM - 1.5F - LOOK_TOP;
+            float x = SHEET_X + 1.5F, wide = SHEET_WIDE - 3, high = Canvas.BOTTOM - 1.5F - LOOK_TOP;
             c.glass(x, LOOK_TOP, wide, high, Canvas.ROUND - 1.5F, 0xA62A2A30);
             c.boldCentered(Canvas.say("customize"), Canvas.MIDDLE, LOOK_TOP + 4, 0.5F, Canvas.WHITE);
-            press(c, open, Canvas.X + 5, () -> phone.dark(!look.dark));
-            c.mark(Canvas.isDark() ? Canvas.Mark.MOON : Canvas.Mark.SUN, Canvas.X + 5.5F, LOOK_TOP + 3, 5.4F, 0xD9FFFFFF);
-            press(c, open, Canvas.RIGHT - 13.5F, () -> {
+            press(c, open, SHEET_X + 5, () -> phone.dark(!look.dark));
+            c.mark(Canvas.isDark() ? Canvas.Mark.MOON : Canvas.Mark.SUN, SHEET_X + 5.5F, LOOK_TOP + 3, 5.4F, 0xD9FFFFFF);
+            press(c, open, SHEET_X + SHEET_WIDE - 13.5F, () -> {
                 look.large = !look.large;
                 phone.settings.changed();
             });
-            float right = Canvas.RIGHT - 6;
+            float right = SHEET_X + SHEET_WIDE - 6;
             c.box(right - 7.2F, LOOK_TOP + 5.6F, 2.2F, 2.2F, 0.6F, look.large ? 0x80FFFFFF : Canvas.WHITE);
             c.box(right - 4.4F, LOOK_TOP + 3.4F, 4.4F, 4.4F, 1.2F, look.large ? Canvas.WHITE : 0x80FFFFFF);
             c.box(right - 3.8F, LOOK_TOP + 4, 3.2F, 3.2F, 0.8F, 0xFF3C3C42);
@@ -1033,7 +1228,7 @@ final class Home {
             Look.Icons[] all = Look.Icons.values();
             for (int i = 0; i < all.length; i++) {
                 Look.Icons one = all[i];
-                float middle = Canvas.MIDDLE + (i - 1.5F) * 16;
+                float middle = Canvas.MIDDLE + (i - 1.5F) * SHEET_WIDE * 0.2222F;
                 boolean lit = open && c.lit(c.spot(middle - 7.5F, y - 1, 15, 22, () -> {
                     look.icons = one;
                     phone.settings.changed();
@@ -1041,7 +1236,7 @@ final class Home {
                 c.dressed(App.WEATHER, one, look.tint, middle - size / 2, y, size);
                 if (one == look.icons) c.box(middle - 7, y + size + 2.4F, 14, 5.4F, 2.7F, 0x40FFFFFF);
                 if (one == look.icons || lit) c.boldCentered(one.title(), middle, y + size + 3.9F, 0.33F, Canvas.WHITE);
-                else c.clearCentered(Letters.SEMIBOLD.of(one.title()), middle, y + size + 3.9F, 0.33F, Canvas.WHITE, 0.05F);
+                else c.centered(Letters.SEMIBOLD.of(one.title()), middle, y + size + 3.9F, 0.33F, 0xB3FFFFFF);
             }
             if (!tinted) return;
             float[] now = java.awt.Color.RGBtoHSB(look.tint >> 16 & 255, look.tint >> 8 & 255, look.tint & 255, null);

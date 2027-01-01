@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static com.studiobing.ophone.web.ChromeTest.js;
+import static com.studiobing.ophone.web.ChromeTest.shows;
 import static com.studiobing.ophone.web.ChromeTest.tab;
 import static com.studiobing.ophone.web.ChromeTest.until;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -33,7 +34,7 @@ class GameSiteTest {
 
     private static Tab open(Web web, Site site, String address) throws Exception {
         web.open(site);
-        until(site + " opens", 40, () -> tab(web) != null && tab(web).site == site);
+        until(site + " opens", 40, () -> shows(web, site));
         Tab tab = tab(web);
         tab.go(address);
         until("the made-up page", 20, () -> tab.url.equals(address) && js(tab, "document.readyState+!!window.all").getAsString().equals("completetrue"));

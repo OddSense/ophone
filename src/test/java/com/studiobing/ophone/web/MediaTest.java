@@ -119,6 +119,25 @@ class MediaTest {
             System.out.println("LIVE the microphone is as loud as " + loud);
             assertTrue(loud > 0.01, "nothing to hear");
 
+            // The one from the phone's settings, the usual one while that's unplugged, and the one that somebody chose on the site itself.
+            String name = "const s=await navigator.mediaDevices.getUserMedia({audio:%s}),l=s.getAudioTracks()[0].label;s.getTracks().forEach(t=>t.stop());return l";
+            String usual = wait(tab, name.formatted("true"));
+            for (String one : List.of("Fake Audio Input 2", "fake  audio input 1")) {
+                Web.microphone = one;
+                tab.answer(Web.Wish.MICROPHONE, true);
+                Thread.sleep(300);
+                assertEquals(one.toLowerCase().replaceAll(" +", " "), wait(tab, name.formatted("{echoCancellation:true}")).toLowerCase());
+            }
+            Web.microphone = "Unplugged";
+            tab.answer(Web.Wish.MICROPHONE, true);
+            Thread.sleep(300);
+            assertEquals(usual, wait(tab, name.formatted("true")));
+            Web.microphone = "Fake Audio Input 2";
+            tab.answer(Web.Wish.MICROPHONE, true);
+            Thread.sleep(300);
+            assertEquals("Fake Audio Input 1", wait(tab, name.formatted("{deviceId:{exact:(await navigator.mediaDevices.enumerateDevices()).find(d=>d.label=='Fake Audio Input 1').deviceId}}")));
+            Web.microphone = "";
+
             // The way Discord and everybody else send it to others.
             wait(tab, """
                 const a=new RTCPeerConnection(),b=new RTCPeerConnection();a.onicecandidate=e=>e.candidate&&b.addIceCandidate(e.candidate);b.onicecandidate=e=>e.candidate&&a.addIceCandidate(e.candidate);

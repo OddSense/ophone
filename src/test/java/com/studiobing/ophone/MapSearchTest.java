@@ -43,7 +43,7 @@ class MapSearchTest {
             shots.take("map");
             shots.large("map");
             // Everything that's typed is for the search right away.
-            finger.click(Canvas.MIDDLE, Canvas.END - 8);
+            search(shots);
             finger.pause(600);
             assertTrue(phone.page().typing());
             shots.take("open");
@@ -58,7 +58,7 @@ class MapSearchTest {
             phone.back();
             finger.pause(400);
 
-            finger.click(Canvas.MIDDLE, Canvas.END - 8);
+            search(shots);
             finger.pause(500);
             finger.type("-24");
             finger.pause(200);
@@ -67,7 +67,7 @@ class MapSearchTest {
             finger.pause(200);
             shots.take("coordinates");
             shots.large("coordinates");
-            finger.click(Canvas.MIDDLE, Canvas.Y + 60 + 17 + 7);
+            finger.click(Canvas.MIDDLE, Canvas.BOTTOM - MapSheet.FULL + MapSheet.LIST + 6);
             finger.pause(800);
             assertEquals(new Places.Place("Dropped Pin", world, -24, -18), picked(phone));
             assertFalse(phone.page().typing());
@@ -75,7 +75,8 @@ class MapSearchTest {
             shots.large("pin");
             shots.save();
             // It can be kept like any other one, and is found by its numbers then.
-            finger.click(Canvas.X + 57, Canvas.BOTTOM - 43 + 27);
+            MapSheet sheet = ((MapsPage) phone.page()).sheet;
+            finger.click(sheet.showX(Canvas.X + 13), sheet.showY(sheet.top + 18));
             finger.pause(400);
             finger.type("Dig Site");
             finger.key(GLFW.GLFW_KEY_ENTER);
@@ -83,7 +84,7 @@ class MapSearchTest {
             shots.take("saved");
             phone.back();
             finger.pause(400);
-            finger.click(Canvas.MIDDLE, Canvas.END - 8);
+            search(shots);
             finger.pause(500);
             finger.type("-24, -18");
             finger.pause(200);
@@ -96,7 +97,7 @@ class MapSearchTest {
             // Far away from everything, with how high it is, and in light.
             phone.look().dark = !phone.look().dark;
             finger.pause(400);
-            finger.click(Canvas.MIDDLE, Canvas.END - 8);
+            search(shots);
             finger.pause(500);
             finger.type("X: -1204500 Y: 71 Z: 2990034");
             finger.pause(200);
@@ -107,7 +108,7 @@ class MapSearchTest {
             shots.take("far pin");
             phone.back();
             finger.pause(400);
-            finger.click(Canvas.MIDDLE, Canvas.END - 8);
+            search(shots);
             finger.pause(500);
             finger.type("nowhere");
             finger.pause(200);
@@ -123,6 +124,11 @@ class MapSearchTest {
         } finally {
             shots.close();
         }
+    }
+
+    /** Presses the search, wherever the sheet has it. */
+    private static void search(Shots shots) throws Exception {
+        shots.finger.click(Canvas.X + 28, Canvas.BOTTOM - ((MapsPage) shots.phone.page()).sheet.high() + 6.5);
     }
 
     private static Places.Place picked(Phone phone) throws Exception {

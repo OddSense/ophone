@@ -30,6 +30,25 @@ import java.util.stream.Stream;
  * reading and writing them never holds up the game.
  */
 final class Media {
+    /** What's only to be listened to: a voice message, a voicemail, and what somebody hears before they leave one. */
+    enum Speech {
+        NOTE(Letter.Parcel.Sort.VOICE, Packed.NOTE), MAIL(Letter.Parcel.Sort.VOICEMAIL, Packed.MAIL), GREETING(Letter.Parcel.Sort.GREETING, Packed.GREETING);
+
+        final Letter.Parcel.Sort sort;
+        /** How many seconds it can be. */
+        final int longest;
+
+        Speech(Letter.Parcel.Sort sort, int longest) {
+            this.sort = sort;
+            this.longest = longest;
+        }
+
+        static @Nullable Speech of(Letter.Parcel.Sort sort) {
+            for (Speech one : values()) if (one.sort == sort) return one;
+            return null;
+        }
+    }
+
     /** What's in a message. */
     static final class Shot {
         /** Its name in the folder, or null as long as it isn't there. */
@@ -44,8 +63,15 @@ final class Media {
         boolean gone;
         /** From somebody who isn't a contact, so it only shows when it's pressed. */
         boolean hidden;
+        /** Whether it's a sticker, which has nothing around it. */
+        boolean sticker;
         /** It has been put into Photos. */
         boolean saved;
+        /** Which kind of talking it is, or null if there's something to see. What it looks like is a wave then, see {@link Packed#waves}. */
+        @Nullable Speech speech;
+        /** Whether it has been listened to, and the words in it. That's empty if there are none, and null until this phone has tried to understand it. */
+        boolean heard;
+        @Nullable String said;
         private transient byte @Nullable [] seen;
 
         byte[] look() {
@@ -58,6 +84,10 @@ final class Media {
             }
             return seen;
         }
+
+        Letter.Parcel.Sort sort() {
+            return speech != null ? speech.sort : video ? Letter.Parcel.Sort.VIDEO : Letter.Parcel.Sort.PHOTO;
+        }
     }
 
     /** One that can be sent. */
@@ -66,7 +96,7 @@ final class Media {
 
     /** What received ones may take up altogether, and what isn't touched for that. */
     private static final long MOST = 600L << 20;
-    private static final int SMALL = 480, LARGE = 1280, SHOWN = 36, LOOK = 160, LOOK_SIZE = 9000;
+    private static final int SMALL = 480, LARGE = 1280, STICKER = 360, SHOWN = 36, LOOK = 160, LOOK_SIZE = 9000;
     /** The most a video may be, so it still fits with what's around it. */
     static final long VIDEO = 15_500_000;
     private static final String PACKED = ".packed";
@@ -138,6 +168,92 @@ final class Media {
         shot.file = Letter.newId() + ".jpg";
         write(file(shot.file), Prints.jpeg(image, Prints.LARGEST));
         return new Ready(shot, file(shot.file), look(image));
+    }
+
+    /** The same for a sticker, which keeps that there's nothing around it. */
+    void sticker(Path sticker, Consumer<@Nullable Ready> then) {
+        // It may only just have been made, or got another name.
+        phone.stickers.run(() -> run(() -> {
+            Ready ready = null;
+            try {
+                BufferedImage image = clear(Files.readAllBytes(sticker));
+                Shot shot = new Shot();
+                shot.sticker = true;
+                shot.wide = image.getWidth();
+                shot.high = image.getHeight();
+                shot.file = Letter.newId() + ".png";
+                write(file(shot.file), png(image));
+                ready = new Ready(shot, file(shot.file), new byte[0]);
+            } catch (IOException | RuntimeException e) {
+                OPhone.LOG.warn("oPhone couldn't get a sticker ready: {}", e.getClass().getSimpleName());
+            }
+            Ready done = ready;
+            game(() -> then.accept(done));
+        }));
+    }
+
+    /** A picture with everything that's clear in it, small enough for a message. */
+    private static BufferedImage clear(byte[] what) throws IOException {
+        // So nobody can send one that takes all the memory.
+        try (var in = javax.imageio.ImageIO.createImageInputStream(new java.io.ByteArrayInputStream(what))) {
+            var readers = javax.imageio.ImageIO.getImageReadersByFormatName("png");
+            if (in == null || !readers.hasNext()) throw new IOException("No way to read it");
+            var reader = readers.next();
+            try {
+                reader.setInput(in);
+                int wide = reader.getWidth(0), high = reader.getHeight(0);
+                if (wide < 1 || high < 1 || wide > 2048 || high > 2048) throw new IOException("Too large");
+                BufferedImage image = reader.read(0);
+                float by = Math.min(1, (float) STICKER / Math.max(wide, high));
+                int width = Math.max(1, Math.round(wide * by)), height = Math.max(1, Math.round(high * by));
+                BufferedImage to = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+                var g = to.createGraphics();
+                g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                g.setRenderingHint(java.awt.RenderingHints.KEY_RENDERING, java.awt.RenderingHints.VALUE_RENDER_QUALITY);
+                g.drawImage(image, 0, 0, width, height, null);
+                g.dispose();
+                return to;
+            } finally {
+                reader.dispose();
+            }
+        }
+    }
+
+    private static byte[] png(BufferedImage image) throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(image, "png", out);
+        return out.toByteArray();
+    }
+
+    /** The same for something that was said. It's a file of the conversation afterwards. Says null if it can't be read. */
+    void speech(Path recording, Speech what, Consumer<@Nullable Ready> then) {
+        // Whatever still has to be written into it comes first.
+        Chores.later(() -> run(() -> {
+            Ready ready = null;
+            try {
+                short[] sound = Packed.read(recording, what.longest);
+                String id = Letter.newId();
+                write(packed(id), Packed.pack(sound, sound.length));
+                Shot shot = spoken(id, sound);
+                shot.speech = what;
+                ready = new Ready(shot, packed(id), shot.look());
+                Files.deleteIfExists(recording);
+            } catch (IOException | RuntimeException e) {
+                OPhone.LOG.warn("oPhone couldn't get a voice message ready: {}", e.getClass().getSimpleName());
+            }
+            Ready done = ready;
+            game(() -> then.accept(done));
+        }));
+    }
+
+    private Shot spoken(String id, short[] sound) throws IOException {
+        Shot shot = new Shot();
+        shot.file = id + ".wav";
+        shot.wide = shot.high = 1;
+        shot.seconds = Math.max(1, Math.round((float) sound.length / Packed.RATE));
+        shot.look = Base64.getEncoder().encodeToString(Packed.waves(Packed.levels(sound)));
+        Packed.write(file(shot.file), sound);
+        return shot;
     }
 
     /** What a photo or the start of a video looks like, very small. Says nothing if it can't be read. */
@@ -271,10 +387,19 @@ final class Media {
             Shot video = null;
             Path from = arriving(id);
             try {
-                if (shot.video) {
+                if (shot.speech != null) {
+                    short[] sound = Files.size(from) > Packed.most(shot.speech.longest) ? null : Packed.open(Files.readAllBytes(from), shot.speech.longest);
+                    if (sound == null) throw new IOException("Not talking");
+                    video = spoken(id, sound);
+                } else if (shot.video) {
                     Files.move(from, packed(id), StandardCopyOption.REPLACE_EXISTING);
                     video = unpacked(id);
                     Files.deleteIfExists(packed(id));
+                } else if (shot.sticker) {
+                    BufferedImage image = clear(Files.readAllBytes(from));
+                    write(file(id + ".png"), png(image));
+                    shot.wide = image.getWidth();
+                    shot.high = image.getHeight();
                 } else write(file(id + ".jpg"), Prints.jpeg(Prints.read(Files.readAllBytes(from), Prints.LONGEST * 2), 0.92F));
                 fine = true;
             } catch (IOException | RuntimeException e) {
@@ -290,8 +415,9 @@ final class Media {
             Shot found = video;
             game(() -> {
                 if (there) {
-                    shot.file = id + (shot.video ? ".mov" : ".jpg");
-                    shot.look = null;
+                    shot.file = id + (shot.speech != null ? ".wav" : shot.video ? ".mov" : shot.sticker ? ".png" : ".jpg");
+                    // What talking looks like is only a wave, and now it's surely the right one.
+                    shot.look = shot.speech == null ? null : found.look;
                     shot.seen = null;
                     shot.letter = null;
                     if (found != null) {
@@ -347,9 +473,9 @@ final class Media {
     /** Only needed until it's been sent. */
     void sent(Shot shot) {
         String file = shot.file;
-        if (shot.video && file != null) run(() -> {
+        if ((shot.video || shot.speech != null) && file != null) run(() -> {
             try {
-                Files.deleteIfExists(packed(file.replace(".mov", "")));
+                Files.deleteIfExists(packed(file.replaceAll("\\.\\w+$", "")));
             } catch (IOException ignored) {
                 // It goes with the oldest ones at some point.
             }
@@ -359,8 +485,19 @@ final class Media {
     /** Puts a copy into Photos. */
     void save(Shot shot) {
         String file = shot.file;
-        if (file == null || shot.saved) return;
+        if (file == null || shot.saved || shot.speech != null) return;
         shot.saved = true;
+        if (shot.sticker) {
+            run(() -> {
+                try (var in = Files.newInputStream(file(file))) {
+                    NativeImage image = NativeImage.read(in);
+                    game(() -> phone.stickers.add(image, null));
+                } catch (IOException | RuntimeException e) {
+                    OPhone.LOG.warn("oPhone couldn't save a sticker from a message: {}", e.getClass().getSimpleName());
+                }
+            });
+            return;
+        }
         run(() -> {
             try {
                 String name = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss")), end = shot.video ? ".mov" : ".png";
@@ -410,7 +547,8 @@ final class Media {
 
     private void read(String key, byte @Nullable [] data, @Nullable Path from, int size) {
         try {
-            NativeImage image = Prints.image(Prints.read(data != null ? data : Files.readAllBytes(from), size));
+            byte[] file = data != null ? data : Files.readAllBytes(from);
+            NativeImage image = from != null && from.getFileName().toString().endsWith(".png") ? NativeImage.read(new java.io.ByteArrayInputStream(file)) : Prints.image(Prints.read(file, size));
             game(() -> {
                 if (!shown.containsKey(key)) {
                     image.close();

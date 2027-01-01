@@ -34,6 +34,8 @@ final class Groups {
     static final String MARK = "+";
     /** What the server's log shows, and what goes in front of it from phone to phone over a server that has the mod. */
     static final String WORD = "Group", OVER = "[oPhone] " + WORD;
+    /** In front of the number of a group that a picture is for, over such a server. Phones from before don't know that and leave it alone. */
+    static final String PHOTO = "[oPhone] Group photo ";
     /** How many others there can be, and how many groups. */
     static final int OTHERS = Letter.Group.MOST - 1, MOST = 200;
     private static final int LARGEST = 16_000;
@@ -45,13 +47,15 @@ final class Groups {
 
     private final Phone phone;
     private final Chats chats;
-    private final Slips slips = new Slips(WORD, 12);
+    private final Slips slips = new Slips(WORD, 24);
     /** Photos that somebody has announced, and what they're for. */
     private final Map<String, Chats.Talk> coming = new HashMap<>();
+    final GroupPhotos photos;
 
-    Groups(Phone phone, Chats chats) {
+    Groups(Phone phone, Chats chats, Path pictures) {
         this.phone = phone;
         this.chats = chats;
+        photos = new GroupPhotos(phone, chats, pictures);
         all = this;
     }
 
@@ -88,9 +92,14 @@ final class Groups {
     private static final float[][][] PLACES = {{{0.5F, 0.5F, 0.8F}}, {{0.36F, 0.36F, 0.5F}, {0.68F, 0.68F, 0.42F}}, {{0.34F, 0.36F, 0.44F}, {0.72F, 0.44F, 0.36F}, {0.46F, 0.75F, 0.34F}},
         {{0.33F, 0.33F, 0.42F}, {0.71F, 0.36F, 0.34F}, {0.33F, 0.71F, 0.32F}, {0.68F, 0.71F, 0.36F}}};
 
-    /** Some of the ones in it, in one circle. */
+    /** The picture that it has, or else some of the ones in it. Nobody has to look at what somebody unknown has chosen. */
     static void face(Canvas c, String name, float x, float y, float size) {
-        Group group = of(name);
+        Chats.Talk talk = all == null || !is(name) ? null : all.find(name.substring(MARK.length()));
+        if (talk == null || talk.stranger() || !all.photos.draw(c, talk.group, x, y, size)) faces(c, talk == null ? null : talk.group, x, y, size);
+    }
+
+    /** Some of the ones in it, in one circle. */
+    static void faces(Canvas c, @Nullable Group group, float x, float y, float size) {
         c.fade(x, y, size, size, size / 2, 0xFFA5ABB9, 0xFF858994);
         if (group == null || group.members.isEmpty()) {
             c.mark(Canvas.Mark.PEOPLE, x + size * 0.14F, y + size * 0.14F, size * 0.72F, Canvas.WHITE);
@@ -132,7 +141,12 @@ final class Groups {
         PlayerListEntry here = Chats.player(one.name());
         if (one.player() != null && phone.look().anywhere && chats.far.able() && (here == null || chats.far.reaches(one.player()) && chats.far.mutual(one.player()))) return Chats.Way.FAR;
         if (here == null) return null;
-        return chats.handoff.reaches(one.name()) ? Chats.Way.HERE : chats.everyone.phones().contains(one.name()) ? Chats.Way.PHONE : null;
+        return chats.handoff.reaches(one.name()) ? Chats.Way.HERE : chats.phones.here().contains(one.name()) ? Chats.Way.PHONE : null;
+    }
+
+    /** The ones who pictures get to right now. */
+    List<Letter.Member> near(Group group) {
+        return group.members.stream().filter(one -> !chats.contacts.blocks(one.name()) && way(one) instanceof Chats.Way way && way != Chats.Way.PHONE).toList();
     }
 
     /** Whether anybody gets what's written. */
@@ -208,32 +222,33 @@ final class Groups {
     private Letter.Group whole(Group group) {
         List<Letter.Member> members = new ArrayList<>(group.members);
         if (!group.left) members.addFirst(me());
-        return new Letter.Group(group.id, group.title, group.stamp, List.copyOf(members));
+        return new Letter.Group(group.id, group.title, group.stamp, List.copyOf(members), group.photo);
     }
 
     /** To one of them. Returns which way it went, or null if there's none. */
     private Chats.@Nullable Way send(Letter.Member to, Group group, String id, long time, Letter.Kind kind, String text, @Nullable String about) {
-        return send(to, group, id, time, kind, text, about, null);
+        return send(to, group, id, time, kind, text, about, null, null);
     }
 
-    private Chats.@Nullable Way send(Letter.Member to, Group group, String id, long time, Letter.Kind kind, String text, @Nullable String about, byte @Nullable [] view) {
+    private Chats.@Nullable Way send(Letter.Member to, Group group, String id, long time, Letter.Kind kind, String text, @Nullable String about, byte @Nullable [] view, @Nullable String more) {
         Chats.Way way = way(to);
         if (way == null) return null;
         Letter.Group what = whole(group);
         if (way == Chats.Way.FAR) {
-            chats.far.group(to.player(), id, time, kind, text, about, what, view);
+            chats.far.group(to.player(), id, time, kind, text, about, what, view, more);
             return way;
         }
         boolean told = way == Chats.Way.PHONE && kind != Letter.Kind.GROUP && !group.told.add(to.name());
         UUID nobody = new UUID(0, 0);
-        byte[] packed = pack(new Letter(id, time, nobody, nobody, kind, text, null, about, List.of(), told ? new Letter.Group(group.id, "", group.stamp, List.of()) : what));
+        byte[] packed = pack(new Letter(id, time, nobody, nobody, kind, text, null, about, List.of(), told ? new Letter.Group(group.id, "", group.stamp, List.of()) : what, null, more));
         if (way == Chats.Way.HERE) {
             chats.handoff.tell(to.name(), OVER, packed);
-            chats.show(to.name(), text, view);
+            if (kind != Letter.Kind.GROUP) chats.show(to.name(), text, view);
+            else if (view != null) chats.handoff.tell(to.name(), PHOTO + group.id, view);
             return way;
         }
         List<String> texts = slips.cut(packed);
-        chats.everyone.whisper(to.name(), texts, false);
+        chats.phones.whisper(to.name(), texts, false);
         return texts.isEmpty() ? null : way;
     }
 
@@ -255,7 +270,7 @@ final class Groups {
         line.id = Letter.newId();
         line.states = new LinkedHashMap<>();
         for (Letter.Member one : group.members) {
-            Chats.Way way = send(one, group, line.id, line.time, Letter.Kind.TEXT, line.text, line.about, line.map());
+            Chats.Way way = send(one, group, line.id, line.time, Letter.Kind.TEXT, line.text, line.about, line.map(), Extra.text(line));
             line.states.put(key(one), way == null ? Far.State.LOST : way == Chats.Way.FAR ? Far.State.WAITING : Far.State.ARRIVED);
         }
         judge(talk, line);
@@ -276,8 +291,8 @@ final class Groups {
             if (way == Chats.Way.HERE) here.add(one.name());
             line.states.put(key(one), way == Chats.Way.FAR || way == Chats.Way.HERE ? Far.State.SENDING : Far.State.LOST);
         }
-        if (!far.isEmpty()) chats.far.group(far, line.id, line.time, from, shot.video ? Letter.Parcel.Sort.VIDEO : Letter.Parcel.Sort.PHOTO, shot.wide, shot.high, shot.seconds, look, whole(group));
-        for (Letter.Member one : group.members) if (here.contains(one.name())) send(one, group, line.id, line.time, Letter.Kind.COMING, "", null);
+        if (!far.isEmpty()) chats.far.group(far, line.id, line.time, from, shot.sort(), shot.wide, shot.high, shot.seconds, look, whole(group), line.about, Extra.text(line, line.on));
+        for (Letter.Member one : group.members) if (here.contains(one.name())) send(one, group, line.id, line.time, Letter.Kind.COMING, "", line.about, null, Extra.text(line, line.on));
         chats.over(here, line, from, look);
         judge(talk, line);
     }
@@ -288,20 +303,54 @@ final class Groups {
         for (Letter.Member one : talk.group.members) send(one, talk.group, Letter.newId(), now, Letter.Kind.REACTION, with, line.id);
     }
 
+    /** Something about one that's already there, see {@link Letter.Kind}. */
+    void change(Chats.Talk talk, Chats.Line line, Letter.Kind kind, String text, @Nullable String more) {
+        long now = System.currentTimeMillis();
+        for (Letter.Member one : talk.group.members) send(one, talk.group, Letter.newId(), now, kind, text, line.id, null, more);
+    }
+
     void rename(Chats.Talk talk, String to) {
         Group group = talk.group;
         String title = Letter.clean(to);
         if (title.length() > Letter.Group.TITLE) title = title.substring(0, Letter.Group.TITLE).strip();
         if (group.left || title.equals(group.title)) return;
         group.title = title;
-        changed(talk, group.members, title.isEmpty() ? Canvas.say("talks.did_unname") : Canvas.say("talks.did_name", title));
+        changed(talk, group.members, title.isEmpty() ? Canvas.say("talks.did_unname") : Canvas.say("talks.did_name", title), null);
+    }
+
+    /** @param id what it's called, or nothing to take it away
+     *  @param what the picture itself, which is on this phone already */
+    void photo(Chats.Talk talk, String id, byte @Nullable [] what) {
+        Group group = talk.group;
+        String before = group.photo;
+        if (group.left || id.equals(before == null ? "" : before)) {
+            photos.drop(id);
+            return;
+        }
+        group.photo(id);
+        photos.drop(before);
+        changed(talk, group.members, Canvas.say(id.isEmpty() ? "talks.did_unphoto" : "talks.did_photo"), what);
+    }
+
+    /** Only the picture, to whoever doesn't have it. */
+    void give(Group group, List<Letter.Member> to, byte[] what) {
+        long now = System.currentTimeMillis();
+        List<Letter.Member> near = near(group);
+        for (Letter.Member one : to) if (has(near, one)) send(one, group, Letter.newId(), now, Letter.Kind.GROUP, "", null, what, null);
+    }
+
+    void ask(Group group, Letter.Member who) {
+        send(who, group, Letter.newId(), System.currentTimeMillis(), Letter.Kind.GROUP, "", null, null, GroupPhotos.ASKS);
     }
 
     void add(Chats.Talk talk, List<String> names) {
         Group group = talk.group;
         List<String> fresh = names.stream().filter(name -> group.member(null, name) == null).toList();
         if (group.left || fresh.isEmpty()) return;
-        join(group, fresh, () -> changed(talk, group.members, Canvas.say("talks.did_add", names(fresh))));
+        join(group, fresh, () -> {
+            changed(talk, group.members, Canvas.say("talks.did_add", names(fresh)), null);
+            if (group.known) photos.give(talk, group.members.stream().filter(one -> fresh.stream().anyMatch(one.name()::equalsIgnoreCase)).toList());
+        });
     }
 
     void remove(Chats.Talk talk, Letter.Member who) {
@@ -309,29 +358,30 @@ final class Groups {
         List<Letter.Member> before = group.members;
         if (group.left || !before.contains(who)) return;
         group.members = before.stream().filter(one -> one != who).toList();
-        changed(talk, before, Canvas.say("talks.did_remove", Contacts.name(who.name())));
+        changed(talk, before, Canvas.say("talks.did_remove", Contacts.name(who.name())), null);
     }
 
     void leave(Chats.Talk talk) {
         Group group = talk.group;
         if (group.left) return;
         group.left = true;
-        changed(talk, group.members, Canvas.say("talks.did_leave"));
+        changed(talk, group.members, Canvas.say("talks.did_leave"), null);
     }
 
     private static String names(List<String> names) {
         return String.join(", ", names.stream().map(Contacts::name).toList());
     }
 
-    /** Tells the others, also somebody who isn't in it anymore. */
-    private void changed(Chats.Talk talk, List<Letter.Member> to, String note) {
+    /** Tells the others, also somebody who isn't in it anymore.
+     *  @param photo its picture, if that's what has changed */
+    private void changed(Chats.Talk talk, List<Letter.Member> to, String note, byte @Nullable [] photo) {
         Group group = talk.group;
         chats.touch(talk);
         if (!group.known) return;
         group.stamp++;
         group.told.clear();
         long now = System.currentTimeMillis();
-        for (Letter.Member one : to) send(one, group, Letter.newId(), now, Letter.Kind.GROUP, "", null);
+        for (Letter.Member one : to) send(one, group, Letter.newId(), now, Letter.Kind.GROUP, "", null, photo, null);
         note(talk, note, now);
     }
 
@@ -339,6 +389,19 @@ final class Groups {
         Chats.Line line = new Chats.Line(false, "", text, time);
         line.note = true;
         chats.add(talk, line);
+    }
+
+    /** Something between two phones on a server that belongs to a message. Returns whether there's a way for it. */
+    boolean aside(String to, Letter letter) {
+        byte[] packed = pack(letter);
+        if (chats.handoff.reaches(to)) {
+            chats.handoff.tell(to, OVER, packed);
+            return true;
+        }
+        if (!chats.phones.here().contains(to)) return false;
+        List<String> texts = slips.cut(packed);
+        chats.phones.whisper(to, texts, true);
+        return !texts.isEmpty();
     }
 
     // ---------------------------------------------------------------- what comes in
@@ -356,7 +419,10 @@ final class Groups {
         PlayerListEntry here = Chats.player(from);
         UUID player = here != null && Chats.real(here.getProfile().id()) ? here.getProfile().id() : null;
         Letter letter = open(packed, player == null ? new UUID(0, 0) : player, chats.far.account().id());
-        if (letter != null) hear(letter, new Letter.Member(player, from), true);
+        if (letter == null) return;
+        // What's only for the player goes the same way, as even the oldest phones know that it's no message.
+        if (letter.group() == null) chats.aside(from, letter);
+        else hear(letter, new Letter.Member(player, from), true);
     }
 
     /** @param knows whether it's from somebody who may start a conversation with the player */
@@ -364,16 +430,19 @@ final class Groups {
         Letter.Group theirs = letter.group();
         if (theirs == null || chats.contacts.blocks(from.name())) return;
         Chats.Talk talk = find(theirs.id());
-        boolean fresh = talk == null;
+        boolean fresh = talk == null, asks = letter.kind() == Letter.Kind.GROUP && GroupPhotos.ASKS.equals(letter.more());
         long time = Math.min(letter.time(), System.currentTimeMillis());
         if (fresh) {
-            if (!has(theirs.members(), me()) || !has(theirs.members(), from) || theirs.members().size() < 2 || chats.groups().size() >= MOST || !knows && chats.strangers().size() >= Chats.MOST_STRANGERS) return;
+            // Somebody who thinks that this phone still knows about a group only asks for its picture, and that's no reason to start with it again.
+            if (asks || !has(theirs.members(), me()) || !has(theirs.members(), from) || theirs.members().size() < 2 || chats.groups().size() >= MOST || !knows && chats.strangers().size() >= Chats.MOST_STRANGERS) return;
             talk = new Chats.Talk((knows ? "" : Chats.STRANGER) + MARK + theirs.id());
             Group group = talk.group = new Group();
             group.id = theirs.id();
             group.title = theirs.title();
             group.stamp = theirs.stamp();
             group.members = others(theirs.members());
+            group.photo = theirs.photo();
+            group.teller = from.name();
             group.by = from;
             group.known = true;
             chats.put(talk);
@@ -384,17 +453,27 @@ final class Groups {
             learn(talk, letter, from, time);
             if (talk.group.left) return;
         }
+        if (asks) photos.asked(talk, from);
+        else if (letter.kind() == Letter.Kind.GROUP && letter.view() != null) photos.came(talk, letter.view());
         switch (letter.kind()) {
             case TEXT, PARCEL -> chats.got(talk, letter, from.name());
             case REACTION -> chats.tapped(talk, letter, from.name());
+            case EDIT, UNSENT, VOTE -> chats.change(talk, letter, from.name());
             case COMING -> {
                 if (coming.size() > 40) coming.clear();
                 coming.put(from.name() + " " + letter.id(), talk);
+                chats.expect(from.name(), letter.id(), letter.about(), letter.more());
             }
             default -> {
                 if (fresh) chats.news(talk, title(talk.group), talk.lines.getLast().text);
             }
         }
+    }
+
+    /** The picture of a group, over the server. */
+    void picture(String from, String id, byte[] what) {
+        Chats.Talk talk = chats.contacts.blocks(from) ? null : find(id);
+        if (talk != null && talk.group.member(null, from) != null) photos.came(talk, what);
     }
 
     /** The group that a photo over the server is for, or null if it's only for the player. */
@@ -414,9 +493,9 @@ final class Groups {
         if (theirs.members().isEmpty() || theirs.stamp() < mine.stamp) return;
         List<Letter.Member> now = others(theirs.members()), before = mine.members;
         boolean in = has(theirs.members(), me()), was = !mine.left;
-        String title = theirs.title();
+        String title = theirs.title(), had = mine.photo == null ? "" : mine.photo, photo = theirs.photo() == null ? had : theirs.photo();
         if (theirs.stamp() == mine.stamp) {
-            if (in == was && title.equals(mine.title) && now.size() == before.size() && now.stream().allMatch(one -> has(before, one))) return;
+            if (in == was && title.equals(mine.title) && photo.equals(had) && now.size() == before.size() && now.stream().allMatch(one -> has(before, one))) return;
             // Two of them have changed something at the same moment, and every phone has to come to the same.
             List<Letter.Member> both = new ArrayList<>(before);
             for (Letter.Member one : now) if (!has(both, one)) both.add(one);
@@ -424,6 +503,7 @@ final class Groups {
             now = both.size() > OTHERS ? List.copyOf(both.subList(0, OTHERS)) : both;
             in |= was;
             if (title.compareTo(mine.title) < 0) title = mine.title;
+            if (photo.compareTo(had) < 0) photo = had;
         }
         if (letter.kind() == Letter.Kind.GROUP) {
             String who = Contacts.name(from.name());
@@ -431,6 +511,7 @@ final class Groups {
             for (Letter.Member one : now) if (!has(before, one) && was) note(talk, Canvas.say("talks.added", who, Contacts.name(one.name())), time);
             for (Letter.Member one : before) if (!has(now, one)) note(talk, one.is(from.player(), from.name()) ? Canvas.say("talks.left", who) : Canvas.say("talks.removed", who, Contacts.name(one.name())), time);
             if (!title.equals(mine.title)) note(talk, title.isEmpty() ? Canvas.say("talks.unnamed", who) : Canvas.say("talks.named", who, title), time);
+            if (!photo.equals(had)) note(talk, Canvas.say(photo.isEmpty() ? "talks.unphoto" : "talks.photo", who), time);
             if (!in && was) note(talk, Canvas.say("talks.removed_by", who), time);
         }
         mine.members = List.copyOf(now);
@@ -438,6 +519,11 @@ final class Groups {
         mine.stamp = theirs.stamp();
         mine.left = !in;
         mine.told.clear();
+        if (!photo.equals(had)) {
+            mine.photo(photo);
+            mine.teller = from.name();
+            photos.drop(had);
+        }
         chats.touch(talk);
         check(talk);
     }
@@ -547,6 +633,7 @@ final class Groups {
     void clear() {
         slips.clear();
         coming.clear();
+        photos.clear();
         for (Chats.Talk talk : chats.groups()) talk.group.told.clear();
     }
 }

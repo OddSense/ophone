@@ -107,7 +107,7 @@ final class Ringing implements Island.Live {
         c.centered(Letters.LIGHT.of(time), Canvas.MIDDLE, 57 - 3.5F * size, size, Canvas.WHITE);
         c.boldCentered(c.boldFit(title, 0.62F, Canvas.WIDTH - 12), Canvas.MIDDLE, 69, 0.62F, Canvas.WHITE);
         boolean two = !alarm || ring.alarm().snooze;
-        float wide = Canvas.WIDTH - 14, high = 17, y = Canvas.END - 9 - high;
+        float wide = Math.min(Canvas.WIDTH - 14, Canvas.TABS), high = 17, y = Canvas.END - 9 - high;
         pill(c, Canvas.say("stop"), y, wide, high, two ? 0x4DFFFFFF : ORANGE, phone.clock::stop);
         if (two) pill(c, Canvas.say(alarm ? "snooze" : "repeat"), y - high - 4, wide, high, ORANGE, () -> later(ring));
     }

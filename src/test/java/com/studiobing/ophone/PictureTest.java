@@ -133,6 +133,13 @@ class PictureTest {
         draw(W, H, 4, mouse, name);
     }
 
+    /** One picture isn't enough for something that's on its way in. */
+    private static void there(Bloom bloom) throws Exception {
+        for (bloom.go(true); !bloom.ready(); bloom.go(true)) Thread.sleep(16);
+        Thread.sleep(200);
+        bloom.go(true);
+    }
+
     private void hand(String name) throws Exception {
         where(Phone.Where.HAND);
         draw(W, H, 4, null, name);
@@ -191,7 +198,7 @@ class PictureTest {
         talk("Kai", now - 26 * 60 * minute, "yo are you on later?", "yeah after 6");
         talk("Kai", now - 9 * minute, "found a village past the river", "no way, send coords", "x 412 z -88", "bring your axe, there's a pillager outpost right next to it", "omw");
         talk("Noor", now - 40 * minute, "can I borrow your trident");
-        talk(Chats.EVERYONE, now - 5 * minute, "who's up for the dragon?", "me", "give me 5 minutes");
+        talk("Zuri", now - 5 * minute, "who's up for the dragon?", "me", "give me 5 minutes");
         phone.chats.talk("Noor").unread = 1;
         // Until all of them are there.
         Thread.sleep(2000);
@@ -269,12 +276,14 @@ class PictureTest {
         site(Site.DISCORD, "site-youtube-first.png");
         set("question", new Phone.Question(App.DISCORD, "Discord", Web.Wish.CAMERA, yes -> {
         }));
+        there(phone.shade.asks);
         close("question", new Vector2f(50, 97));
         set("question", new Phone.Question(App.GOOGLE, "www.example.com", Web.Wish.MICROPHONE, yes -> {
         }));
         phone.open(App.GOOGLE);
         set("question", new Phone.Question(App.GOOGLE, "www.example.com", Web.Wish.MICROPHONE, yes -> {
         }));
+        there(phone.shade.asks);
         close("question-google");
         saving.forEach(java.util.concurrent.CompletableFuture::join);
         Stage.leave();
@@ -323,9 +332,9 @@ class PictureTest {
         phone.talk("Kai");
         close("talk");
         hand("talk-hand");
-        phone.talk(Chats.EVERYONE);
+        phone.talk("Zuri");
         ((MessagesPage) phone.page()).type("on my way");
-        close("talk-everyone");
+        close("talk-writing");
         phone.home();
         app(App.MAPS, "maps");
         hand("maps-hand");
@@ -521,7 +530,7 @@ class PictureTest {
         Chats.Talk talk = phone.chats.talk(name);
         for (int i = 0; i < lines.length; i++) {
             boolean mine = i % 2 == 1;
-            Chats.Line line = new Chats.Line(mine, mine ? "OddSense_" : name.equals(Chats.EVERYONE) ? i == 0 ? "Kai" : "Zuri" : name, lines[i], time + i * 20_000L);
+            Chats.Line line = new Chats.Line(mine, mine ? "OddSense_" : name, lines[i], time + i * 20_000L);
             talk.lines.add(line);
         }
     }

@@ -131,6 +131,29 @@ class MusicTest {
         }
     }
 
+    /** Each card has its own letter and number, and each of the game's discs its own colors. */
+    @Test
+    void cards() throws Exception {
+        Studio.open();
+        Music music = new Music(Path.of("build/none.json"));
+        java.util.Set<String> codes = new java.util.HashSet<>();
+        for (Music.Song song : music.songs()) {
+            assertTrue(codes.add(music.code(song)), music.code(song));
+            assertTrue(music.code(song).matches("[A-HJ-NP-Z][1-9]\\d?"), music.code(song));
+            assertEquals(song.path().startsWith("records/"), Jukebox.of(song).cover() == null, song.path());
+        }
+        assertEquals("A1", music.code(music.albums().getFirst().songs().getFirst()));
+        for (int color : new int[]{0xFF210E26, 0xFF0C0C0E, 0xFFFFD6E3, 0xFF6FAA5B}) {
+            int light = Jukebox.bright(color);
+            assertEquals(255, Math.max(light >> 16 & 255, Math.max(light >> 8 & 255, light & 255)), "a light is bright");
+        }
+    }
+
+    private void tab(int which) throws Exception {
+        finger.click(Canvas.X + 4 + (Canvas.WIDTH - 8) * (which + 0.5F) / 5, Canvas.BOTTOM - 10);
+        finger.pause(250);
+    }
+
     private Phone phone;
     private Finger finger;
     private Quiet quiet;
@@ -169,19 +192,33 @@ class MusicTest {
         assertEquals(86, music.songs().size());
         for (Music.Song song : music.songs()) assertFalse(song.title().contains("."), "no name for " + song.path());
         assertEquals("C418", music.albums().getFirst().songs().getFirst().artist());
-        finger.icon(App.MUSIC);
+        finger.icon(App.JUKEBOX);
         finger.pause(500);
         finger.draw("home");
         assertFalse(music.playing());
 
-        // To an album through the library, and down to its end.
-        finger.click(Canvas.X + 4 + 36, Canvas.BOTTOM - 10);
+        // Everything the keys at the bottom lead to, and an artist.
+        tab(1);
+        finger.draw("songs");
+        tab(3);
+        finger.draw("favorites");
+        tab(2);
+        finger.draw("artists");
+        finger.click(Canvas.X + 30, 36);
         finger.pause(200);
-        finger.draw("library");
+        finger.draw("artist");
+        finger.click(Canvas.X + 8, Canvas.TOP + 6);
+        finger.pause(200);
+        assertEquals(App.JUKEBOX, finger.app());
+
+        // To a disc, and down to its end.
+        tab(0);
+        finger.hover(Canvas.X + 20, 82);
+        finger.draw("lifted");
         finger.click(Canvas.X + 20, 82);
         finger.pause(200);
         finger.draw("album");
-        finger.click(Canvas.X + 30, 110);
+        finger.click(Canvas.X + 30, 107);
         assertEquals("Key", song());
         assertTrue(music.playing());
         assertEquals("key", quiet.last());
@@ -190,6 +227,8 @@ class MusicTest {
         assertEquals(1.2, music.position(), 0.35);
         finger.drag(Canvas.MIDDLE, 115, Canvas.MIDDLE, 60, 0);
         finger.draw("album-playing");
+        tab(0);
+        finger.draw("home-playing");
 
         // The song on a page of its own, by pulling the small one up.
         finger.pull(Canvas.X + 25, 135, Canvas.X + 25, 80);
@@ -199,6 +238,7 @@ class MusicTest {
         finger.draw("song");
         finger.click(Canvas.MIDDLE + 20, 124);
         assertEquals("Subwoofer Lullaby", song());
+        finger.draw("changing");
         finger.click(Canvas.MIDDLE - 20, 124);
         assertEquals("Key", song(), "it had just started");
         finger.click(Canvas.X + 5 + 31, 106);
@@ -279,12 +319,31 @@ class MusicTest {
         finger.draw("found");
         finger.click(Canvas.X + 30, Canvas.LARGE + 20);
         assertEquals("Sweden", song());
+        // By what's on its card, which is one of the game's own discs.
+        phone.page().back();
+        finger.click(Canvas.MIDDLE, Canvas.LARGE + 5);
+        finger.type("h5");
+        listen(200);
+        finger.draw("picked");
+        finger.click(Canvas.X + 30, Canvas.LARGE + 20);
+        assertEquals("records/relic", music.song().path());
+        listen(900);
+        finger.draw("mini-disc");
+        finger.click(Canvas.X + 25, 135);
+        listen(900);
+        // The list of what's next was still there.
+        finger.click(Canvas.MIDDLE + 21, 148);
+        listen(300);
+        finger.draw("song-disc");
+        finger.drag(Canvas.MIDDLE, 30, Canvas.MIDDLE, 130, 0);
+        listen(500);
+        music.play(music.songs(), music.songs().stream().map(Music.Song::title).toList().indexOf("Sweden"));
         finger.line();
         listen(700);
         finger.draw("island");
         finger.click(Canvas.MIDDLE, Canvas.Y + 6);
         listen(500);
-        assertEquals(App.MUSIC, finger.app());
+        assertEquals(App.JUKEBOX, finger.app());
         finger.line();
         finger.drag(Canvas.RIGHT - 8, Canvas.Y + 5, Canvas.RIGHT - 8, 120, 0);
         listen(600);
@@ -304,7 +363,7 @@ class MusicTest {
         assertFalse(music.playing());
         assertTrue(phone.locked());
         finger.click(Canvas.X + 30, 101);
-        assertEquals(App.MUSIC, finger.app());
+        assertEquals(App.JUKEBOX, finger.app());
         assertFalse(phone.locked());
 
         // The next time it knows what was on.

@@ -350,6 +350,12 @@
 			linked: know(() => location.host === 'mail.google.com', () => location.host === 'accounts.google.com' && path(/signin|ServiceLogin|identifier/i) || location.host === 'workspace.google.com'),
 			tidy: () => stay(/^(i('| a)m not interested|not interested|no thanks|continue to (the )?(mobile |web )?(web)?(site|version))$/i),
 		},
+		googlevoice: {
+			linked: know(() => location.host === 'voice.google.com' && !path(/^\/(about|$)/), () => location.host === 'accounts.google.com' && path(/signin|ServiceLogin|identifier/i) || location.host === 'workspace.google.com'),
+			tidy: () => stay(/^(no thanks|(continue|stay|keep using) (on|in|to|with)? ?(the )?(mobile )?(web|browser|website)( (version|app))?)$/i),
+			// It may say how many are new anywhere in its title.
+			unread: () => +(/\((\d+)\)/.exec(document.title) || [0, 0])[1],
+		},
 		snapchat: {linked: know(no, () => location.host === 'accounts.snapchat.com' || /original_referrer=/.test(location.search))},
 		twitch: {
 			linked: know(() => cookie('auth-token') || cookie('login'), () => guest('nav button') && all('nav button').some((e) => /^sign up$/i.test(text(e)))),
@@ -465,6 +471,12 @@
 			},
 		},
 		ytmusic: {linked: SITES.youtube.linked},
+		// Its own words for whether somebody's signed in, which it also keeps for the next time.
+		applemusic: {
+			linked: know(() => /(^|;\s*)media-user-token=./.test(document.cookie), () => guest('[data-testid="sign-in-button"]')),
+			// The covers that move are films, but nothing anybody listens to.
+			scenery: '.editorial-video',
+		},
 	});
 	const site = SITES[APP] || {};
 	if (site.tap) document.addEventListener('click', site.tap, true);
@@ -479,10 +491,12 @@
 		say({[name]: value});
 	};
 	const wide = (video) => video.videoWidth > video.videoHeight;
+	/** Not only something that moves in the background. */
+	const heard = (media) => !media.loop && !(site.scenery && media.closest(site.scenery));
 	/** Whether there's a wide film as large as the window. */
 	const fills = () => all('video').some((video) => {
 		const box = video.getBoundingClientRect();
-		return wide(video) && !video.loop && box.width >= innerWidth * 0.96 && box.height >= innerHeight * 0.96;
+		return wide(video) && heard(video) && box.width >= innerWidth * 0.96 && box.height >= innerHeight * 0.96;
 	});
 	let full = null, gone = 0;
 	const sideways = () => {
@@ -512,7 +526,7 @@
 		return best ? best[1] : '';
 	};
 	const songs = () => {
-		const now = all('video,audio').find((media) => !media.paused && !media.loop && (media.currentSrc || media.srcObject));
+		const now = all('video,audio').find((media) => !media.paused && heard(media) && (media.currentSrc || media.srcObject));
 		if (now) singer = now;
 		else if (singer && !singer.isConnected) singer = null;
 		if (!singer) return;
@@ -520,7 +534,7 @@
 		rests = singer.paused ? rests + 1 : 0;
 		const playing = rests < 3, about = navigator.mediaSession && navigator.mediaSession.metadata || site.song && site.song();
 		const what = {
-			title: (about && about.title || document.title.replace(/\s*[|\-\u2013]\s*(Spotify|YouTube Music)\s*$/, '')).slice(0, 200), artist: (about && about.artist || '').slice(0, 200), cover: cover(about).slice(0, 2000),
+			title: (about && about.title || document.title.replace(/\s*[|\-\u2013]\s*(Spotify|YouTube Music|Apple Music)\s*$/, '')).slice(0, 200), artist: (about && about.artist || '').slice(0, 200), cover: cover(about).slice(0, 2000),
 			length: isFinite(singer.duration) ? Math.round(singer.duration * 10) / 10 : 0, playing, skips: can.includes('nexttrack'), rewinds: can.includes('previoustrack'),
 		};
 		const key = JSON.stringify(what), time = performance.now(), at = singer.currentTime;
@@ -564,7 +578,7 @@
 		tell('loud', awake && all('video,audio').some((media) => !media.paused && !media.muted && media.volume > 0 && media.readyState > 2));
 		if (MUSIC) songs();
 		tell('title', document.title);
-		tell('unread', +(/^\((\d+)/.exec(document.title) || [0, 0])[1]);
+		tell('unread', site.unread ? site.unread() : +(/^\((\d+)/.exec(document.title) || [0, 0])[1]);
 		const now = site.linked ? site.linked() : null;
 		if (now !== null && now !== linked) say({linked: linked = now});
 	};
@@ -638,7 +652,9 @@
 		film: (picture) => {
 			document.dispatchEvent(new CustomEvent('phone-film', {detail: picture}));
 		},
-		mic: (answer) => {
+		/** @param which its name, or nothing for the usual one */
+		mic: (answer, which) => {
+			if (answer === true) document.dispatchEvent(new CustomEvent('phone-which', {detail: which || ''}));
 			document.dispatchEvent(new CustomEvent('phone-mic', {detail: answer}));
 		},
 		/** Whether what's at this place scrolls by itself, like a list of comments, and isn't the videos. */

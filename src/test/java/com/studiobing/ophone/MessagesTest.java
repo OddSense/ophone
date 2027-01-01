@@ -27,7 +27,7 @@ class MessagesTest {
     private static final long HOUR = 60 * 60 * 1000;
 
     /** A server where some have a phone, and that passes things on or doesn't. */
-    static final class Server implements Everyone.Post, Handoff.Wire {
+    static final class Server implements Phones.Post, Handoff.Wire {
         final List<String> whispers = new java.util.ArrayList<>();
         final List<byte[]> passed = new java.util.ArrayList<>();
         boolean relays;
@@ -35,11 +35,6 @@ class MessagesTest {
         @Override
         public boolean relays() {
             return relays;
-        }
-
-        @Override
-        public void relay(String text) {
-            whispers.add("*: " + text);
         }
 
         @Override
@@ -85,7 +80,7 @@ class MessagesTest {
             String said = Files.readString(ways);
             assertTrue(said.contains(relay.address()) && !said.contains("wss:") && !said.contains("https:"), "only the made-up relay");
             chats.connect(account);
-            TestWorld.putAny(Everyone.class, chats.everyone, "post", server);
+            TestWorld.putAny(Phones.class, chats.phones, "post", server);
             chats.hands(server);
         }
 
@@ -200,7 +195,7 @@ class MessagesTest {
             finger.click(Canvas.X + 8, Canvas.END - 7);
             finger.pause(400);
             scene.shots.take("more");
-            finger.click(Canvas.X + 18, Canvas.END - 34);
+            finger.click(Canvas.X + 18, Canvas.END - 73.7);
             finger.pause(700);
             scene.shots.take("photos");
             finger.click(Canvas.X + 12, 90);
@@ -254,7 +249,7 @@ class MessagesTest {
             finger.click(Canvas.X + 8, Canvas.END - 7);
             finger.pause(400);
             scene.shots.take("more");
-            finger.click(Canvas.X + 18, Canvas.END - 23);
+            finger.click(Canvas.X + 18, Canvas.END - 52.7);
             finger.pause(500);
             Pin here = Pin.here();
             finger.type("the base is here");
@@ -332,11 +327,12 @@ class MessagesTest {
             phone.open(App.MAPS);
             finger.pause(900);
             // Drops one, and there's a button for it on its card.
-            finger.click(Canvas.X + 22, Canvas.Y + 62);
-            finger.pause(500);
+            finger.click(Canvas.X + 37, Canvas.Y + 70);
+            finger.pause(900);
             scene.shots.take("dropped");
             scene.shots.large("card");
-            float share = Canvas.RIGHT - 18.5F, card = Canvas.BOTTOM - 43 + 8.5F;
+            MapSheet sheet = ((MapsPage) phone.page()).sheet;
+            float share = sheet.showX(Canvas.X + 6.3F), card = sheet.showY(sheet.top + 6.3F);
             finger.click(share, card);
             finger.pause(600);
             scene.shots.take("sheet");
@@ -529,8 +525,8 @@ class MessagesTest {
             assertTrue(phone.look().toldListed && phone.look().listed);
             scene.until("in it now", () -> scene.relay.events.toString().contains(scene.account.id().toString()));
             // Somebody on the same server who only looks like they had a phone. Nobody's in the list because of that.
-            chats.everyone.knows("Kai", true);
-            assertTrue(chats.everyone.phones().contains("Kai"));
+            chats.phones.knows("Kai", true);
+            assertTrue(chats.phones.here().contains("Kai"));
             scene.until("all of them", () -> phone.roster.all().size() == all.size());
             finger.pause(700);
             assertEquals(all.size(), phone.roster.all().size());
@@ -634,21 +630,19 @@ class MessagesTest {
                 if (said[i][2].equals("u")) talk.unread = 1;
                 talk.muted = said[i][2].equals("m");
             }
-            Chats.Line all = new Chats.Line(false, "Kai", "who's up for the dragon?", now - 120_000);
-            chats.talk(Chats.EVERYONE).lines.add(all);
             chats.contacts.add(UUID.nameUUIDFromBytes("Milo".getBytes()), "Milo");
             phone.open(App.MESSAGES);
             finger.pause(500);
             scene.shots.take("list");
-            finger.drag(Canvas.MIDDLE + 20, Canvas.LARGE + ROW + 30, Canvas.MIDDLE - 12, Canvas.LARGE + ROW + 30, 0);
+            finger.drag(Canvas.MIDDLE + 20, Canvas.LARGE + ROW + 10, Canvas.MIDDLE - 12, Canvas.LARGE + ROW + 10, 0);
             finger.pause(300);
             scene.shots.take("swiped left");
-            finger.click(Canvas.RIGHT - 20, Canvas.LARGE + ROW + 30);
+            finger.click(Canvas.RIGHT - 20, Canvas.LARGE + ROW + 10);
             assertTrue(chats.talk("Kai").muted);
-            finger.drag(Canvas.MIDDLE - 20, Canvas.LARGE + ROW + 30, Canvas.MIDDLE + 12, Canvas.LARGE + ROW + 30, 0);
+            finger.drag(Canvas.MIDDLE - 20, Canvas.LARGE + ROW + 10, Canvas.MIDDLE + 12, Canvas.LARGE + ROW + 10, 0);
             finger.pause(300);
             scene.shots.take("swiped right");
-            finger.click(Canvas.X + 20, Canvas.LARGE + ROW + 30);
+            finger.click(Canvas.X + 20, Canvas.LARGE + ROW + 10);
             assertTrue(chats.talk("Kai").pinned);
             chats.pin(chats.talk("Noor"));
             finger.pause(200);
@@ -696,7 +690,7 @@ class MessagesTest {
             finger.pause(500);
             scene.shots.take("green and blue");
             assertEquals(Chats.Way.TEXT, chats.way(kai));
-            chats.everyone.knows("Kai", true);
+            chats.phones.knows("Kai", true);
             assertEquals(Chats.Way.PHONE, chats.way(kai));
             kai.types = System.currentTimeMillis();
             finger.pull(60, 100, 40, 100);
@@ -733,7 +727,7 @@ class MessagesTest {
 
             // The server has the mod, so photos go from phone to phone in pieces.
             scene.server.relays = true;
-            chats.everyone.told(List.of("Kai", "Noor"));
+            chats.phones.told(List.of("Kai", "Noor"));
             List<byte[]> got = new java.util.ArrayList<>();
             boolean[] typed = {false};
             Handoff[] there = {null};
@@ -788,7 +782,7 @@ class MessagesTest {
 
             // Without anything that could take it.
             scene.server.relays = false;
-            chats.everyone.told(List.of());
+            chats.phones.told(List.of());
             assertFalse(chats.shows(kai));
             chats.talk("Milo").lines.add(new Chats.Line(false, "Milo", "back later", now - HOUR));
             Chats.Talk milo = chats.talk("Milo");
@@ -817,7 +811,7 @@ class MessagesTest {
             phone.look().invited = true;
             phone.music.speaker = new MusicTest.Quiet();
             scene.server.relays = true;
-            chats.everyone.told(List.of("Kai"));
+            chats.phones.told(List.of("Kai"));
             Chats.Talk kai = chats.talk("Kai");
             List<byte[]> got = new java.util.ArrayList<>();
             List<Media.Shot> shots = new java.util.ArrayList<>();
@@ -893,7 +887,7 @@ class MessagesTest {
         return ((Popup) held.get(talk.get(phone.page()))).isOpen();
     }
 
-    /** Everyone, a photo as large as the glass, and a long message, in both looks. */
+    /** A photo as large as the glass, and a long message, in both looks. */
     @Test
     @EnabledIfSystemProperty(named = "behind", matches = ".+")
     void large() throws Exception {
@@ -904,21 +898,11 @@ class MessagesTest {
             long now = System.currentTimeMillis();
             phone.look().invited = true;
             phone.photos.refresh();
-            Chats.Talk all = chats.talk(Chats.EVERYONE);
-            String[][] said = {{"Kai", "who's up for the dragon?"}, {"Kai", "we have like nine beds"}, {"Noor", "me"}, {"", "give me ten minutes"}, {"Efe", "I'm still at the mesa, somebody bring me arrows"}, {"", "on it"}};
-            for (int i = 0; i < said.length; i++) all.lines.add(new Chats.Line(said[i][0].isEmpty(), said[i][0], said[i][1], now - (9 - i) * 60_000));
-            phone.talk(Chats.EVERYONE);
+            chats.talk("Milo").lines.add(new Chats.Line(false, "Milo", "how's the ship?", now - 60_000));
+            phone.talk("Milo");
             finger.pause(500);
-            scene.shots.take("everyone");
-            finger.click(Canvas.RIGHT - 8, Canvas.TOP + 6);
-            finger.pause(400);
-            scene.shots.take("who");
-            finger.rightClick();
-            finger.pause(400);
             finger.type("this is a much longer message that goes on over more rows than there is room for in the field so the first ones are gone while the last ones can be seen and everything still works like it should");
             scene.shots.take("long");
-            finger.key(GLFW.GLFW_KEY_ENTER);
-            finger.pause(400);
 
             Path one = photo(scene.shots.folder, "wide.jpg", 1600, 900), two = photo(scene.shots.folder, "high.jpg", 700, 1200);
             Chats.Talk kai = chats.talk("Kai");
@@ -944,10 +928,6 @@ class MessagesTest {
             scene.shots.take("closed again");
             phone.look().dark = !phone.look().dark;
             scene.shots.take("light");
-            phone.talk(Chats.EVERYONE);
-            finger.pause(400);
-            scene.shots.take("everyone light");
-            scene.shots.large("everyone-light");
             phone.open(App.MESSAGES, "send:" + phone.photos.all().getFirst().getFileName());
             finger.pause(400);
             scene.shots.take("shared");
@@ -966,11 +946,14 @@ class MessagesTest {
             Path old = scene.shots.folder.resolve("world");
             Files.createDirectories(old);
             long now = System.currentTimeMillis();
-            Files.writeString(old.resolve("messages.json"), "{\"Noor\":{\"lines\":[{\"mine\":false,\"from\":\"Noor\",\"text\":\"from before\",\"time\":" + (now - HOUR) + "}],\"unread\":1},\"Kai\":{\"lines\":null}}");
+            Files.writeString(old.resolve("messages.json"), "{\"Noor\":{\"lines\":[{\"mine\":false,\"from\":\"Noor\",\"text\":\"from before\",\"time\":" + (now - HOUR) + "}],\"unread\":1},\"Kai\":{\"lines\":null},"
+                + "\"*\":{\"name\":\"*\",\"lines\":[{\"mine\":false,\"from\":\"Kai\",\"text\":\"hi all\",\"time\":" + (now - HOUR) + "}],\"unread\":1,\"pinned\":true}}");
             chats.enter(old);
             chats.enter(null);
             chats.enter(old);
             assertEquals(1, chats.talk("Noor").lines.size(), "once, however often that world is joined");
+            // The one with everybody isn't there anymore, and nothing else is made of it.
+            assertEquals(List.of("Noor"), chats.all().stream().map(one -> one.name).toList());
 
             Chats.Talk talk = chats.talk("Milo");
             scene.until("found", () -> chats.shows(talk));
@@ -1016,6 +999,8 @@ class MessagesTest {
             // Another start of the game.
             chats.save();
             chats.close();
+            String left = Files.readString(old.resolve("messages.json"));
+            assertTrue(left.contains("hi all") && !left.contains("from before"), "what nobody sees anymore is still the player's: " + left);
             Chats again = new Chats(phone, scene.server, scene.server);
             try {
                 assertEquals(1, again.talk("Noor").lines.size());

@@ -30,11 +30,53 @@ final class Siri implements Listener.Owner {
         void say(String text, float loud);
 
         void hush();
+
+        /** Something's asked, so there will be an answer soon. */
+        default void wake() {
+        }
+
+        /** How long it takes to say this, in milliseconds, or 0 for one that knows when it {@link #talks}. */
+        default long lasts(String text) {
+            return 600 + (long) text.length() * LETTER;
+        }
+
+        default boolean talks() {
+            return false;
+        }
+
+        /** How loud it is right now, from 0 to 1, or -1 if it doesn't know. */
+        default float level() {
+            return -1;
+        }
     }
 
     /** What Google knows about it. */
     interface Knows {
         void ask(String question, Consumer<Answer> to);
+    }
+
+    /** Something that Siri can look at, like the camera's picture. */
+    interface Eyes {
+        /** What can be said about it, or null if that isn't what the question's about. Without a question, it's whatever is there. */
+        Insight.@Nullable Answer see(String question);
+
+        /** The answer is another one now, as something had to be looked up first. */
+        void seen(Insight.@Nullable Answer answer);
+
+        /** The question for somebody who can't see it. @param outside whether that's a website */
+        String told(String question, boolean outside);
+    }
+
+    /** Somebody who wants the words themselves and no answer, like a search. */
+    interface Writer {
+        /** The words so far. */
+        void follows(String words);
+
+        /** All of them, or nothing if none were said. */
+        void done(String words);
+
+        /** @param why there won't be any, in a few words */
+        void fails(String why);
     }
 
     enum Kind { AI, SNIPPET, CHECK, NOTHING }
@@ -79,13 +121,17 @@ final class Siri implements Listener.Owner {
     });
     @Nullable Sound sound;
     Knows knows;
-    Voice voice = GAME;
+    final Kore kore;
+    Voice voice;
     /** Whether it says hello by itself the first time somebody uses the phone. */
     boolean introduces;
     private State state = State.OFF;
     private String words = "", asked = "", text = "";
     private @Nullable String from;
     private @Nullable Runnable sure, more;
+    private @Nullable Eyes eyes;
+    private @Nullable Writer writer;
+    private final Tiers tiers = new Tiers();
     private float shows, card, level, spin;
     private int question, wait, misses;
     private volatile int silent;
@@ -93,6 +139,8 @@ final class Siri implements Listener.Owner {
     private long talks;
     private volatile @Nullable AutoCloseable open;
     private volatile boolean opening, ready, failed;
+    /** Whether the question on the glass is about the new voice. */
+    private boolean offers;
     private boolean welcomed, checked;
 
     /** The computer's own microphone, turned into what {@link Listener} wants. */
@@ -126,6 +174,7 @@ final class Siri implements Listener.Owner {
     Siri(Phone phone) {
         this.phone = phone;
         orders = new Orders(phone);
+        voice = kore = new Kore(phone, GAME);
         knows = this::google;
     }
 
@@ -173,6 +222,51 @@ final class Siri implements Listener.Owner {
         return state != State.OFF;
     }
 
+    /** Whether it's in front of everything else. With something to look at, only that shows what it says. */
+    boolean covers() {
+        return on() && (eyes() == null || state == State.WELCOME || sure != null);
+    }
+
+    /** What it looks at from now on, or null for nothing. */
+    void look(@Nullable Eyes at) {
+        if (eyes == at) return;
+        stop();
+        eyes = at;
+    }
+
+    /** That one isn't looking anymore, also when the phone's been locked since. */
+    void leave(Eyes one) {
+        if (eyes == one) look(null);
+    }
+
+    /** Nothing while the phone's locked, as nobody sees the picture then. */
+    @Nullable Eyes eyes() {
+        return phone.locked() ? null : eyes;
+    }
+
+    String asked() {
+        return asked;
+    }
+
+    @Nullable String from() {
+        return from;
+    }
+
+    /** What a touch on the answer does. */
+    @Nullable Runnable more() {
+        Runnable does = more;
+        return does == null ? null : () -> {
+            stop();
+            does.run();
+        };
+    }
+
+    /** What was heard until now, or why nothing's heard yet. */
+    String heard() {
+        float part = Ears.part();
+        return state == State.LISTENS && !ready ? part >= 0 ? Canvas.say("siri.downloading", Math.round(part * 100)) : Canvas.say("siri.starting") : words;
+    }
+
     /** Whether everything else should be quieter. */
     boolean talks() {
         return state == State.LISTENS || state == State.THINKS || Util.getMeasuringTimeMs() < talks;
@@ -186,21 +280,36 @@ final class Siri implements Listener.Owner {
 
     /** Whether it should be open: to hear its name, or because it was called with the button. */
     private boolean wants() {
-        if (phone.where() == Phone.Where.AWAY || phone.battery.dead() || phone.calls.busy() || phone.memos.recorder.on() || !phone.look().meetsSiri || failed && state != State.LISTENS) return false;
-        return state == State.LISTENS || state != State.WELCOME && phone.look().siri;
+        if (phone.where() == Phone.Where.AWAY || phone.setup.on() || phone.battery.dead() || phone.calls.busy() || phone.memos.recorder.on() || phone.voices.recorder.on() || !phone.look().meetsSiri || failed && state != State.LISTENS && writer == null) return false;
+        return state == State.LISTENS || writer != null || state != State.WELCOME && phone.look().siri;
     }
 
     void tick() {
         for (Runnable next; (next = news.poll()) != null; ) next.run();
         if (wait > 0) wait--;
+        if (writer != null && phone.where() == Phone.Where.AWAY) leave(writer);
         if (wants()) {
             if (open == null && !opening && wait == 0) open();
         } else if (open != null && !opening) shut();
-        if (introduces && !welcomed && !phone.look().meetsSiri && phone.up() && !phone.locked() && phone.page() == null && !phone.moves() && phone.shade.over == Shade.Over.NONE && !on()) {
+        if (introduces && !welcomed && !phone.look().meetsSiri && calm()) {
             welcomed = true;
             state = State.WELCOME;
+            offers = false;
         }
+        if (introduces && !welcomed && phone.look().meetsSiri && phone.look().speaks && kore.offers() && phone.online() && calm()) {
+            welcomed = offers = true;
+            state = State.WELCOME;
+        }
+        // Something else has opened meanwhile, so it's asked again some other time.
+        if (state == State.WELCOME && offers && phone.page() != null) {
+            state = State.OFF;
+            offers = false;
+        }
+        kore.tick();
+        if (state == State.ANSWERS && voice.talks()) talks = Math.max(talks, Util.getMeasuringTimeMs() + 100);
         if (state == State.ANSWERS && phone.where() == Phone.Where.HAND && sure == null && Util.getMeasuringTimeMs() > talks + STAYS) stop();
+        // There's no finger to close it while the mouse looks around. It has more to read, though.
+        if (state == State.ANSWERS && phone.where() == Phone.Where.AIM && sure == null && Util.getMeasuringTimeMs() > talks + 2 * STAYS) stop();
         // It has asked something and waits for a yes.
         if (state == State.ANSWERS && sure != null && talks > 0 && Util.getMeasuringTimeMs() > talks) {
             talks = 0;
@@ -210,6 +319,11 @@ final class Siri implements Listener.Owner {
                 listener.ask();
             }
         }
+    }
+
+    /** Nothing's going on that a question would be in the way of. */
+    private boolean calm() {
+        return phone.up() && !phone.setup.on() && !phone.locked() && phone.page() == null && !phone.moves() && phone.shade.over == Shade.Over.NONE && !on();
     }
 
     private void open() {
@@ -250,6 +364,9 @@ final class Siri implements Listener.Owner {
         // Somebody without a microphone doesn't need one tried every few seconds.
         wait = RETRY * Math.min(40, 1 << Math.min(6, misses++));
         if (state == State.LISTENS) reply(new Orders.Reply(Canvas.say("siri." + why), null));
+        Writer to = writer;
+        writer = null;
+        if (to != null) to.fails(Canvas.say("siri." + why));
     }
 
     private void shut() {
@@ -305,7 +422,7 @@ final class Siri implements Listener.Owner {
     @Override
     public void called() {
         news.add(() -> {
-            if (phone.where() == Phone.Where.AWAY || state == State.WELCOME) return;
+            if (phone.where() == Phone.Where.AWAY || state == State.WELCOME || writer != null) return;
             begin();
         });
     }
@@ -313,15 +430,53 @@ final class Siri implements Listener.Owner {
     @Override
     public void follows(String now) {
         news.add(() -> {
-            if (state == State.LISTENS) words = now;
+            if (writer != null) writer.follows(now);
+            else if (state == State.LISTENS) words = now;
         });
     }
 
     @Override
     public void asked(String question) {
         news.add(() -> {
-            if (state == State.LISTENS) ask(question);
+            Writer to = writer;
+            writer = null;
+            if (to != null) to.done(question);
+            else if (state == State.LISTENS) ask(question);
         });
+    }
+
+    // ---------------------------------------------------------------- only writing
+
+    /** Writes down what's said from now on until there's a pause. Somebody who never said yes to the microphone is asked that first. */
+    void write(Writer to) {
+        if (!phone.look().meetsSiri) {
+            ask();
+            return;
+        }
+        stop();
+        failed = false;
+        wait = misses = 0;
+        writer = to;
+        listener.ask();
+    }
+
+    void leave(Writer one) {
+        if (writer != one) return;
+        writer = null;
+        listener.reset();
+    }
+
+    /** How loud it is, and whether it can understand something yet. */
+    float loud() {
+        return listener.level();
+    }
+
+    boolean ready() {
+        return ready && open != null;
+    }
+
+    boolean writes() {
+        return writer != null && open != null;
     }
 
     // ---------------------------------------------------------------- the conversation
@@ -330,6 +485,7 @@ final class Siri implements Listener.Owner {
     void ask() {
         if (!phone.look().meetsSiri) {
             state = State.WELCOME;
+            offers = false;
             return;
         }
         failed = false;
@@ -339,7 +495,9 @@ final class Siri implements Listener.Owner {
     }
 
     private void begin() {
+        writer = null;
         voice.hush();
+        if (phone.look().speaks && !phone.settings.muted()) voice.wake();
         talks = 0;
         question++;
         words = asked = text = "";
@@ -359,6 +517,15 @@ final class Siri implements Listener.Owner {
         level = 0.6F;
     }
 
+    /** Somebody has written this. */
+    void write(String question) {
+        stop();
+        words = asked = text = "";
+        from = null;
+        more = null;
+        ask(question);
+    }
+
     /** Somebody has said this. */
     void ask(String said) {
         if (sure != null) {
@@ -368,14 +535,22 @@ final class Siri implements Listener.Owner {
             stop();
             return;
         }
+        Eyes eyes = eyes();
         if (said.isEmpty()) {
+            Insight.Answer all = silent > Ears.RATE * 3 || eyes == null ? null : eyes.see("");
             if (silent > Ears.RATE * 3) reply(Orders.Reply.say("silent"));
+            else if (all != null) reply(new Orders.Reply(all.text(), null));
             else stop();
             return;
         }
         asked = Character.toUpperCase(said.charAt(0)) + said.substring(1);
         words = asked;
-        Orders.Reply reply = orders.answer(said);
+        Insight.Answer seen = eyes == null ? null : eyes.see(said);
+        if (seen != null) {
+            see(seen);
+            return;
+        }
+        Orders.Reply reply = orders.answer(eyes == null ? said : eyes.told(said, false));
         if (reply != null) {
             if (reply.text() == null) {
                 state = State.OFF;
@@ -388,14 +563,36 @@ final class Siri implements Listener.Owner {
         }
         state = State.THINKS;
         int mine = question;
-        knows.ask(said, answer -> news.add(() -> {
+        String told = eyes == null ? said : eyes.told(said, true);
+        knows.ask(told, answer -> news.add(() -> {
             if (mine != question || state != State.THINKS) return;
-            more = () -> phone.browse(said);
+            more = () -> phone.browse(told);
             from = answer.kind == Kind.AI ? Canvas.say("siri.ai") : answer.from;
             reply(switch (answer.kind) {
                 case CHECK, NOTHING -> Orders.Reply.say("nothing");
                 default -> new Orders.Reply(answer.text, null);
             });
+        }));
+    }
+
+    /** It can see that by itself, except for how good somebody is. */
+    private void see(Insight.Answer seen) {
+        if (seen.ranks() == null) {
+            reply(new Orders.Reply(seen.text(), null));
+            return;
+        }
+        if (!phone.online()) {
+            reply(Orders.Reply.say("offline"));
+            return;
+        }
+        state = State.THINKS;
+        int mine = question;
+        Eyes asks = eyes();
+        tiers.ask(seen.ranks().uuid, found -> news.add(() -> {
+            if (mine != question || state != State.THINKS || asks != eyes() || asks == null) return;
+            Insight.Answer all = Insight.tiers(seen, found);
+            asks.seen(all);
+            reply(new Orders.Reply(all.text(), null));
         }));
     }
 
@@ -408,7 +605,7 @@ final class Siri implements Listener.Owner {
         MinecraftClient client = MinecraftClient.getInstance();
         float loud = phone.settings.loudness() * client.options.getSoundVolume(SoundCategory.MASTER);
         if (loud <= 0) return;
-        talks += 600 + (long) text.length() * LETTER;
+        talks += voice.lasts(text);
         try {
             voice.say(text, Math.min(1, loud));
         } catch (RuntimeException | Error e) {
@@ -418,7 +615,9 @@ final class Siri implements Listener.Owner {
 
     void stop() {
         if (state == State.OFF) return;
-        if (Util.getMeasuringTimeMs() < talks) voice.hush();
+        // It was seen, and that's enough.
+        if (state == State.WELCOME && offers) kore.choose(false);
+        if (Util.getMeasuringTimeMs() < talks || voice.talks()) voice.hush();
         talks = 0;
         question++;
         sure = null;
@@ -427,27 +626,38 @@ final class Siri implements Listener.Owner {
     }
 
     private void welcome(boolean yes) {
+        met(yes);
+        state = State.OFF;
+        if (yes) ask();
+    }
+
+    private void met(boolean yes) {
         phone.look().meetsSiri = true;
         phone.look().siri = yes;
         phone.settings.changed();
-        state = State.OFF;
-        if (yes) ask();
+    }
+
+    /** The same answer while setting up the phone, where nobody has to talk to it right away. There's nothing left to ask this time. */
+    void answered(boolean yes) {
+        met(yes);
+        welcomed = true;
     }
 
     // ---------------------------------------------------------------- how it looks
 
     /** More about it in the settings. */
     void settings(Rows r) {
+        if (phone.look().speaks) kore.settings(r);
         r.foot(Canvas.say("siri.privacy"));
     }
 
     void draw(Canvas c, float seconds) {
-        shows = Phone.toward(shows, on() ? 1 : 0, seconds * 14);
+        shows = Phone.toward(shows, covers() ? 1 : 0, seconds * 14);
         card = Phone.toward(card, state == State.ANSWERS || state == State.WELCOME ? 1 : 0, seconds * 12);
-        float loud = state == State.LISTENS ? listener.level() : Util.getMeasuringTimeMs() < talks ? 0.45F + 0.35F * (float) Math.sin(Util.getMeasuringTimeMs() / 95.0) * (float) Math.sin(Util.getMeasuringTimeMs() / 231.0) : 0;
+        float loud = state == State.LISTENS ? listener.level() : voice.level() >= 0 ? voice.level() : Util.getMeasuringTimeMs() < talks ? 0.45F + 0.35F * (float) Math.sin(Util.getMeasuringTimeMs() / 95.0) * (float) Math.sin(Util.getMeasuringTimeMs() / 231.0) : 0;
         level = Phone.toward(level, loud, seconds * 16);
         spin += seconds * (state == State.THINKS ? 3.2F : 1 + level * 2.5F);
-        if (shows < 0.01F) return;
+        if (shows < 0.01F || on() && !covers()) return;
         if (on()) {
             c.cover();
             c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, state == State.WELCOME ? () -> {
@@ -458,14 +668,14 @@ final class Siri implements Listener.Owner {
         orb(c, Canvas.MIDDLE, ORB + (1 - shows) * 16, ROUND * (0.4F + 0.6F * shows) * (1 + level * 0.1F), shows);
         if (!on()) return;
         if (state == State.WELCOME) {
-            hello(c);
+            if (offers) offer(c);
+            else hello(c);
             return;
         }
         c.spot(Canvas.MIDDLE - ROUND, ORB - ROUND, ROUND * 2, ROUND * 2, state == State.LISTENS ? this::stop : this::ask);
         if (state == State.ANSWERS) answer(c);
         else {
-            float part = Ears.part();
-            String line = state == State.LISTENS && !ready ? part >= 0 ? Canvas.say("siri.downloading", Math.round(part * 100)) : Canvas.say("siri.starting") : words;
+            String line = heard();
             if (line.isEmpty()) return;
             var lines = Letters.SEMIBOLD.wrap(line, 56 / 0.48F);
             // Only the end of something long.
@@ -480,7 +690,8 @@ final class Siri implements Listener.Owner {
     private static final int GLASS = 0xE01C1C22, SOFT = 0xB0EBEBF5;
 
     private void answer(Canvas c) {
-        float x = Canvas.X + 2.5F, wide = Canvas.WIDTH - 5, room = wide - 9, size = 0.46F, step = 4.9F;
+        // Where a notification would be, next to the clock and not under it.
+        float x = Shade.CARD_X, wide = Shade.CARD_WIDE, room = wide - 9, size = 0.46F, step = 4.9F;
         var lines = c.wrap(text, size, room);
         // Something short is large, like the time.
         boolean large = lines.size() <= 2 && text.length() < 32;
@@ -526,7 +737,7 @@ final class Siri implements Listener.Owner {
 
     /** The first time: what it does, before the microphone's ever opened. */
     private void hello(Canvas c) {
-        float x = Canvas.X + 3, wide = Canvas.WIDTH - 6, room = wide - 12;
+        float wide = Math.min(Canvas.WIDTH - 6, 104), x = Canvas.MIDDLE - wide / 2, room = wide - 12;
         var lines = c.wrap(Canvas.say("siri.about"), 0.44F, room);
         var small = c.wrap(Canvas.say("siri.privacy"), 0.35F, room);
         float high = 14 + lines.size() * 4.8F + 2 + small.size() * 3.9F + 28, y = ORB - 15 - high + (1 - card) * 10;
@@ -546,6 +757,23 @@ final class Siri implements Listener.Owner {
         }
         choice(c, Canvas.say("siri.turn_on"), x + 5, at + 2.5F, wide - 10, 0xFF0A84FF, () -> welcome(true));
         choice(c, Canvas.say("siri.not_now"), x + 5, at + 14, wide - 10, 0x30FFFFFF, () -> welcome(false));
+    }
+
+    /** Once, for somebody who knows Siri already. */
+    private void offer(Canvas c) {
+        float wide = Math.min(Canvas.WIDTH - 6, 104), x = Canvas.MIDDLE - wide / 2, high = 45, y = ORB - 15 - high + (1 - card) * 10;
+        c.glass(x, y, wide, high, 9, GLASS);
+        c.spot(x, y, wide, high, () -> {
+        });
+        c.boldCentered(Canvas.say("kore.title"), Canvas.MIDDLE, y + 5, 0.62F, Canvas.WHITE);
+        c.centered(Canvas.say("kore.download", kore.kit().megabytes()), Canvas.MIDDLE, y + 12.6F, 0.44F, SOFT);
+        choice(c, Canvas.say("download"), x + 5, y + 20, wide - 10, 0xFF0A84FF, () -> offered(true));
+        choice(c, Canvas.say("siri.not_now"), x + 5, y + 31.5F, wide - 10, 0x30FFFFFF, () -> offered(false));
+    }
+
+    private void offered(boolean yes) {
+        state = State.OFF;
+        kore.choose(yes);
     }
 
     /** Colors: how far around it each one starts, how fast it goes, and how large it is. */

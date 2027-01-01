@@ -137,6 +137,13 @@ final class Finger {
         frame();
     }
 
+    /** The mouse wheel at a place on the phone, down with less than 0. */
+    void wheel(double x, double y, double up) throws Exception {
+        Click click = at(x, y, 0);
+        screen.mouseScrolled(click.x(), click.y(), 0, up);
+        frame();
+    }
+
     void drag(double x1, double y1, double x2, double y2, int hold) throws Exception {
         pause(300);
         screen.mouseClicked(at(x1, y1, GLFW.GLFW_MOUSE_BUTTON_LEFT), false);
@@ -155,8 +162,9 @@ final class Finger {
         if (item != null && phone.home.layout().page(item) >= 0) {
             var page = Home.class.getDeclaredField("page");
             page.setAccessible(true);
-            if (page.getInt(phone.home) != phone.home.layout().page(item)) {
-                page.setInt(phone.home, phone.home.layout().page(item));
+            int on = phone.home.layout().page(item) / Home.SHOWN * Home.SHOWN;
+            if (page.getInt(phone.home) != on) {
+                page.setInt(phone.home, on);
                 pause(500);
             }
         }

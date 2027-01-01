@@ -34,6 +34,7 @@ final class ProfileView extends CubitPage.View {
     void draw(Canvas c) {
         c.back();
         ask();
+        feed.watch(List.of());
         boolean mine = player.equals(feed.me()), blocked = feed.blocks(player), banned = feed.banned(player);
         List<Bit> posts = feed.by(player);
         float top = root ? Canvas.LARGE : Canvas.LIST, from = top + 1 - scroll.at, y = from;
@@ -121,6 +122,8 @@ final class ProfileView extends CubitPage.View {
     private void more() {
         List<Popup.Choice> all = new ArrayList<>();
         boolean blocked = feed.blocks(player), banned = feed.banned(player);
+        Bit photo = feed.photo(player);
+        if (photo != null) all.add(new Popup.Choice(Canvas.Mark.FLAG, "report_photo", true, () -> page.report(photo)));
         all.add(new Popup.Choice(blocked ? Canvas.Mark.EYE : Canvas.Mark.EYE_OFF, blocked ? "cubit.unblock" : "cubit.block", !blocked, () -> {
             if (blocked) feed.block(player, false);
             else page.block(player);

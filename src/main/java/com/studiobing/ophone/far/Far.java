@@ -58,9 +58,6 @@ public final class Far {
         void letter(Letter letter, @Nullable String name, boolean friend);
 
         void state(UUID with, String id, State state);
-
-        /** Somebody has another phone than before. */
-        void moved(UUID with);
     }
 
     /** Remembers things. Never asked on the game's own thread. */
@@ -374,12 +371,39 @@ public final class Far {
     }
 
     public Letter text(UUID to, String text, @Nullable String about) {
-        return text(to, text, about, null);
+        return text(to, text, about, null, null);
     }
 
-    /** @param view what a place in it looks like on a map */
     public Letter text(UUID to, String text, @Nullable String about, byte @Nullable [] view) {
-        return send(new Letter(Letter.newId(), System.currentTimeMillis(), account.id(), to, Letter.Kind.TEXT, Letter.clean(text), null, about, List.of(), null, view), null);
+        return text(to, text, about, view, null);
+    }
+
+    /** @param view what a place in it looks like on a map
+     *  @param more what it has besides its words */
+    public Letter text(UUID to, String text, @Nullable String about, byte @Nullable [] view, @Nullable String more) {
+        return send(new Letter(Letter.newId(), System.currentTimeMillis(), account.id(), to, Letter.Kind.TEXT, Letter.clean(text), null, about, List.of(), null, view, more), null);
+    }
+
+    /** Changes one that was already sent: other words for it, none of it anymore, or what was chosen in it. */
+    public void change(UUID to, Letter.Kind kind, String about, String text, @Nullable String more) {
+        send(new Letter(Letter.newId(), System.currentTimeMillis(), account.id(), to, kind, Letter.clean(text), null, about, List.of(), null, null, more), null);
+    }
+
+    /** What an app has for the same one on another phone. Nobody sees whether it's there. */
+    public void sign(UUID to, String what) {
+        send(letter(to, Letter.Kind.SIGN, Letter.clean(what), null, null, List.of()), null);
+    }
+
+    /** Something that doesn't work. */
+    public Letter report(UUID to, String what) {
+        return send(letter(to, Letter.Kind.REPORT, Letter.clean(what), null, null, List.of()), null);
+    }
+
+    /** A photo or a video that goes with one. */
+    public Letter report(UUID to, String about, Path file, Letter.Parcel.Sort sort, int wide, int high, int seconds, byte[] look) {
+        Letter letter = letter(to, Letter.Kind.REPORT, "", new Letter.Parcel(sort, List.of(), new byte[32], new byte[12], "0".repeat(64), 16, wide, high, seconds, look), about, List.of());
+        parts.put(letter.id(), 0F);
+        return send(letter, file);
     }
 
     /** @param with what it's called, or nothing to take it back */
@@ -389,7 +413,7 @@ public final class Far {
 
     /** Where it'll be and what opens it isn't known yet. */
     public Letter parcel(UUID to, Path file, Letter.Parcel.Sort sort, int wide, int high, int seconds, byte[] look) {
-        return parcel(to, file, sort, wide, high, seconds, look, null);
+        return parcel(to, file, sort, wide, high, seconds, look, null, null);
     }
 
     /** The account that messages are from. */
@@ -428,17 +452,21 @@ public final class Far {
 
     /** To somebody in a group. All of them get the same one with the same number, each from this phone and closed for them. */
     public void group(UUID to, String id, long time, Letter.Kind kind, String text, @Nullable String about, Letter.Group group) {
-        group(to, id, time, kind, text, about, group, null);
+        group(to, id, time, kind, text, about, group, null, null);
     }
 
-    public void group(UUID to, String id, long time, Letter.Kind kind, String text, @Nullable String about, Letter.Group group, byte @Nullable [] view) {
-        send(new Letter(id, time, account.id(), to, kind, text, null, about, List.of(), group, view), null);
+    public void group(UUID to, String id, long time, Letter.Kind kind, String text, @Nullable String about, Letter.Group group, byte @Nullable [] view, @Nullable String more) {
+        send(new Letter(id, time, account.id(), to, kind, text, null, about, List.of(), group, view, more), null);
+    }
+
+    public void group(List<UUID> to, String id, long time, Path file, Letter.Parcel.Sort sort, int wide, int high, int seconds, byte[] look, Letter.Group group) {
+        group(to, id, time, file, sort, wide, high, seconds, look, group, null, null);
     }
 
     /** A photo for some of a group, which only has to be brought somewhere once. */
-    public void group(List<UUID> to, String id, long time, Path file, Letter.Parcel.Sort sort, int wide, int high, int seconds, byte[] look, Letter.Group group) {
+    public void group(List<UUID> to, String id, long time, Path file, Letter.Parcel.Sort sort, int wide, int high, int seconds, byte[] look, Letter.Group group, @Nullable String about, @Nullable String more) {
         Letter.Parcel plan = new Letter.Parcel(sort, List.of(), new byte[32], new byte[12], "0".repeat(64), 16, wide, high, seconds, look);
-        Letter letter = new Letter(id, time, account.id(), to.getFirst(), Letter.Kind.PARCEL, "", plan, null, List.of(), group);
+        Letter letter = new Letter(id, time, account.id(), to.getFirst(), Letter.Kind.PARCEL, "", plan, about, List.of(), group, null, more);
         parts.put(id, 0F);
         run(() -> {
             prepare();
@@ -446,9 +474,13 @@ public final class Far {
         });
     }
 
-    /** @param about what the other phone has said yes to, or null for one in a message */
     public Letter parcel(UUID to, Path file, Letter.Parcel.Sort sort, int wide, int high, int seconds, byte[] look, @Nullable String about) {
-        Letter letter = letter(to, Letter.Kind.PARCEL, "", new Letter.Parcel(sort, List.of(), new byte[32], new byte[12], "0".repeat(64), 16, wide, high, seconds, look), about, List.of());
+        return parcel(to, file, sort, wide, high, seconds, look, about, null);
+    }
+
+    /** @param about what the other phone has said yes to, or the message it's for, or null */
+    public Letter parcel(UUID to, Path file, Letter.Parcel.Sort sort, int wide, int high, int seconds, byte[] look, @Nullable String about, @Nullable String more) {
+        Letter letter = new Letter(Letter.newId(), System.currentTimeMillis(), account.id(), to, Letter.Kind.PARCEL, "", new Letter.Parcel(sort, List.of(), new byte[32], new byte[12], "0".repeat(64), 16, wide, high, seconds, look), about, List.of(), null, null, more);
         parts.put(letter.id(), 0F);
         return send(letter, file);
     }
@@ -1045,8 +1077,7 @@ public final class Far {
         if (known.read != null && known.read.time() >= claim.time()) return;
         known.read = claim;
         known.claim = claim.json();
-        boolean other = !known.hands.isEmpty();
-        if (known.hands.add(HexFormat.of().formatHex(claim.hand())) && other) game.execute(() -> ear.moved(player));
+        known.hands.add(HexFormat.of().formatHex(claim.hand()));
         phones.add(player);
         peopleChanged = true;
         // Somebody has only got a phone now.
@@ -1056,7 +1087,7 @@ public final class Far {
     // ---------------------------------------------------------------- sending
 
     private void state(Letter letter, State state) {
-        if (letter.kind() == Letter.Kind.TEXT || letter.kind() == Letter.Kind.PARCEL) game.execute(() -> ear.state(letter.to(), letter.id(), state));
+        if (letter.kind() == Letter.Kind.TEXT || letter.kind() == Letter.Kind.PARCEL || letter.kind() == Letter.Kind.REPORT) game.execute(() -> ear.state(letter.to(), letter.id(), state));
     }
 
     /** The same for everybody that a photo is for. */
@@ -1066,7 +1097,7 @@ public final class Far {
     }
 
     private static Letter to(Letter letter, UUID to, Letter.@Nullable Parcel parcel) {
-        return new Letter(letter.id(), letter.time(), letter.from(), to, letter.kind(), letter.text(), parcel, letter.about(), letter.ids(), letter.group(), letter.view());
+        return new Letter(letter.id(), letter.time(), letter.from(), to, letter.kind(), letter.text(), parcel, letter.about(), letter.ids(), letter.group(), letter.view(), letter.more());
     }
 
     private void put(Letter letter, @Nullable Path file) {
@@ -1294,7 +1325,7 @@ public final class Far {
         changed = true;
         Known known = people.get(from);
         // Somebody in a group with this player doesn't have to know them.
-        if (known != null && !known.friend && letter.group() == null && letter.kind() != Letter.Kind.CALL && (letter.kind() == Letter.Kind.TEXT || !letter.text().equals(FELLOW))) {
+        if (known != null && !known.friend && letter.group() == null && letter.kind() != Letter.Kind.CALL && letter.kind() != Letter.Kind.REPORT && (letter.kind() == Letter.Kind.TEXT || !letter.text().equals(FELLOW))) {
             known.friend = peopleChanged = true;
             both.add(from);
         }
@@ -1318,11 +1349,11 @@ public final class Far {
             }
             default -> {
                 if (friend) {
-                    if (letter.kind() != Letter.Kind.REACTION) note(from, Letter.Kind.ARRIVED, List.of(letter.id()));
+                    if (!letter.kind().quiet()) note(from, Letter.Kind.ARRIVED, List.of(letter.id()));
                     game.execute(() -> ear.letter(letter, null, true));
                     return;
                 }
-                if (knows && letter.group() != null && letter.kind() != Letter.Kind.REACTION) note(from, Letter.Kind.ARRIVED, List.of(letter.id()));
+                if (knows && letter.group() != null && !letter.kind().quiet()) note(from, Letter.Kind.ARRIVED, List.of(letter.id()));
                 // The keys prove which account it is, but not what it's called.
                 name(from, name -> ear.letter(letter, name, false));
             }

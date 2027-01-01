@@ -325,6 +325,16 @@ final class Reel implements AutoCloseable {
             return count;
         }
 
+        /** Leaves out every second picture and shows the others twice as fast, for a time-lapse that has become too long. */
+        void thin() {
+            count = (count + 1) / 2;
+            for (int i = 0; i < count; i++) {
+                times[i] = times[i * 2] / 2;
+                sizes[i] = sizes[i * 2];
+                places[i] = places[i * 2];
+            }
+        }
+
         /** After the last picture. Both ears after one another. */
         void sound(short[] samples, int count) throws IOException {
             for (int from = 0; from < count; from += CHUNK) {

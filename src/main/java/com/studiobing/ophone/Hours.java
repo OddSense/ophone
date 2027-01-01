@@ -150,7 +150,6 @@ final class Hours {
             if (length > 0) return start(length, part("label"));
         }
         if (is("(?:wake me(?: up)?|remind me|ping me|tell me) in (?<long>.+)") && length(part("long")) > 0) return start(length(part("long")), "");
-        if (is("remind me (?:to |about )?(?<label>.+?) in (?<long>.+)") && length(part("long")) > 0 || is("remind me in (?<long>.+?) (?:to |about )(?<label>.+)") && length(part("long")) > 0) return start(length(part("long")), part("label"));
         if (is("how (?:much time|long|much longer) (?:is |do i have |have i got )?(?:left|remaining|to go)?(?: (?:on|for|until|in) .*)?|(?:check|what is|how is|show)(?: on)?(?: the| my)? timers?(?: at| status)?") && (plain.contains("timer") || plain.endsWith("left") || plain.endsWith("to go"))) {
             if (clock.timers().isEmpty()) return Orders.Reply.say("no_timer");
             Clock.Timer first = clock.timers().getFirst();
@@ -237,7 +236,7 @@ final class Hours {
     // ---------------------------------------------------------------- the calendar
 
     /** The day somebody means and what's left of the words, or today's. */
-    private record On(@Nullable LocalDate day, String rest) {
+    record On(@Nullable LocalDate day, String rest) {
         static On of(String text, LocalDate today) {
             LocalDate day = null;
             if (text.matches(".*\\btomorrow\\b.*")) day = today.plusDays(1);
@@ -265,8 +264,7 @@ final class Hours {
             String what = first.event().name() + ", " + Calendar.when(first, now);
             return all.size() == 1 ? new Orders.Reply(what + ".", null) : Orders.Reply.say("events", all.size(), what);
         }
-        if (!is("remind me (?:to |about |that )?(?<what>.+?) (?<when>(?:today|tomorrow|tonight|at|on|this|next|" + String.join("|", DAYS) + ")\\b.*)") && !is("remind me (?<when>(?:today|tomorrow|tonight|at|on|this|" + String.join("|", DAYS) + ")\\b.*?) (?:to|about|that) (?<what>.+)")
-            && !is("(?:add|put|schedule|create)(?: an event)?(?: called| for)? (?<what>.+?)(?: (?:to|on|in) (?:my |the )?(?:calendar|schedule))? (?<when>(?:today|tomorrow|tonight|at|on|this|next|" + String.join("|", DAYS) + ")\\b.*)")) {
+        if (!is("(?:add|put|schedule|create)(?: an event)?(?: called| for)? (?<what>.+?)(?: (?:to|on|in) (?:my |the )?(?:calendar|schedule))? (?<when>(?:today|tomorrow|tonight|at|on|this|next|" + String.join("|", DAYS) + ")\\b.*)")) {
             return is("(?:make|create|add|new)(?: an?| my)?(?: new)? (?:calendar )?event") ? event() : null;
         }
         String what = part("what").replaceFirst(" (?:to|on|in) (?:my |the )?(?:calendar|schedule)$", "");
@@ -300,6 +298,10 @@ final class Hours {
 
     /** As it was said, with its capitals, and a large one in front. */
     private String big(String what) {
+        return big(what, said);
+    }
+
+    static String big(String what, String said) {
         if (what.isEmpty()) return "";
         int at = said.toLowerCase(java.util.Locale.ROOT).indexOf(what);
         String text = at < 0 ? what : said.substring(at, at + what.length());

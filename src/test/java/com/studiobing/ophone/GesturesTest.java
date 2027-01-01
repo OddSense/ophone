@@ -249,7 +249,12 @@ class GesturesTest {
         for (int i = 0; i < 400; i++) phone.atlas.tick(client);
         phone.open(App.MAPS);
         finger.close();
-        finger.draw("nether");
+        // The map is made on the side.
+        finger.pause(1500);
+        BufferedImage caves = finger.draw("nether");
+        int white = 0;
+        for (int x = 1200; x < 1700; x += 10) for (int y = 500; y < 1300; y += 10) if ((caves.getRGB(x, y) & 0xF0F0F0) == 0xF0F0F0) white++;
+        assertTrue(white < 400, "the caves are on the map: " + white);
         Stage.leave();
         Studio.behind = null;
     }

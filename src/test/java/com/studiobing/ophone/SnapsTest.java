@@ -52,8 +52,8 @@ class SnapsTest {
         shots.large("screenshot");
         Path newest = phone.photos.pictures().getFirst();
         BufferedImage image = javax.imageio.ImageIO.read(newest.toFile());
-        assertEquals(Snaps.WIDE, image.getWidth());
-        assertEquals(Snaps.HIGH, image.getHeight());
+        assertEquals(1080, image.getWidth());
+        assertEquals(2340, image.getHeight());
         assertEquals(255, image.getRGB(3, 3) >>> 24);
         java.nio.file.Files.copy(newest, Path.of(System.getProperty("pictures", System.getProperty("java.io.tmpdir")), "snaps-saved.png"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         assertTrue(phone.photos.facts.of(newest).screen);

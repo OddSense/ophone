@@ -77,7 +77,7 @@ final class Easel implements AutoCloseable {
         }
         float scale = (float) width / Canvas.WIDTH;
         parts.clear();
-        Pose pose = new Pose((Pose.WIDTH / 2F - Canvas.X) * scale, (Pose.HEIGHT / 2F - Canvas.Y) * scale, scale, 0, 0, 0);
+        Pose pose = new Pose((Pose.MIDDLE_X - Canvas.X) * scale, (Pose.MIDDLE_Y - Canvas.Y) * scale, scale, 0, 0, 0);
         Canvas canvas = new Canvas(new Paint(parts::add, pose, 1), null);
         // The picture has no round corners.
         canvas.window(Canvas.Y, Canvas.BOTTOM, 0);

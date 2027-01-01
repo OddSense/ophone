@@ -57,6 +57,7 @@ final class EventTray {
     /** How far the wheels are open. */
     private float room;
     private boolean asks;
+    private final Bloom bloom = new Bloom();
     /** What's being changed, or null for a new one, and what it's going to be. */
     private Calendar.@Nullable One of;
     private Calendar.Event wanted = new Calendar.Event();
@@ -315,7 +316,7 @@ final class EventTray {
             dates.gone();
             times.gone();
             slide.draw(c, () -> part(c, was, seconds), () -> part(c, now, seconds));
-            if (asks) Pieces.menu(c, List.of(new Pieces.Choice(null, Canvas.say("only_this_event"), false, this::once), new Pieces.Choice(null, Canvas.say("all_future_events"), false, this::onward)), Canvas.RIGHT - 50, Tray.LINE + 6, 46, () -> asks = false);
+            if (bloom.go(asks)) Pieces.menu(c, bloom, Bloom.Plate.disc(Canvas.RIGHT - 9, Tray.LINE, Pieces.BUTTON), List.of(new Pieces.Choice(null, Canvas.say("only_this_event"), false, this::once), new Pieces.Choice(null, Canvas.say("all_future_events"), false, this::onward)), Canvas.RIGHT - 50, Tray.LINE + 6, 46, () -> asks = false);
         });
     }
 

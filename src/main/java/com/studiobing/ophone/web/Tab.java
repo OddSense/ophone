@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
 
 /** One site, open in Chrome the size of a phone. */
 final class Tab implements Chrome.Events {
-    /** In the website's own measure, where text is made for a phone this wide. */
+    /** The usual ones: {@link Web#WIDTH}. */
     static final int WIDTH = 414, HEIGHT = 805, LONG = 897;
     private static final float STEP = 0.25F;
     private static final int STEPS = 2;
@@ -130,7 +130,7 @@ final class Tab implements Chrome.Events {
         send("Runtime.addBinding", "name", "phoneMic");
         send("Page.addScriptToEvaluateOnNewDocument", "source", MEDIA);
         if (site.music()) send("Page.addScriptToEvaluateOnNewDocument", "source", SONGS);
-        if (site == Site.DISCORD) {
+        if (site.tells()) {
             send("Runtime.addBinding", "name", "phoneNote");
             send("Page.addScriptToEvaluateOnNewDocument", "source", NOTES);
         }
@@ -147,7 +147,7 @@ final class Tab implements Chrome.Events {
     private void size() {
         // As many pixels as the glass has, however much of the site is on it.
         send("Emulation.setDeviceMetricsOverride", "width", Math.round(width() * zoom()), "height", Math.round(height() * zoom()),
-            "deviceScaleFactor", Chrome.SHARPNESS * finer() / zoom(), "mobile", !computer);
+            "deviceScaleFactor", Web.sharpness * finer() / zoom(), "mobile", !computer);
     }
 
     /** How much more of the site fits on the glass. As a computer Uber Eats needs the room. */
@@ -168,7 +168,7 @@ final class Tab implements Chrome.Events {
     /** @param pixels how many of the window's the long side of the glass has */
     void fine(float pixels) {
         // In steps, so nothing changes while the phone is still moving. More than this, and there'd be fewer pictures each second.
-        float now = Math.clamp((float) Math.ceil(pixels / (LONG * Chrome.SHARPNESS) * 4 - 0.1F) / 4, 1, 1.5F);
+        float now = Math.clamp((float) Math.ceil(pixels / (Web.LONG * Web.sharpness) * 4 - 0.1F) / 4, 1, 1.5F);
         if (now == fine) return;
         fine = now;
         had = -1;
@@ -180,11 +180,18 @@ final class Tab implements Chrome.Events {
 
     /** Of the glass. The page is larger by the site's zoom. */
     int width() {
-        return sideways ? LONG : WIDTH;
+        return sideways ? Web.LONG : Web.WIDTH;
     }
 
     int height() {
-        return sideways ? WIDTH : site.height();
+        return sideways ? Web.TALL : site.height();
+    }
+
+    /** As large as the phone is now. */
+    void fit() {
+        had = -1;
+        size();
+        if (shown) stream();
     }
 
     /** Lies down or stands up, by what the site shows and where it is. */
@@ -389,7 +396,7 @@ final class Tab implements Chrome.Events {
         wanted.add("permission", json("name", "microphone"));
         chrome.send(null, "Browser.setPermission", wanted).whenComplete((done, error) -> {
             if (error != null) Web.LOG.warn("oPhone couldn't change who may use the microphone", error);
-            helper("mic(" + yes + ")");
+            helper("mic(" + yes + "," + Web.which() + ")");
         });
     }
 
@@ -510,7 +517,7 @@ final class Tab implements Chrome.Events {
     private void stream() {
         send("Page.stopScreencast");
         // Sharp enough to read, and small enough to unpack 30 times a second.
-        float sharp = Chrome.SHARPNESS * finer();
+        float sharp = Web.sharpness * finer();
         send("Page.startScreencast", "format", "jpeg", "quality", 85, "maxWidth", Math.round(width() * sharp), "maxHeight", Math.round(height() * sharp));
     }
 
@@ -518,13 +525,13 @@ final class Tab implements Chrome.Events {
     void hide() {
         shown = false;
         // A call goes on, like on every phone. Anything else has no reason to listen while it's closed.
-        if (site != Site.DISCORD) {
+        if (!site.tells()) {
             stop(Web.Wish.MICROPHONE);
             stop(Web.Wish.CAMERA);
         }
         // Nobody's on camera with the app closed.
         else if (filming) film("");
-        if ((!listening || site != Site.DISCORD) && !sings()) awake(false);
+        if ((!listening || !site.tells()) && !sings()) awake(false);
         send("Page.stopScreencast");
         send("Emulation.setFocusEmulationEnabled", "enabled", false);
     }
@@ -590,7 +597,12 @@ final class Tab implements Chrome.Events {
         return object;
     }
 
-    private static final String HELPER = read("page.js"), NOTES = read("notes.js"), MEDIA = read("media.js"), SONGS = read("songs.js"), SHARP = read("sharp.js");
+    private static final String HELPER = read("page.js"), NOTES = read("notes.js"), MEDIA = hearing("media.js"), SONGS = read("songs.js"), SHARP = read("sharp.js");
+
+    /** One that opens the microphone. */
+    static String hearing(String name) {
+        return read(name).replace("/*HEAR*/", read("hear.js"));
+    }
 
     static String read(String name) {
         try (InputStream in = Tab.class.getResourceAsStream("/assets/ophone/web/" + name)) {

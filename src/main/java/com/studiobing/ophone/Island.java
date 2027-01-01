@@ -78,7 +78,14 @@ final class Island {
     }
 
     /** The bare pill, one with something on both sides, and how far from the top it is. */
-    private static final float SMALL = 21, WIDE = 30.5F, HIGH = 6.6F, UP = 2.6F, LARGE = Canvas.WIDTH - 5;
+    private static final float WIDE = 30.5F;
+    static final float SMALL = 21, HIGH = 6.6F, UP = 2.6F;
+    private static float LARGE;
+
+    static {
+        Canvas.fit(() -> LARGE = outer() ? Canvas.WIDTH - 21 : Math.min(Canvas.WIDTH - 5, 92));
+    }
+
     /** How far to the right of the middle the camera is. */
     private static final float LENS = 6.9F;
     private static final int SHOWN = 1700, OPENED = 700, HOLD = 330;
@@ -160,22 +167,110 @@ final class Island {
         open = null;
     }
 
-    /** Below this, nothing of it is in the way. */
-    float bottom() {
-        return Canvas.Y + UP + size[1];
+    private Handset.Front front() {
+        return phone.look().front();
     }
 
-    /** Everything between those belongs to it. */
+    /** Below this, nothing of it is in the way. */
+    float bottom() {
+        return front() == Handset.Front.ISLAND ? Canvas.Y + UP + size[1] : pill[2] > 0 ? pill[1] + pill[3] : Canvas.Y;
+    }
+
+    /** Everything between those belongs to it, or to whatever else is cut out of the glass. */
     float left() {
-        return Canvas.MIDDLE - size[0] / 2;
+        return switch (front()) {
+            case ISLAND -> Canvas.MIDDLE - size[0] / 2;
+            case NOTCH -> Canvas.MIDDLE - Bezel.notch(phone.look().handset) / 2;
+            default -> Canvas.RIGHT;
+        };
     }
 
     float right() {
-        return Canvas.MIDDLE + size[0] / 2 + beside * (HIGH + 1.2F);
+        return switch (front()) {
+            case ISLAND -> Canvas.MIDDLE + size[0] / 2 + beside * (HIGH + 1.2F);
+            case NOTCH -> Canvas.MIDDLE + Bezel.notch(phone.look().handset) / 2;
+            default -> Canvas.X;
+        };
     }
 
     boolean has(float x, float y) {
-        return Math.abs(x - Canvas.MIDDLE) < size[0] / 2 + 1 && y < bottom() + 1;
+        if (front() == Handset.Front.ISLAND) return Math.abs(x - Canvas.MIDDLE) < size[0] / 2 + 1 && y < bottom() + 1;
+        return pill[2] > 0 && x > pill[0] - 1 && x < pill[0] + pill[2] + 1 && y > pill[1] - 2 && y < pill[1] + pill[3] + 1;
+    }
+
+    // ---------------------------------------------------------------- the ones without an island
+
+    /** Where the small thing is that's around the clock while something goes on, or the open one: left, top, how wide, how high. */
+    private final float[] pill = new float[4];
+
+    /** What goes on right now, for whoever shows the clock. */
+    private @Nullable Live first;
+
+    /** How wide the clock is with everything around it, or 0 if there's only the clock. The one with a notch has no room for more than a small picture. */
+    float room(Canvas c, float clock) {
+        if (first == null || open != null) return 0;
+        return front() == Handset.Front.NOTCH ? clock + 6.4F : clock + 8.6F + first.room(c);
+    }
+
+    /** Draws that, with room for the clock in it. @return where the clock starts */
+    float around(Canvas c, float x, float y, float wide) {
+        Live live = first;
+        float high = 5.6F, top = y - high / 2;
+        pill[0] = x;
+        pill[1] = top;
+        pill[2] = wide;
+        pill[3] = high;
+        c.spot(x, top - 1, wide, high + 2, () -> live.tap(phone));
+        c.box(x, top, wide, high, high / 2, 0xFF1C1C1F);
+        live.lead(c, x + 1.1F, y - 1.9F, 3.8F);
+        if (front() != Handset.Front.NOTCH) live.trail(c, x + wide - 1.6F, y - 2.1F, 4.2F);
+        return x + 5.4F;
+    }
+
+    /** Whether it's the outer screen of one that opens, where the camera and the clock have a strip for themselves. */
+    private static boolean outer() {
+        return Canvas.WIDTH == Handset.DUO.size.glass();
+    }
+
+    /** Everything about what goes on comes down from the top, and so does what's new about the phone. */
+    private void drop(Canvas c, float seconds, boolean locked) {
+        Handset what = phone.look().handset;
+        boolean notch = front() == Handset.Front.NOTCH;
+        if (notch) Bezel.notch(c, what);
+        else if (front() == Handset.Front.HOLE) Bezel.hole(c);
+        float top = Canvas.Y + (notch ? Bezel.NOTCH + 1 : UP), text = news == null ? 0 : c.boldWidth(news.text) * 0.36F, wide = open != null ? open.wide() : news != null ? text + 9.4F : WIDE, high = open != null ? open.high() : news != null ? HIGH : 0;
+        spring(0, wide, seconds);
+        spring(1, high, seconds);
+        float w = size[0], h = Math.max(0, size[1]), x = (outer() && !locked && !since(unlocked, OPENED) ? Shade.CARD_X + Shade.CARD_WIDE / 2 : Canvas.MIDDLE) - w / 2, y = top - Math.max(0, HIGH - h), round = Math.min(h / 2, open == null ? 9 : open.round());
+        if (h > 0.6F) c.box(x, y, w, h, round, news != null && open == null ? 0xF01C1C1F : Canvas.BLACK);
+        if (open != null) {
+            pill[0] = x;
+            pill[1] = y;
+            pill[2] = w;
+            pill[3] = h;
+        }
+        if (open != null && h > open.high() * 0.72F && w > open.wide() * 0.9F) {
+            Live live = open;
+            if (!live.free()) c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, this::shut);
+            c.spot(x, y, w, h, () -> {
+                if (!live.free()) shut();
+                live.tap(phone);
+            });
+            live.large(c, x, y, w, h);
+        } else if (open == null && news != null && h > HIGH * 0.8F) {
+            c.mark(news.mark, x + 2, y + (h - 4.2F) / 2, 4.2F, news.color);
+            c.bold(news.text, x + 7.4F, y + h / 2 - 1.25F, 0.36F, news.color);
+        } else if (open == null && news == null && (locked || since(unlocked, OPENED))) {
+            float part = Math.min(1, (Util.getMeasuringTimeMs() - unlocked) / 220F);
+            c.mark(locked ? Canvas.Mark.LOCK : Canvas.Mark.UNLOCK, Canvas.MIDDLE - 2.4F, top + (notch ? 0 : 0.4F) - (locked ? 0 : (float) Math.sin(part * Math.PI) * 0.7F), 4.8F, Canvas.WHITE);
+        }
+        if (!dots()) return;
+        // Next to what's on the right, or to the camera itself.
+        float at = notch ? right() + 2 : Canvas.RIGHT - 3, down = Canvas.Y + (notch ? 1.9F : 2.2F);
+        if (front() == Handset.Front.HOLE) at = Canvas.RIGHT - Bezel.HOLE_X - Bezel.HOLE - 2;
+        if (front() == Handset.Front.HOLE) down = Canvas.Y + Bezel.HOLE_Y;
+        c.disc(at, down, 0.75F, sees() ? 0xFF30D158 : 0xFFFF9F0A);
+        phone.films.seen();
     }
 
     private static boolean since(long when, int howLong) {
@@ -185,7 +280,7 @@ final class Island {
     /** @param locked whether the phone waits to be unlocked, which it shows here */
     void draw(Canvas c, float seconds, boolean locked, @Nullable Page page) {
         List<Live> on = new ArrayList<>();
-        for (Live live : lives) if (live.on() && !live.seen(page)) on.add(live);
+        for (Live live : lives) if (live.on() && !live.seen(page) && !(locked && phone.goings.carded(live))) on.add(live);
         // What's open is in front of everything else that's on.
         if (open != null && !open.stays()) shut();
         if (open != null) {
@@ -194,14 +289,22 @@ final class Island {
         }
         Live first = on.isEmpty() ? null : on.getFirst(), second = on.size() > 1 ? on.get(1) : null;
         if (news != null && !since(news.since, SHOWN)) news = null;
+        // The pill never gets wider than the phone.
+        String told = news == null ? "" : c.boldFit(news.text, 0.36F, Canvas.WIDTH / 2 - LENS - 7);
         boolean lock = locked || since(unlocked, OPENED);
         if (pressed != 0 && !since(pressed, HOLD) && first != null && first.high() > 0 && news == null) {
             show(first);
             pressed = 0;
         }
+        this.first = news != null || lock ? null : first;
+        if (front() != Handset.Front.ISLAND) {
+            if (open == null && this.first == null) pill[2] = 0;
+            drop(c, seconds, locked);
+            return;
+        }
         boolean both = news != null || lock || first != null;
-        // The camera stays between both sides, so what's on the right starts after it, and after the light of somebody who listens or looks.
-        float needs = (dots() ? 0.8F : 0) + (news != null ? c.boldWidth(news.text) * 0.36F : first != null ? first.room(c) : 0);
+        // The camera stays between both sides, so what's on the right starts after it.
+        float needs = (news != null ? c.boldWidth(told) * 0.36F : first != null ? first.room(c) : 0);
         float wide = open != null ? open.wide() : both ? Math.max(WIDE, 2 * (LENS + 2.4F + needs + 1.9F)) : SMALL, high = open != null ? open.high() : HIGH;
         // A finger on it makes it a little larger, so it can be felt.
         if (open == null && both && c.mouse != null && has(c.mouse.x, c.mouse.y)) {
@@ -243,7 +346,7 @@ final class Island {
         float in = x + 1.6F, line = y + (h - 4.2F) / 2, end = x + w - 1.7F;
         if (news != null) {
             c.mark(news.mark, in, line, 4.2F, news.color);
-            c.boldRight(news.text, end, y + h / 2 - 1.25F, 0.36F, news.color);
+            c.boldRight(told, end, y + h / 2 - 1.25F, 0.36F, news.color);
         } else if (lock) {
             float part = Math.min(1, (Util.getMeasuringTimeMs() - unlocked) / 220F);
             c.mark(locked ? Canvas.Mark.LOCK : Canvas.Mark.UNLOCK, in, line - (locked ? 0 : (float) Math.sin(part * Math.PI) * 0.7F), 4.2F, Canvas.WHITE);
@@ -281,13 +384,13 @@ final class Island {
     }
 
     private boolean sees() {
-        return phone.web.filming() || phone.calls.state() == Calls.State.TALKING && phone.calls.shown() != Calls.Shows.NOTHING || phone.films.filming() || phone.air.films();
+        return phone.page() instanceof Through camera && camera.sees() && phone.used() && !phone.locked() || phone.web.filming() || phone.calls.state() == Calls.State.TALKING && phone.calls.shown() != Calls.Shows.NOTHING || phone.films.filming() || phone.air.films();
     }
 
-    /** Right next to the camera, whatever else is there. */
+    /** On the inner side of the camera, whatever else is there, and never on its glass. */
     private void dot(Canvas c, float y) {
         if (!dots()) return;
-        c.disc(Canvas.MIDDLE + SMALL / 2 - 2.2F, y + HIGH / 2, 0.75F, sees() ? 0xFF30D158 : 0xFFFF9F0A);
+        c.disc(Canvas.MIDDLE + LENS - 1.95F - 1.6F, y + HIGH / 2, 0.75F, sees() ? 0xFF30D158 : 0xFFFF9F0A);
         phone.films.seen();
     }
 
@@ -302,7 +405,7 @@ final class Island {
         float far = (ALONE / 2 + SIDE) * scale;
         Canvas c = new Canvas(new Paint(context, new Pose(side < 0 ? far : width - far, height - (HIGH / 2 + SIDE) * scale, scale, 0, 0, 0)), null);
         // Its middle is the middle of the phone that isn't there.
-        float x = Pose.WIDTH / 2F - ALONE / 2, y = Pose.HEIGHT / 2F - HIGH / 2;
+        float x = Pose.MIDDLE_X - ALONE / 2, y = Pose.MIDDLE_Y - HIGH / 2;
         c.box(x, y, ALONE, HIGH, HIGH / 2, Canvas.BLACK);
         live.lead(c, x + 2, y + 1.2F, 4.2F);
         live.trail(c, x + ALONE - 2.4F, y + 1.2F, 4.2F);

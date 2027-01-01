@@ -21,7 +21,8 @@ import java.util.concurrent.Executors;
  */
 final class Retouch {
     enum Mode {
-        ADJUST(Canvas.Mark.OPTIONS), FILTERS(Canvas.Mark.FILTER), CROP(Canvas.Mark.CROP);
+        /** Only for a portrait. */
+        PORTRAIT(Canvas.Mark.CUBE), ADJUST(Canvas.Mark.OPTIONS), FILTERS(Canvas.Mark.FILTER), CROP(Canvas.Mark.CROP);
 
         final Canvas.Mark mark;
 
@@ -56,7 +57,15 @@ final class Retouch {
     /** Where the row of knobs or filters is on its way to the one that's chosen. */
     private float row;
     private Shape shape = SHAPES[0];
+    /** How it was taken if it's a portrait, and what changes that. */
+    private final @Nullable Portrait portrait;
+    private final LightWheel wheel = new LightWheel();
+    private final Opening opening = new Opening();
 
+    /** What it was made of. The soft one is only made again when that's what has changed. */
+    private @Nullable Depth depth;
+    private @Nullable NativeImage soft;
+    private Portrait.@Nullable Style softness;
     private @Nullable NativeImage source;
     private final Slate proof = new Slate();
     private final Slate[] looks = new Slate[Grade.Filter.values().length];
@@ -81,6 +90,8 @@ final class Retouch {
         edit = known == null ? new Edit() : known.copy();
         first = edit.copy();
         history.add(edit.copy());
+        portrait = phone.photos.facts.of(photo).portrait;
+        if (portrait != null) mode = Mode.PORTRAIT;
         phone.photos.original(photo, WIDTH, image -> {
             if (closed || image == null) {
                 if (image != null) image.close();
@@ -97,7 +108,40 @@ final class Retouch {
         closed = true;
         proof.close();
         for (Slate one : looks) if (one != null) one.close();
-        if (!busy && source != null) source.close();
+        if (!busy) let();
+    }
+
+    private void let() {
+        if (source != null) source.close();
+        if (soft != null) soft.close();
+        source = soft = null;
+    }
+
+    private Portrait.Style style(Edit of) {
+        return of.portrait != null ? of.portrait : portrait == null ? Portrait.Style.USUAL : portrait.style();
+    }
+
+    private void style(Portrait.Style to) {
+        // The way it was taken is no change.
+        edit.portrait = portrait == null || to.equals(portrait.style()) ? null : to;
+    }
+
+    /** What the other changes start from. It's only called on the thread for that. */
+    private NativeImage base(NativeImage sharp, Edit how) {
+        Portrait.Style style = style(how);
+        if (portrait == null || !style.on()) return sharp;
+        if (depth == null) {
+            Depth read = phone.photos.depth(photo);
+            // Each number of it is still a real distance, only fewer of them.
+            depth = read == null ? null : read.fit(sharp.getWidth(), sharp.getHeight());
+        }
+        if (depth == null) return sharp;
+        if (soft == null || !style.equals(softness)) {
+            if (soft != null) soft.close();
+            soft = Bokeh.make(sharp, depth, portrait, style);
+            softness = style;
+        }
+        return soft;
     }
 
     private void leave() {
@@ -115,10 +159,11 @@ final class Retouch {
 
     /** Every filter on a very small one of it. */
     private void looks(NativeImage image) {
-        NativeImage small = Photos.shrink(image, 90);
         Grade.Filter[] all = Grade.Filter.values();
+        Edit how = edit.copy();
         busy = true;
         WORK.execute(() -> {
+            NativeImage small = Photos.shrink(base(image, how), 90);
             List<NativeImage> done = new ArrayList<>();
             for (Grade.Filter filter : all) {
                 NativeImage one = new NativeImage(small.getWidth(), small.getHeight(), false);
@@ -144,7 +189,7 @@ final class Retouch {
 
     private void free() {
         busy = false;
-        if (closed && source != null) source.close();
+        if (closed) let();
     }
 
     /** What should be on the glass now. While it's cut, all of it shows. */
@@ -164,7 +209,7 @@ final class Retouch {
         busy = true;
         NativeImage of = source;
         WORK.execute(() -> {
-            NativeImage image = want.make(of);
+            NativeImage image = want.make(base(of, want));
             MinecraftClient.getInstance().execute(() -> {
                 if (!closed) {
                     proof.put(image);
@@ -202,6 +247,7 @@ final class Retouch {
         edit.top = copy.top;
         edit.right = copy.right;
         edit.bottom = copy.bottom;
+        edit.portrait = copy.portrait;
     }
 
     private void save() {
@@ -278,7 +324,11 @@ final class Retouch {
         last.set(at);
         moved = false;
         pressed = net.minecraft.util.Util.getMeasuringTimeMs();
-        if (at.y > RULER - 5.5F && mode != Mode.FILTERS) {
+        if (mode == Mode.PORTRAIT && at.y > NAME + 2) {
+            grab = Opening.has(at, RULER) ? Grab.RULER : Grab.CHOICES;
+            if (grab == Grab.RULER) opening.down(style(edit).f());
+            else wheel.down();
+        } else if (at.y > RULER - 5.5F && mode != Mode.FILTERS) {
             grab = Grab.RULER;
             from = mode == Mode.CROP ? edit.lean : edit.grade.get(knob);
         } else if (at.y > NAME + 2 && mode != Mode.CROP) {
@@ -308,6 +358,15 @@ final class Retouch {
         if (!moved && at.distance(start) > 1.5F) moved = true;
         if (!moved) return;
         float right = at.x - start.x;
+        if (mode == Mode.PORTRAIT && (grab == Grab.RULER || grab == Grab.CHOICES)) {
+            if (grab == Grab.CHOICES) {
+                Portrait.Light light = wheel.drag(right);
+                if (portrait.person()) style(style(edit).light(light).on(true));
+            }
+            else style(style(edit).f(opening.drag(right)).on(true));
+            last.set(at);
+            return;
+        }
         switch (grab) {
             case RULER -> {
                 if (mode == Mode.CROP) edit.lean = Math.clamp(Math.round((from - right / TICK) * 2) / 2F, -45, 45);
@@ -366,6 +425,13 @@ final class Retouch {
         Grab was = grab;
         grab = Grab.NOTHING;
         before = false;
+        if (mode == Mode.PORTRAIT) {
+            Portrait.Style style = style(edit);
+            if (was == Grab.CHOICES && portrait.person()) style(style.light(wheel.up(at, style.light())).on(true));
+            else if (was == Grab.CHOICES) wheel.up(at, style.light());
+            if (was != Grab.PICTURE) done();
+            return;
+        }
         if (was == Grab.CHOICES) {
             float step = mode == Mode.ADJUST ? KNOB : FILTER + 1.4F;
             choose(moved ? Math.round(row) : Math.round(row + (at.x - Canvas.MIDDLE) / step), !moved);
@@ -395,7 +461,10 @@ final class Retouch {
 
     void wheel(Vector2f at, double down) {
         if (menu.isOpen() || saving) return;
-        if (mode == Mode.CROP) edit.lean = Math.clamp(edit.lean - (float) down * 0.5F, -45, 45);
+        if (mode == Mode.PORTRAIT) {
+            Portrait.Style style = style(edit);
+            if (Math.abs(down) > 0.3) style((Opening.has(at, RULER) || !portrait.person() ? style.f(Opening.next(style.f(), down > 0 ? 1 : -1)) : style.light(LightWheel.next(style.light(), down > 0 ? 1 : -1))).on(true));
+        } else if (mode == Mode.CROP) edit.lean = Math.clamp(edit.lean - (float) down * 0.5F, -45, 45);
         else if (mode == Mode.FILTERS) {
             if (Math.abs(down) > 0.4) choose(edit.grade.filter.ordinal() + (down > 0 ? 1 : -1), false);
             return;
@@ -417,6 +486,7 @@ final class Retouch {
         prove();
         picture(c);
         switch (mode) {
+            case PORTRAIT -> portrait(c, seconds);
             case ADJUST -> knobs(c, seconds);
             case FILTERS -> filters(c, seconds);
             case CROP -> crop(c);
@@ -530,9 +600,12 @@ final class Retouch {
     }
 
     private void modes(Canvas c) {
-        float part = 17, wide = part * Mode.values().length, x = Canvas.MIDDLE - wide / 2;
+        // The first one isn't there for every photo.
+        int skip = portrait == null ? 1 : 0, count = Mode.values().length - skip;
+        float part = count > 3 ? 15.6F : 17, wide = part * count, x = Canvas.MIDDLE - wide / 2;
         pane(c, x - 0.8F, KEYS - 6, wide + 1.6F, 12, PANE);
         for (Mode one : Mode.values()) {
+            if (one.ordinal() < skip) continue;
             boolean on = one == mode, lit = c.lit(c.spot(x, KEYS - 6, part, 12, () -> {
                 mode = one;
                 row = one == Mode.FILTERS ? edit.grade.filter.ordinal() : knob.ordinal() + 1;
@@ -548,6 +621,25 @@ final class Retouch {
 
     private void title(Canvas c, String text) {
         c.boldCentered(text, Canvas.MIDDLE, NAME, 0.36F, Canvas.SOFT);
+    }
+
+    /** The light and how soft it is, and whether it's a portrait at all. */
+    private void portrait(Canvas c, float seconds) {
+        Portrait.Style style = style(edit);
+        title(c, portrait.light(style).title());
+        if (portrait.person()) wheel.draw(c, style.light(), CHOICES, seconds, true);
+        opening.draw(c, style.f(), portrait.style().f(), RULER, seconds);
+        c.boldCentered(Portrait.label(style.f()), Canvas.MIDDLE, RULER - 6.2F, 0.34F, style.on() ? Canvas.YELLOW : Canvas.SOFT);
+        String text = Canvas.say("portrait_badge");
+        float size = 0.32F, wide = c.boldWidth(text) * size + 9, x = Canvas.MIDDLE - wide / 2, y = shown[1] + 5.4F;
+        boolean lit = c.lit(c.spot(x - 1, y - 4, wide + 2, 8, () -> {
+            style(style.on(!style.on()));
+            done();
+        }));
+        c.box(x, y - 2.8F, wide, 5.6F, 2.8F, style.on() ? lit ? 0xFFFFE34D : 0xFFFFD60A : lit ? LIT : 0xB3242427);
+        int color = style.on() ? Canvas.BLACK : Canvas.WHITE;
+        c.mark(Canvas.Mark.CUBE, x + 1.8F, y - 1.9F, 3.8F, color);
+        c.bold(text, x + 6.6F, y - 3.5F * size + 0.05F, size, color);
     }
 
     private void knobs(Canvas c, float seconds) {

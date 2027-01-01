@@ -16,7 +16,19 @@ repositories {
     }
 }
 
+configurations {
+    // What the window of the newest Minecraft is made of. A test has a small program that uses it in the same way.
+    window
+}
+
+def system = System.getProperty('os.name').toLowerCase().contains('mac') ? 'macos' : System.getProperty('os.name').toLowerCase().contains('win') ? 'windows' : 'linux'
+def chip = System.getProperty('os.arch').contains('aarch64') ? '-arm64' : ''
+
 dependencies {
+    ['lwjgl', 'lwjgl-sdl', 'lwjgl-opengl', 'lwjgl-openal'].each {
+        window("org.lwjgl:${it}:${project.sdl_version}") { transitive = false }
+        window("org.lwjgl:${it}:${project.sdl_version}:natives-${system}${chip}") { transitive = false }
+    }
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
@@ -26,6 +38,9 @@ dependencies {
     // Siri's ears: speech to text on the player's own computer, for Mac, Windows and Linux (whisper.cpp from Java, Apache 2.0).
     implementation("io.github.givimad:whisper-jni:${project.whisper_version}") { transitive = false }
     include("io.github.givimad:whisper-jni:${project.whisper_version}") { transitive = false }
+    // Only to know what's in it: the window library of the newest Minecraft, which the game on the phone brings along.
+    compileOnly("org.lwjgl:lwjgl-sdl:${project.sdl_version}") { transitive = false }
+    testCompileOnly("org.lwjgl:lwjgl-sdl:${project.sdl_version}") { transitive = false }
     testImplementation "net.fabricmc:fabric-loader-junit:${project.loader_version}"
 }
 
@@ -53,6 +68,7 @@ test {
     doFirst { where.mkdirs() }
     workingDir = where
     ['live', 'relays', 'download', 'pictures', 'behind', 'skin', 'only'].each { if (project.hasProperty(it)) systemProperty it, project.property(it) }
+    systemProperty 'window', configurations.window.asPath
     outputs.upToDateWhen { false }
     testLogging {
         events "failed"

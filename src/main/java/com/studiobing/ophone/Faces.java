@@ -96,6 +96,11 @@ final class Faces {
     private static final int LITTLE = 112, SHOWN = 80;
     static final Pattern FILE = Pattern.compile("[0-9a-f]{32}\\.png");
     java.nio.file.@Nullable Path folder;
+    /** The ones that others have chosen for themselves. */
+    @Nullable Profiles theirs;
+    /** What the ones of groups start with, and where they are, see {@link GroupPhotos}. */
+    static final String GROUP = "group-";
+    java.nio.file.@Nullable Path groups;
     /** What's on the graphics chip, the longest unused first. Null while it's being read. */
     private final Map<String, Photos.@Nullable Shown> photos = new java.util.LinkedHashMap<>(16, 0.75F, true);
     private final Map<String, Integer> strong = new HashMap<>();
@@ -120,11 +125,7 @@ final class Faces {
     }
 
     void forget(String name) {
-        strong.remove(name);
-        for (String key : new String[]{name, name + LITTLE}) {
-            Photos.Shown one = photos.remove(key);
-            if (one != null) MinecraftClient.getInstance().getTextureManager().destroyTexture(one.id());
-        }
+        drop(name);
         java.nio.file.Path file = folder.resolve(name);
         CompletableFuture.runAsync(() -> {
             try {
@@ -133,6 +134,15 @@ final class Faces {
                 OPhone.LOG.warn("oPhone couldn't delete a picture of a contact", e);
             }
         });
+    }
+
+    /** It may still be there, but nobody will look at it again. */
+    void drop(String name) {
+        strong.remove(name);
+        for (String key : new String[]{name, name + LITTLE}) {
+            Photos.Shown one = photos.remove(key);
+            if (one != null) MinecraftClient.getInstance().getTextureManager().destroyTexture(one.id());
+        }
     }
 
     /** Large, and a little one for lists, which would flicker otherwise. */
@@ -157,9 +167,11 @@ final class Faces {
     }
 
     private void read(String name) {
-        if (photos.containsKey(name)) return;
+        if (photos.containsKey(name) && photos.get(name) == null) return;
+        // One of the two can be gone on its own.
+        drop(name);
         photos.put(name, null);
-        java.nio.file.Path file = folder.resolve(name);
+        java.nio.file.Path file = groups != null && name.startsWith(GROUP) ? groups.resolve(name) : theirs != null && !FILE.matcher(name).matches() ? theirs.file(name) : folder.resolve(name);
         CompletableFuture.runAsync(() -> {
             try {
                 NativeImage image = Prints.image(Prints.read(java.nio.file.Files.readAllBytes(file), PHOTO));
@@ -253,7 +265,7 @@ final class Faces {
 
     /** The one they have until somebody chooses another one: what stands out the most about their skin. */
     int usual(Contacts.Contact who) {
-        return usual(who, who.photo);
+        return usual(who, photo(who));
     }
 
     int usual(Contacts.Contact who, @Nullable String photo) {
@@ -302,9 +314,15 @@ final class Faces {
         {44, 20, 4, 12, -8, 8}, {44, 36, 4, 12, -8, 8}, {36, 52, 4, 12, 4, 8}, {52, 52, 4, 12, 4, 8}, {20, 20, 8, 12, -4, 8}, {20, 36, 8, 12, -4, 8}
     };
 
+    /** The picture of them: the one that was chosen for them on this phone, or the one they have chosen themselves, or null for their skin. */
+    private @Nullable String photo(Contacts.Contact who) {
+        return who.photo != null || theirs == null ? who.photo : theirs.of(who);
+    }
+
     /** Head and shoulders in front of their color, like a photo of somebody. It's the same one everywhere, however small. */
     void portrait(Canvas c, Contacts.Contact who, float x, float y, float size) {
-        if (who.photo == null || !photo(c, who.photo, x, y, size)) portrait(c, who, x, y, size, color(who));
+        String photo = photo(who);
+        if (photo == null || !photo(c, photo, x, y, size)) portrait(c, who, x, y, size, color(who));
     }
 
     void portrait(Canvas c, Contacts.Contact who, float x, float y, float size, int color) {

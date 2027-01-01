@@ -1,6 +1,7 @@
 package com.studiobing.ophone;
 
 import com.studiobing.ophone.web.Web;
+import net.minecraft.block.Blocks;
 import net.minecraft.client.MinecraftClient;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
@@ -39,10 +40,10 @@ class MapTest {
     private BufferedImage draw(String name) throws Exception {
         BufferedImage image = null;
         // Its pieces are drawn in the background, and again once the ones next to them are there.
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < 9; i++) {
             PictureTest.set(phone, Phone.class, "lastDrawn", System.nanoTime());
             image = Studio.draw(W / 4, H / 4, 4, 0xFF7FA6C9, context -> phone.draw(context, -1, -1));
-            Thread.sleep(320);
+            Thread.sleep(180);
         }
         Studio.save(image, new File(folder, "phone-" + name + ".png"));
         return image;
@@ -124,7 +125,7 @@ class MapTest {
         stage.move(9000, 70, 9000, 0);
         phone.enter(temp.resolve("world"));
         phone.atlas.tick(client);
-        phone.atlas.picture(0, -1);
+        phone.atlas.region(0, -1);
         Thread.sleep(400);
         assertEquals(before, phone.atlas.show(18, -10));
 
@@ -132,6 +133,7 @@ class MapTest {
         phone.enter(temp.resolve("empty"));
         phone.open(App.MAPS);
         PictureTest.set(phone, Phone.class, "changed", -10_000L);
+        ((MapsPage) phone.page()).sheet.panel().stop = 0;
         BufferedImage paper = draw("map-empty");
         int white = 0, all = paper.getWidth() * paper.getHeight();
         for (int y = 0; y < paper.getHeight(); y += 4) for (int x = 0; x < paper.getWidth(); x += 4) if ((paper.getRGB(x, y) & 0xF8F8F8) == 0xF8F8F8) white++;
@@ -150,6 +152,55 @@ class MapTest {
         }
         System.out.println("saved: " + size / 1024 + " KB");
         assertTrue(size > 0);
+        Stage.leave();
+    }
+
+    /** One of each: what isn't a whole block is as large as it is, and everything can be told apart. */
+    @Test
+    void blocks() throws Exception {
+        Studio.open();
+        MinecraftClient client = MinecraftClient.getInstance();
+        TestWorld.putAny(net.minecraft.util.thread.ThreadExecutor.class, client, "tasks", new java.util.concurrent.ConcurrentLinkedQueue<>());
+        Stage stage = new Stage(null, false);
+        temp = Files.createTempDirectory("ophone-blocks");
+        Settings settings = new Settings(temp.resolve("ophone.json"));
+        phone = new Phone(settings, new Web(temp, settings, List.of()), new Photos(temp), new PictureTest.CallsPictures());
+        String[] rows = {"oak_planks spruce_planks birch_planks cherry_planks crimson_planks stone_bricks mossy_cobblestone bricks deepslate_tiles quartz_block bookshelf crafting_table furnace[facing=south] tnt melon",
+            "oak_stairs[facing=north] oak_stairs[facing=south] oak_stairs[facing=east] stone_slab stone_slab[type=top] oak_fence[east=true] oak_fence[east=true,west=true] oak_fence[west=true] cobblestone_wall iron_bars[east=true] iron_bars[west=true] ladder[facing=south] oak_door[facing=south] oak_trapdoor anvil",
+            "poppy dandelion blue_orchid oxeye_daisy oak_sapling red_mushroom torch lantern campfire brown_carpet red_carpet rail snow[layers=1] snow[layers=4] cactus",
+            "glass white_stained_glass red_stained_glass ice chest[facing=south] ender_chest red_bed[part=head] red_bed[part=foot] barrel[facing=up] hopper cauldron enchanting_table end_rod flower_pot potted_poppy",
+            "diamond_block gold_block iron_block emerald_block redstone_block coal_ore diamond_ore white_wool light_blue_wool pink_wool lime_concrete orange_terracotta magenta_glazed_terracotta sea_lantern hay_block",
+            "oak_leaves spruce_leaves cherry_leaves azalea_leaves oak_log oak_log[axis=x] birch_log pumpkin carved_pumpkin[facing=south] bee_nest[facing=south] sponge slime_block honey_block podzol mycelium"};
+        int ground = 100, left = 100, top = 100;
+        stage.move(left + 14, ground + 1, top + 8, 0);
+        for (int z = -4; z < rows.length * 3 + 4; z++) for (int x = -4; x < 34; x++) Stage.in(left + x, ground, top + z, Blocks.GRASS_BLOCK.getDefaultState());
+        for (int row = 0; row < rows.length; row++) {
+            String[] all = rows[row].split(" ");
+            for (int i = 0; i < all.length; i++) Stage.in(left + i * 2, ground + 1, top + row * 3, net.minecraft.command.argument.BlockArgumentParser.block(net.minecraft.registry.Registries.BLOCK, all[i], false).blockState());
+        }
+        phone.enter(temp.resolve("world"));
+        look(700);
+        PictureTest.set(phone, Phone.class, "where", Phone.Where.CLOSE);
+        PictureTest.set(phone, Phone.class, "locked", false);
+        for (String one : new String[]{"lift", "out", "close"}) PictureTest.set(phone, Phone.class, one, 1F);
+        phone.open(App.MAPS);
+        PictureTest.set(phone, Phone.class, "changed", -10_000L);
+        for (float zoom : new float[]{4, 2.3F}) {
+            BufferedImage image = null;
+            long start = System.nanoTime();
+            for (int i = 0, same = 0; same < 4; i++) {
+                image = Studio.draw(720, 1000, 1, 0xFFFFFFFF, context -> {
+                    Paint paint = new Paint(context, new Pose((Pose.WIDTH / 2F - Canvas.X) * 10, (Pose.HEIGHT / 2F - Canvas.Y) * 10, 10, 0, 0, 0));
+                    MapsPage.map(new Canvas(paint, null), phone.atlas, Canvas.X, Canvas.Y, 72, 100, 0, left + (zoom > 3 ? 8.5 : 14.5), top - ground + 6.5, zoom, 0);
+                    paint.finish();
+                });
+                Thread.sleep(60);
+                same = phone.atlas.tiles.busy == 0 ? same + 1 : 0;
+                if (same == 4) System.out.printf("zoom %.1f: all there after %d pictures, %.0f ms%n", zoom, i, (System.nanoTime() - start) / 1e6);
+            }
+            Studio.save(image, new File(folder, "map-blocks-" + zoom + ".png"));
+        }
+        phone.atlas.close();
         Stage.leave();
     }
 

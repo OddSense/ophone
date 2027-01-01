@@ -35,7 +35,9 @@ abstract class GameRendererMixin {
 
     @Inject(method = "renderWorld", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/WorldRenderer;render(Lnet/minecraft/client/util/memory/ObjectAllocator;Lnet/minecraft/client/render/RenderTickCounter;ZLnet/minecraft/client/render/Camera;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lorg/joml/Vector4f;Z)V", shift = At.Shift.AFTER), require = 0)
     private void ophone$shine(RenderTickCounter counter, CallbackInfo info) {
-        if (OPhone.phone() != null) OPhone.phone().beam.after();
+        if (OPhone.phone() == null) return;
+        OPhone.phone().beam.after();
+        OPhone.phone().world();
     }
 
     /** Never by leaving early with it, or the mods that zoom after this one would never get their turn. */

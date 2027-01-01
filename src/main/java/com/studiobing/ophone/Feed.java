@@ -136,6 +136,7 @@ final class Feed implements Cubit.Ear {
         this.account = account;
         Path messages = phone.settings.folder().resolve("messages");
         cubit = new Cubit(account, new Chats.Shelf(folder), new Chats.Shelf(messages), folder.resolve("mine"), this, MinecraftClient.getInstance()::execute, boss);
+        if (phone.profiles != null) phone.profiles.connect(account);
     }
 
     private void keep() {
@@ -177,10 +178,40 @@ final class Feed implements Cubit.Ear {
 
     /** What a report about a live begins with, as that isn't kept anywhere. */
     private static final String LIVE = "live ";
+    /** The same for the picture of a player, and whose it is in as few letters as possible. */
+    private static final String PHOTO = "photo ";
+    private static final int SHORT = 22;
+
+    private static String brief(UUID player) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(java.nio.ByteBuffer.allocate(16).putLong(player.getMostSignificantBits()).putLong(player.getLeastSignificantBits()).array());
+    }
+
+    /** Whose picture a report is about, or null if it's about something else. */
+    private static @Nullable UUID pictured(Bit report) {
+        String text = report.text();
+        if (!text.startsWith(PHOTO) || text.length() < PHOTO.length() + SHORT) return null;
+        try {
+            java.nio.ByteBuffer all = java.nio.ByteBuffer.wrap(Base64.getUrlDecoder().decode(text.substring(PHOTO.length(), PHOTO.length() + SHORT)));
+            return new UUID(all.getLong(), all.getLong());
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static String why(Bit report) {
+        String text = report.text();
+        return text.startsWith(LIVE) ? text.substring(LIVE.length()) : text.startsWith(PHOTO) && text.length() > PHOTO.length() + SHORT ? text.substring(PHOTO.length() + SHORT + 1) : text;
+    }
+
+    /** The picture that a player has chosen, if it's to be seen. */
+    @Nullable Bit photo(UUID player) {
+        Bit photo = phone.profiles.bit(player);
+        return photo == null || hides(photo) ? null : photo;
+    }
 
     /** What the reports about something say. */
     String reasons(String id) {
-        return reports.getOrDefault(id, Map.of()).values().stream().filter(one -> one.on() && !banned(one.player())).map(one -> one.text().startsWith(LIVE) ? one.text().substring(LIVE.length()) : one.text()).distinct()
+        return reports.getOrDefault(id, Map.of()).values().stream().filter(one -> one.on() && !banned(one.player())).map(Feed::why).distinct()
             .map(why -> Canvas.say("cubit.why." + (List.of("rude", "unsafe", "spam").contains(why) ? why : "other"))).collect(java.util.stream.Collectors.joining(", "));
     }
 
@@ -311,7 +342,15 @@ final class Feed implements Cubit.Ear {
 
     Person person(UUID player) {
         Person one = people.get(player);
-        return one != null ? one : new Person(player, player.equals(me()) ? account.name() : tagged.getOrDefault(player, ""), "");
+        if (one != null) return one;
+        String name = player.equals(me()) ? account.name() : tagged.get(player);
+        // A picture can be seen here of somebody who has never been in Cubit.
+        if (name == null) {
+            Contacts.Contact known = phone.contacts.of(player);
+            if (known == null) known = phone.roster.of(player);
+            name = known == null ? "" : known.name;
+        }
+        return new Person(player, name, "");
     }
 
     /** What players who aren't in Cubit are called, by the posts they can be seen in. Whoever is in it has said so themselves, and that counts more. */
@@ -478,6 +517,12 @@ final class Feed implements Cubit.Ear {
                 if (reported(id) == 0 || rule(id) != null) continue;
                 Bit bit = posts.containsKey(id) ? posts.get(id) : live(id);
                 if (bit == null) for (Map<String, Bit> one : comments.values()) if (one.containsKey(id)) bit = one.get(id);
+                // A picture only as long as it's still the same one.
+                if (bit == null) for (Bit report : reports.get(id).values()) {
+                    UUID player = pictured(report);
+                    Bit photo = player == null ? null : phone.profiles.bit(player);
+                    if (photo != null && photo.id().equals(id)) bit = photo;
+                }
                 if (bit != null && bit.on() && !banned(bit.player())) all.add(bit);
             }
             all.sort(Comparator.comparingInt((Bit bit) -> -reported(bit.id())).thenComparing(bit -> -bit.time()));
@@ -488,7 +533,7 @@ final class Feed implements Cubit.Ear {
     /** Reported ones that this phone only knows the numbers of. */
     List<String> unknown() {
         // There's nothing left to look at of a live that's over.
-        return reports.entrySet().stream().filter(one -> one.getValue().values().stream().noneMatch(report -> report.text().startsWith(LIVE))).map(Map.Entry::getKey)
+        return reports.entrySet().stream().filter(one -> one.getValue().values().stream().noneMatch(report -> report.text().startsWith(LIVE) || report.text().startsWith(PHOTO))).map(Map.Entry::getKey)
             .filter(id -> reported(id) > 0 && rule(id) == null && !posts.containsKey(id) && comments.values().stream().noneMatch(one -> one.containsKey(id))).toList();
     }
 
@@ -585,7 +630,8 @@ final class Feed implements Cubit.Ear {
         saved.away.add(bit.id());
         keep();
         version++;
-        if (able()) say(Bit.Kind.REPORT, bit.id(), null, true, bit.kind() == Bit.Kind.LIVE ? LIVE + why : why, null);
+        // A picture can also be seen without Cubit, and then it's only gone from this phone.
+        if (able() && phone.look().cubit) say(Bit.Kind.REPORT, bit.id(), null, true, bit.kind() == Bit.Kind.LIVE ? LIVE + why : bit.kind() == Bit.Kind.MEMBER ? PHOTO + brief(bit.player()) + " " + why : why, null);
     }
 
     void block(UUID player, boolean on) {
@@ -743,8 +789,8 @@ final class Feed implements Cubit.Ear {
 
     /** What's on the glass, so what's said about it stays up to date. */
     void watch(Collection<String> ids) {
-        // Whether somebody has reported a live has to be known before it's shown.
-        List<String> now = java.util.stream.Stream.concat(ids.stream(), lives.values().stream().map(Airing::bit).filter(this::alive).map(Bit::id)).distinct().sorted().toList();
+        // Whether somebody has reported a live has to be known before it's shown, and the same for pictures of players.
+        List<String> now = java.util.stream.Stream.of(ids.stream(), lives.values().stream().map(Airing::bit).filter(this::alive).map(Bit::id), phone.profiles.seen().stream()).flatMap(one -> one).distinct().sorted().toList();
         long time = System.currentTimeMillis();
         if (now.equals(watched) || time - asked < 700) return;
         watched = now;

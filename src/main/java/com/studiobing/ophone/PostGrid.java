@@ -5,10 +5,19 @@ import com.studiobing.ophone.far.Bit;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** Posts as small pictures, three next to each other. */
+/** Posts as small pictures, three next to each other, or more where there's room. */
 final class PostGrid {
-    private static final int ACROSS = 3;
-    static final float GAP = 0.8F, WIDE = (Canvas.WIDTH - (ACROSS - 1) * GAP) / ACROSS, TALL = WIDE * 4 / 3;
+    static final float GAP = 0.8F;
+    static int ACROSS;
+    static float WIDE, TALL;
+
+    static {
+        Canvas.fit(() -> {
+            ACROSS = Canvas.columns(3);
+            WIDE = (Canvas.WIDTH - (ACROSS - 1) * GAP) / ACROSS;
+            TALL = WIDE * 4 / 3;
+        });
+    }
 
     private PostGrid() {
     }

@@ -14,7 +14,7 @@ import java.util.List;
 final class CallsPage extends Page {
     private static final float ROW = 15.4F, SIDE = 4, BAR = Canvas.END - 13, HIGH = 12, INFO = 11;
 
-    private enum Tab { FAVORITES, RECENTS, CONTACTS }
+    private enum Tab { FAVORITES, RECENTS, CONTACTS, VOICEMAIL }
 
     /** Calls with the same player right after each other are one line. */
     private record Recent(Calls.Past last, int count) {
@@ -24,6 +24,7 @@ final class CallsPage extends Page {
     /** Whether somebody's being looked for, which is written where the tabs are. */
     private boolean looks;
     private final ContactsView view;
+    private final MailView mail;
     private List<Recent> recents = List.of();
     private Calls.@Nullable Past newest;
     /** Whoever the player wanted to call before there was a browser to do it with, and whether with pictures. */
@@ -34,6 +35,7 @@ final class CallsPage extends Page {
     CallsPage(Phone phone) {
         super(phone, App.CALLS);
         view = new ContactsView(phone);
+        mail = new MailView(phone, scroll);
         consent = new Consent(phone);
     }
 
@@ -42,12 +44,37 @@ final class CallsPage extends Page {
         phone.calls.looked();
         phone.notices.remove(App.CALLS);
         // Nobody has called yet, so there's nothing in the other list.
-        if (phone.calls.past().isEmpty()) tab = Tab.CONTACTS;
+        if (phone.calls.past().isEmpty() && tab == Tab.RECENTS) tab = Tab.CONTACTS;
+    }
+
+    @Override
+    void start(String how) {
+        if (!how.equals("voicemail")) return;
+        view.closed();
+        while (view.back()) continue;
+        choose(Tab.VOICEMAIL);
+    }
+
+    /** Goes to the voicemail and plays the first one. @return false if there's none */
+    boolean listen() {
+        start("voicemail");
+        return mail.play();
+    }
+
+    /** Whether somebody looks at the list of voicemail, and sees by themselves that there's a new one. */
+    boolean lists() {
+        return mails() && !mail.inside();
+    }
+
+    /** Whether the voicemail is what the finger is on. */
+    private boolean mails() {
+        return tab == Tab.VOICEMAIL && !view.inside() && !looks;
     }
 
     @Override
     void closed() {
         view.closed();
+        mail.rest();
         looks = false;
         waits = null;
         consent.close();
@@ -56,6 +83,7 @@ final class CallsPage extends Page {
     /** Asks for whatever a call still needs, or calls. */
     void call(String name, boolean video) {
         if (phone.calls.busy()) return;
+        phone.beep.hangUp();
         this.video = video;
         String trouble = phone.calls.trouble();
         if (trouble != null && !trouble.equals("no_connection")) waits = name;
@@ -86,7 +114,7 @@ final class CallsPage extends Page {
 
     /** Nothing but the call can be used while there's one. */
     private boolean calls() {
-        return phone.calls.state() != Calls.State.NONE;
+        return phone.calls.state() != Calls.State.NONE || phone.beep.on();
     }
 
     /** Whether something's in front of the lists. */
@@ -116,6 +144,7 @@ final class CallsPage extends Page {
             looks &= view.search.focused || !view.search.text.isEmpty() || view.colored();
             return true;
         }
+        if (mails() && mail.back()) return true;
         if (!looks) return false;
         looks = false;
         return true;
@@ -138,22 +167,37 @@ final class CallsPage extends Page {
 
     @Override
     boolean touches(Vector2f at) {
-        return !covered() && view.touches(at);
+        return !covered() && (mails() ? mail.touches(at) : view.touches(at));
     }
 
     @Override
     void down(Vector2f at) {
-        view.down(at);
+        held = mails();
+        if (held) mail.down(at);
+        else view.down(at);
     }
 
     @Override
     void drag(Vector2f at) {
-        view.drag(at);
+        if (held) mail.drag(at);
+        else view.drag(at);
     }
 
     @Override
     void up(Vector2f at) {
-        view.up(at);
+        if (held) mail.up(at);
+        else view.up(at);
+    }
+
+    /** Whether the finger went down on the voicemail. */
+    private boolean held;
+
+    /** The key at the end of a message, as on any telephone. */
+    @Override
+    boolean hears(String text) {
+        if (!text.equals("#") || !phone.beep.on()) return false;
+        phone.beep.hash();
+        return true;
     }
 
     @Override
@@ -163,14 +207,14 @@ final class CallsPage extends Page {
 
     @Override
     void slide(float by) {
-        if (covered()) return;
+        if (covered() || mails() && mail.covers()) return;
         if (view.inside() || tab == Tab.CONTACTS) view.slide(by);
         else super.slide(by);
     }
 
     @Override
     @Nullable Sheet sheet(Vector2f from, float down) {
-        return consent.isOpen() ? consent.sheet() : covered() ? null : view.sheet(from, down);
+        return consent.isOpen() ? consent.sheet() : covered() ? null : mails() ? mail.sheet(from, down) : view.sheet(from, down);
     }
 
     @Override
@@ -182,9 +226,13 @@ final class CallsPage extends Page {
         // Whoever called has given up.
         if (rung && !rings) consent.close();
         rung = rings;
-        if (calls()) call(c);
+        if (phone.beep.on() && !phone.calls.busy() && phone.beep.state() != Beep.State.ASKS) beep(c, seconds);
+        else if (calls()) call(c);
         else if (waits != null) browser(c);
-        else view.draw(c, () -> tabs(c));
+        else {
+            view.draw(c, () -> tabs(c, seconds));
+            if (mails()) mail.over(c, seconds);
+        }
         consent.draw(c, seconds);
     }
 
@@ -205,12 +253,17 @@ final class CallsPage extends Page {
         call(name, video);
     }
 
-    private void tabs(Canvas c) {
+    private void tabs(Canvas c, float seconds) {
         c.back();
+        if (tab == Tab.VOICEMAIL) {
+            mail.draw(c, seconds, BAR);
+            if (!mail.inside()) bar(c);
+            return;
+        }
         switch (tab) {
             case FAVORITES -> favorites(c);
             case RECENTS -> recents(c);
-            case CONTACTS -> view.list(c, Canvas.LARGE, BAR - 1);
+            default -> view.list(c, Canvas.LARGE, BAR - 1);
         }
         c.large(Canvas.say(key(tab)));
         if (tab == Tab.CONTACTS) c.titleButton(Canvas.Mark.PLUS, true, view::add);
@@ -222,6 +275,7 @@ final class CallsPage extends Page {
             case FAVORITES -> "favorites";
             case RECENTS -> "recents";
             case CONTACTS -> "contacts";
+            case VOICEMAIL -> "voicemail";
         };
     }
 
@@ -231,6 +285,7 @@ final class CallsPage extends Page {
 
     private void choose(Tab to) {
         if (tab == to) view.scroll.at = 0;
+        mail.rest();
         tab = to;
         scroll.at = 0;
         looks = false;
@@ -242,26 +297,28 @@ final class CallsPage extends Page {
         c.fade(Canvas.X, BAR - 9, Canvas.WIDTH, Canvas.BOTTOM - BAR + 9, 0, Canvas.BACK & 0xFFFFFF, Canvas.BACK & 0xFFFFFF | 0xB8000000, Canvas.BACK & 0xFFFFFF | 0xF0000000);
         c.spot(Canvas.X, BAR, Canvas.WIDTH, Canvas.BOTTOM - BAR, () -> {
         });
-        float wide = Canvas.WIDTH - 2 * SIDE;
+        float wide = Math.min(Canvas.WIDTH - 6, Canvas.TABS), x = Canvas.MIDDLE - wide / 2, right = x + wide;
         if (looks) {
-            ContactsPage.bar(c, view.search, Canvas.X + SIDE, BAR + 0.5F, wide - 13.5F, 11);
-            c.glassMark(Canvas.Mark.CROSS, Canvas.RIGHT - SIDE - 5.5F, BAR + 6, 11, () -> choose(Tab.CONTACTS));
+            ContactsPage.bar(c, view.search, x, BAR + 0.5F, wide - 13.5F, 11);
+            c.glassMark(Canvas.Mark.CROSS, right - 5.5F, BAR + 6, 11, () -> choose(Tab.CONTACTS));
             return;
         }
-        wide -= HIGH + 2.5F;
-        float x = Canvas.X + SIDE, part = wide / 3;
+        wide -= HIGH + 2;
+        float part = wide / Tab.values().length, size = 0.28F;
+        // All of them are as large as the longest one can be.
+        for (Tab one : Tab.values()) size = Math.min(size, (part - 2.7F) / c.boldWidth(Canvas.say(key(one))));
         c.glass(x, BAR, wide, HIGH, HIGH / 2, Canvas.bar(false));
         for (Tab one : Tab.values()) {
             boolean on = tab == one, lit = c.lit(c.spot(x, BAR, part, HIGH, () -> choose(one)));
-            if (on || lit) c.box(x + 0.8F, BAR + 0.8F, part - 1.6F, HIGH - 1.6F, HIGH / 2 - 0.8F, (on ? 0x20000000 : 0x12000000) | Canvas.INK & 0xFFFFFF);
+            if (on || lit) c.box(x + 0.5F, BAR + 0.6F, part - 1, HIGH - 1.2F, HIGH / 2 - 0.6F, (on ? 0x20000000 : 0x12000000) | Canvas.INK & 0xFFFFFF);
             int color = on ? Canvas.BLUE : Canvas.INK;
-            c.mark(one == Tab.FAVORITES ? Canvas.Mark.STAR : one == Tab.RECENTS ? Canvas.Mark.CLOCK : Canvas.Mark.PERSON_CIRCLE, x + part / 2 - 2.6F, BAR + 1.5F, 5.2F, color);
-            c.boldCentered(Canvas.say(key(one)), x + part / 2, BAR + 7.6F, 0.28F, color);
-            int missed = one == Tab.RECENTS ? phone.calls.missed() : 0;
-            if (missed > 0) c.badge(missed, x + part - 3, BAR + 0.6F, 4);
+            c.mark(one == Tab.FAVORITES ? Canvas.Mark.STAR : one == Tab.RECENTS ? Canvas.Mark.CLOCK : one == Tab.CONTACTS ? Canvas.Mark.PERSON_CIRCLE : Canvas.Mark.VOICEMAIL, x + part / 2 - 2.6F, BAR + 1.5F, 5.2F, color);
+            c.boldCentered(Canvas.say(key(one)), x + part / 2, BAR + 9.4F - size * 6.8F, size, color);
+            int missed = one == Tab.RECENTS ? phone.calls.missed() : one == Tab.VOICEMAIL ? phone.voicemail.unheard() : 0;
+            if (missed > 0) c.badge(missed, x + part - 1.4F, BAR + 0.5F, 0.27F);
             x += part;
         }
-        x = Canvas.RIGHT - SIDE - HIGH;
+        x = right - HIGH;
         boolean lit = c.lit(c.spot(x, BAR, HIGH, HIGH, () -> {
             choose(Tab.CONTACTS);
             looks = view.search.focused = true;
@@ -404,6 +461,48 @@ final class CallsPage extends Page {
             if (phone.used()) under(c, Canvas.Mark.HANG_UP, "end", Canvas.MIDDLE, 128, Canvas.RED, calls::hangUp);
         }
     }
+
+    /** Nobody has picked up: what they say to that, and then what this player has to say. */
+    private void beep(Canvas c, float seconds) {
+        Beep beep = phone.beep;
+        Beep.State state = beep.state();
+        boolean records = state == Beep.State.RECORDS;
+        c.fade(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, 0, 0xFF46586E, 0xFF14181F);
+        float size = 0.85F;
+        String name = Contacts.name(beep.name());
+        while (size > 0.4F && c.boldWidth(name) * size > Canvas.WIDTH - 8) size -= 0.1F;
+        c.label(Canvas.say(state == Beep.State.OVER ? beep.reason() : "voicemail"), Canvas.MIDDLE, 24, 0.5F);
+        c.boldCentered(c.boldFit(name, size, Canvas.WIDTH - 6), Canvas.MIDDLE, 31, size, Canvas.WHITE);
+        Contacts.face(c, beep.name(), Canvas.MIDDLE - 13, 46, 26);
+        Levels levels = records ? phone.voices.hears() : null;
+        if (levels != null) {
+            phone.voices.recorder.seen();
+            double now = phone.voices.seconds();
+            flows += seconds;
+            flows += (now - flows) * Math.min(1, seconds * 6);
+            VoiceBar.wave(c, levels, flows, Canvas.MIDDLE - 24, Canvas.MIDDLE + 24, 86, 13, MemoLive.RED);
+            String length = length((int) flows);
+            float wide = c.boldWidth(length) * 0.5F;
+            c.disc(Canvas.MIDDLE - wide / 2 - 1.6F, 99.2F, 1.3F, MemoLive.RED);
+            c.bold(length, Canvas.MIDDLE - wide / 2 + 1.6F, 97.4F, 0.5F, Canvas.WHITE);
+            if (phone.voices.silent()) c.label(Canvas.say("no_microphone_sound"), Canvas.MIDDLE, 104.5F, 0.38F);
+        } else {
+            flows = 0;
+            if (state == Beep.State.WAITS) for (int i = 0; i < 3; i++) c.disc(Canvas.MIDDLE + (i - 1) * 4, 86, 1.1F, Canvas.mix(Canvas.WHITE, 0xFFFFFF, 0.35F - 0.3F * (float) Math.sin(Util.getMeasuringTimeMs() / 210.0 - i * 0.9)));
+            else if (state != Beep.State.OVER && !beep.own()) c.lines(Canvas.say("greeting_text", name), 80, 0.5F, 0xF2FFFFFF);
+            else if (state != Beep.State.OVER) MemoWave.whole(c, second -> phone.voices.player.tape() == null ? 0 : phone.voices.player.tape().loud(second), Math.max(1, phone.voices.player.tape() == null ? 1 : phone.voices.player.tape().seconds()),
+                phone.voices.player.at(), Canvas.MIDDLE - 24, 80, 48, 12, Canvas.WHITE, 0x59FFFFFF);
+        }
+        if (state == Beep.State.OVER || !phone.used()) return;
+        under(c, Canvas.Mark.HANG_UP, "end", Canvas.MIDDLE - 13, 122, Canvas.RED, beep::hangUp);
+        float middle = Canvas.MIDDLE + 13, y = 122;
+        boolean lit = c.lit(c.spot(middle - 9.5F, y - 1, 19, 26, beep::hash));
+        c.glass(middle - 8.5F, y, 17, 17, 8.5F, lit ? 0x73FFFFFF : 0x40FFFFFF);
+        c.boldCentered("#", middle, y + 4.6F, 1.1F, Canvas.WHITE);
+        c.label(Canvas.say(records ? "done" : "skip"), middle, y + 19, 0.38F);
+    }
+
+    private double flows;
 
     /** A picture from another phone on all of its place, whatever its shape is. */
     static void fill(Canvas c, GpuTextureView picture, float x, float y, float wide, float high, float corner) {

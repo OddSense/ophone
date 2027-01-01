@@ -27,8 +27,9 @@ import java.util.regex.Pattern;
  * @param ids the letters that have arrived or that were read
  * @param group the conversation it belongs to, if there's more than one other player in it
  * @param view what a place in the text looks like on a map, as a small picture
+ * @param more what it has besides its words, like an effect, which phones from before leave out. What's in there is up to Messages
  */
-public record Letter(String id, long time, UUID from, UUID to, Kind kind, String text, @Nullable Parcel parcel, @Nullable String about, List<String> ids, @Nullable Group group, byte @Nullable [] view) {
+public record Letter(String id, long time, UUID from, UUID to, Kind kind, String text, @Nullable Parcel parcel, @Nullable String about, List<String> ids, @Nullable Group group, byte @Nullable [] view, @Nullable String more) {
     public enum Kind {
         TEXT, PARCEL, REACTION,
         /** Its letters are there, somebody has looked at them, and its photo doesn't have to be kept for this phone anymore. */
@@ -38,7 +39,24 @@ public record Letter(String id, long time, UUID from, UUID to, Kind kind, String
         /** Only says what a group is like now. */
         GROUP,
         /** A photo for a group is on its way over the server, with the same number. */
-        COMING
+        COMING,
+        /** Something doesn't work, for whoever makes oPhone, or a photo of that. */
+        REPORT,
+        /** What an app tells the same one on the other phone, like where somebody is. Phones from before leave it out. */
+        SIGN,
+        /** Its words have been changed, it has been taken back, or somebody has chosen something in it. It says which one that is, and phones from before leave it out. */
+        EDIT, UNSENT, VOTE,
+        /** What a message has besides its words, if those go another way. */
+        MORE;
+
+        /** Whether it only changes another one, so nobody has to hear that it's there. */
+        public boolean quiet() {
+            return this == REACTION || this == SIGN || this == EDIT || this == UNSENT || this == VOTE || this == MORE;
+        }
+
+        private boolean answers() {
+            return this == REACTION || this == EDIT || this == UNSENT || this == VOTE || this == MORE;
+        }
     }
 
     /** @param player their account, or null if it isn't a real one */
@@ -58,9 +76,14 @@ public record Letter(String id, long time, UUID from, UUID to, Kind kind, String
      * @param title empty if it's called like the ones in it
      * @param stamp goes up with everything that changes, so the newest counts
      * @param members all of them, or none if that hasn't changed since the last letter
+     * @param photo which picture it has, empty if it has none anymore, or null if that phone doesn't know of any, as phones from before never do
      */
-    public record Group(String id, String title, int stamp, List<Member> members) {
+    public record Group(String id, String title, int stamp, List<Member> members, @Nullable String photo) {
         public static final int TITLE = 40, MOST = 12;
+
+        public Group(String id, String title, int stamp, List<Member> members) {
+            this(id, title, stamp, members, null);
+        }
     }
 
     /** One that isn't for a group. */
@@ -69,7 +92,7 @@ public record Letter(String id, long time, UUID from, UUID to, Kind kind, String
     }
 
     public Letter(String id, long time, UUID from, UUID to, Kind kind, String text, @Nullable Parcel parcel, @Nullable String about, List<String> ids, @Nullable Group group) {
-        this(id, time, from, to, kind, text, parcel, about, ids, group, null);
+        this(id, time, from, to, kind, text, parcel, about, ids, group, null, null);
     }
 
     /**
@@ -82,11 +105,13 @@ public record Letter(String id, long time, UUID from, UUID to, Kind kind, String
      */
     public record Parcel(Sort sort, List<String> places, byte[] key, byte[] nonce, String hash, int size, int wide, int high, int seconds, byte[] look) {
         public enum Sort {
-            PHOTO, VIDEO
+            PHOTO, VIDEO,
+            /** Something to listen to: in a conversation, after nobody has picked up, and what's said before that. Phones from before don't get these. */
+            VOICE, VOICEMAIL, GREETING
         }
     }
 
-    public static final int LONGEST = 4000, LOOK = 12_000;
+    public static final int LONGEST = 4000, LOOK = 12_000, MORE = 6000;
     private static final byte[] FOR = "oPhone letter 1".getBytes(StandardCharsets.UTF_8);
     /** All they can be long, with what makes them that long. */
     private static final int[] SIZES = {512, 1024, 2048, 4096, 8192, 16_384, 32_768};
@@ -176,6 +201,7 @@ public record Letter(String id, long time, UUID from, UUID to, Kind kind, String
             in.addProperty("look", to.encodeToString(parcel.look));
             json.add("parcel", in);
         }
+        if (more != null && more.length() <= MORE) json.addProperty("more", more);
         if (view != null && view.length > 0 && view.length <= LOOK) json.addProperty("view", Base64.getEncoder().encodeToString(view));
         if (group != null) {
             JsonObject in = new JsonObject();
@@ -190,6 +216,7 @@ public record Letter(String id, long time, UUID from, UUID to, Kind kind, String
                 members.add(who);
             }
             if (!members.isEmpty()) in.add("members", members);
+            if (group.photo != null) in.addProperty("photo", group.photo);
             json.add("group", in);
         }
         return json;
@@ -206,7 +233,8 @@ public record Letter(String id, long time, UUID from, UUID to, Kind kind, String
             if (members.size() >= Group.MOST || !Member.NAME.matcher(name).matches()) return null;
             members.add(new Member(who.size() > 1 ? UUID.fromString(who.get(1).getAsString()) : null, name));
         }
-        return new Group(id, title, stamp, List.copyOf(members));
+        String photo = in.has("photo") ? in.get("photo").getAsString() : null;
+        return new Group(id, title, stamp, List.copyOf(members), photo == null || photo.isEmpty() || hex(photo, 32) ? photo : null);
     }
 
     private static List<String> list(@Nullable JsonElement from, int most, int longest) {
@@ -223,7 +251,7 @@ public record Letter(String id, long time, UUID from, UUID to, Kind kind, String
         try {
             String id = json.get("id").getAsString(), about = json.has("about") ? json.get("about").getAsString() : null;
             Kind kind = Kind.valueOf(json.get("kind").getAsString().toUpperCase(Locale.ROOT));
-            if (!hex(id, 32) || about != null && !hex(about, 32) || kind == Kind.REACTION && about == null) return null;
+            if (!hex(id, 32) || about != null && !hex(about, 32) || kind.answers() && about == null) return null;
             Parcel parcel = null;
             if (json.has("parcel")) {
                 JsonObject in = json.getAsJsonObject("parcel");
@@ -236,10 +264,12 @@ public record Letter(String id, long time, UUID from, UUID to, Kind kind, String
             }
             byte[] view = json.has("view") ? Base64.getDecoder().decode(json.get("view").getAsString()) : null;
             if (view != null && view.length > LOOK) return null;
+            String more = json.has("more") ? json.get("more").getAsString() : null;
+            if (more != null && more.length() > MORE) return null;
             Group group = json.has("group") ? group(json.getAsJsonObject("group")) : null;
-            if ((kind == Kind.PARCEL) != (parcel != null) || group == null && (json.has("group") || kind == Kind.GROUP || kind == Kind.COMING)) return null;
+            if ((kind == Kind.PARCEL) != (parcel != null) && (kind != Kind.REPORT || about == null) || group == null && (json.has("group") || kind == Kind.GROUP || kind == Kind.COMING)) return null;
             return new Letter(id, json.get("time").getAsLong(), UUID.fromString(json.get("from").getAsString()), UUID.fromString(json.get("to").getAsString()), kind,
-                json.has("text") ? clean(json.get("text").getAsString()) : "", parcel, about, list(json.get("ids"), IDS, 32), group, view);
+                json.has("text") ? clean(json.get("text").getAsString()) : "", parcel, about, list(json.get("ids"), IDS, 32), group, view, more);
         } catch (RuntimeException e) {
             return null;
         }

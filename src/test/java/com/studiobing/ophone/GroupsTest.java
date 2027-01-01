@@ -97,21 +97,54 @@ class GroupsTest {
             finger.click(Canvas.MIDDLE, Canvas.TOP + 8);
             finger.pause(500);
             scene.shots.take("everything about it");
-            finger.click(Canvas.MIDDLE + 10, 86);
+            finger.click(Canvas.MIDDLE, LINK);
+            finger.pause(500);
+            scene.shots.take("name and photo");
+            finger.click(Canvas.MIDDLE, 88);
             finger.type("Castle Party");
             finger.pause(100);
-            scene.shots.take("gets a name");
-            finger.key(GLFW.GLFW_KEY_ENTER);
-            scene.until("both know the name", () -> of(milo, Letter.Kind.GROUP).size() == 1 && of(ava, Letter.Kind.GROUP).size() == 1);
+            // A picture of their own for it, of which a part goes into the circle.
+            finger.click(Canvas.MIDDLE, 50);
+            finger.pause(700);
+            scene.shots.take("which photo");
+            finger.click(Canvas.X + 10, Canvas.TOP + 26);
+            finger.pause(600);
+            finger.wheel(Canvas.MIDDLE, 75, 3);
+            finger.drag(Canvas.MIDDLE, 75, Canvas.MIDDLE - 8, 75, 0);
+            finger.pause(200);
+            scene.shots.take("move and scale");
+            finger.click(Canvas.RIGHT - 20, Canvas.END - 8);
+            finger.pause(900);
+            scene.shots.take("has both");
+            scene.shots.large("group-form");
+            assertNull(talk.group.photo, "not before it's done");
+            finger.click(Canvas.RIGHT - 8.4, 25);
+            scene.until("both know the name and have the photo", () -> sees(milo).size() == 1 && sees(ava).size() == 1);
             assertEquals("Castle Party", of(milo, Letter.Kind.GROUP).getFirst().group().title());
+            assertEquals("", of(milo, Letter.Kind.GROUP).getFirst().group().photo() == null ? "" : "?", "one after the other");
+            Letter seen = sees(milo).getFirst();
+            assertEquals(talk.group.photo, seen.group().photo());
+            assertEquals(seen.group().photo(), GroupPhotos.id(seen.view()));
+            assertTrue(seen.view().length <= Letter.LOOK && Prints.read(seen.view(), 500).getWidth() > 180, seen.view().length + " bytes");
+            assertEquals(List.of("Group named \"Castle Party\"", "Group photo changed"), notes(talk));
+            try (var files = Files.list(phone.settings.folder().resolve("contact photos"))) {
+                finger.pause(300);
+                assertEquals(0, files.count(), "nothing's left of choosing it");
+            }
             finger.pause(200);
             scene.shots.take("has a name");
             chats.groups.add(talk, List.of("Juno"));
-            scene.until("Juno hears of it", () -> of(juno, Letter.Kind.GROUP).size() == 1);
+            scene.until("Juno hears of it", () -> sees(juno).size() == 1);
             assertEquals(4, of(juno, Letter.Kind.GROUP).getFirst().group().members().size());
+            assertArrayEquals(seen.view(), sees(juno).getFirst().view(), "and gets the photo too");
             finger.pause(200);
             scene.shots.take("one more");
             scene.shots.large("group-info");
+            phone.look().dark = !phone.look().dark;
+            finger.pause(100);
+            scene.shots.take("other look");
+            scene.shots.large("group-info-light");
+            phone.look().dark = !phone.look().dark;
             finger.rightClick();
             finger.pause(400);
 
@@ -135,6 +168,7 @@ class GroupsTest {
             Letter.Group renamed = new Letter.Group(now.id(), "Castle", now.stamp() + 1, now.members());
             milo.far.group(scene.account.id(), Letter.newId(), System.currentTimeMillis(), Letter.Kind.GROUP, "", null, renamed);
             scene.until("another name", () -> talk.group.title.equals("Castle"));
+            assertEquals(seen.group().photo(), talk.group.photo, "whose phone is from before photos, so it can't have removed it");
             Letter.Group without = new Letter.Group(now.id(), "Castle", now.stamp() + 2, now.members().stream().filter(one -> !one.name().equals("Ava")).toList());
             ava.far.group(scene.account.id(), Letter.newId(), System.currentTimeMillis(), Letter.Kind.GROUP, "", null, without);
             scene.until("Ava's gone", () -> talk.group.members.size() == 2);
@@ -163,6 +197,115 @@ class GroupsTest {
             Path saved = phone.settings.folder().resolve("messages/talks/group-" + talk.group.id + ".json");
             scene.until("it's saved", () -> Files.isRegularFile(saved));
         }
+    }
+
+    /** Where the way to change it is. */
+    private static final double LINK = Canvas.TOP + 54.5;
+
+    /** What has come with a picture of the group. */
+    private static List<Letter> sees(Side side) {
+        return of(side, Letter.Kind.GROUP).stream().filter(one -> one.view() != null).toList();
+    }
+
+    private static byte[] picture(Scene scene, String name, String kind, int side) throws Exception {
+        var image = javax.imageio.ImageIO.read(MessagesTest.photo(scene.shots.folder, name + ".jpg", side, side).toFile());
+        var out = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(image, kind, out);
+        return kind.equals("jpg") ? Prints.jpeg(image, Letter.LOOK) : out.toByteArray();
+    }
+
+    /** One that somebody else has chosen, in every way it can come, and what isn't one. */
+    @Test
+    void photos() throws Exception {
+        try (Scene scene = new Scene("group-photos"); Side milo = scene.friend("Milo"); Side ava = scene.friend("Ava"); Side eve = scene.friend("Eve")) {
+            Chats chats = scene.chats;
+            scene.on();
+            UUID us = scene.account.id();
+            Path folder = scene.phone.settings.folder().resolve("messages/groups");
+            List<Letter.Member> all = List.of(me(scene), who(milo), who(ava));
+            String id = Letter.newId();
+            byte[] first = picture(scene, "one", "jpg", 200), other = picture(scene, "two", "jpg", 180);
+            String one = GroupPhotos.id(first), two = GroupPhotos.id(other);
+            milo.far.group(us, Letter.newId(), System.currentTimeMillis(), Letter.Kind.TEXT, "we have a photo", null, new Letter.Group(id, "", 1, all, one));
+            scene.until("the group", () -> chats.groups().size() == 1);
+            Chats.Talk talk = chats.groups().getFirst();
+            Group group = talk.group;
+            assertEquals(one, group.photo);
+
+            // It didn't come, so the phone asks for it. What isn't it doesn't count.
+            scene.ticks();
+            assertTrue(of(milo, Letter.Kind.GROUP).isEmpty(), "not right away");
+            group.again = 1;
+            scene.until("Milo gets asked", () -> of(milo, Letter.Kind.GROUP).stream().anyMatch(ask -> GroupPhotos.ASKS.equals(ask.more())));
+            milo.far.group(us, Letter.newId(), System.currentTimeMillis(), Letter.Kind.GROUP, "", null, new Letter.Group(id, "", 1, all, one), other, null);
+            eve.far.group(us, Letter.newId(), System.currentTimeMillis(), Letter.Kind.GROUP, "", null, new Letter.Group(id, "", 9, all, two), other, null);
+            milo.far.group(us, Letter.newId(), System.currentTimeMillis(), Letter.Kind.TEXT, "that wasn't it", null, new Letter.Group(id, "", 1, all, one));
+            scene.until("the next message", () -> talk.lines.size() == 2);
+            assertFalse(Files.exists(folder));
+            assertEquals(one, group.photo);
+            milo.far.group(us, Letter.newId(), System.currentTimeMillis(), Letter.Kind.GROUP, "", null, new Letter.Group(id, "", 1, all, one), first, null);
+            scene.until("the photo", () -> Boolean.TRUE.equals(group.there));
+            assertArrayEquals(first, Files.readAllBytes(folder.resolve("group-" + one + ".jpg")));
+            assertEquals(List.of(), notes(talk), "nothing has changed");
+
+            // Now somebody else asks this phone, and only whoever's in it gets it, and not over and over.
+            for (Side side : List.of(eve, ava, ava)) side.far.group(us, Letter.newId(), System.currentTimeMillis(), Letter.Kind.GROUP, "", null, new Letter.Group(id, "", 1, all, one), null, GroupPhotos.ASKS);
+            scene.until("Ava has it", () -> !sees(ava).isEmpty());
+            assertArrayEquals(first, sees(ava).getFirst().view());
+
+            // Another one, from somebody else in it.
+            ava.far.group(us, Letter.newId(), System.currentTimeMillis(), Letter.Kind.GROUP, "", null, new Letter.Group(id, "", 2, all, two), other, null);
+            scene.until("another photo", () -> two.equals(group.photo) && Boolean.TRUE.equals(group.there));
+            scene.until("the old one is gone", () -> !Files.exists(folder.resolve("group-" + one + ".jpg")));
+            assertEquals(List.of("Ava changed the group photo"), notes(talk));
+            assertEquals(1, sees(ava).size(), "once");
+            assertTrue(sees(eve).isEmpty());
+
+            // Two at the same moment: whoever's comes last, all phones have the same one then.
+            ava.far.group(us, Letter.newId(), System.currentTimeMillis(), Letter.Kind.GROUP, "", null, new Letter.Group(id, "", 3, all, one), first, null);
+            scene.until("the first of two", () -> group.stamp == 3);
+            milo.far.group(us, Letter.newId(), System.currentTimeMillis(), Letter.Kind.GROUP, "", null, new Letter.Group(id, "", 3, all, two), other, null);
+            milo.far.group(us, Letter.newId(), System.currentTimeMillis(), Letter.Kind.TEXT, "mine's better", null, new Letter.Group(id, "", 3, all, two));
+            scene.until("the second", () -> talk.lines.getLast().text.equals("mine's better"));
+            assertEquals(one.compareTo(two) > 0 ? one : two, group.photo);
+
+            // None of these can be shown, and nobody asks for them again.
+            int stamp = 3;
+            for (byte[] bad : List.of("this isn't a photo at all".getBytes(), java.util.Arrays.copyOf(first, 300), large())) {
+                assertTrue(bad.length <= Letter.LOOK);
+                milo.far.group(us, Letter.newId(), System.currentTimeMillis(), Letter.Kind.GROUP, "", null, new Letter.Group(id, "", ++stamp, all, GroupPhotos.id(bad)), bad, null);
+                scene.until("one that's broken", () -> GroupPhotos.id(bad).equals(group.photo) && group.again == Long.MAX_VALUE);
+                assertEquals(Boolean.FALSE, group.there);
+                assertFalse(Files.exists(folder.resolve("group-" + GroupPhotos.id(bad) + ".jpg")));
+            }
+
+            // Somebody who's blocked doesn't change anything, and then it's taken away again.
+            ava.far.group(us, Letter.newId(), System.currentTimeMillis(), Letter.Kind.GROUP, "", null, new Letter.Group(id, "", 7, all, two), other, null);
+            scene.until("a good one again", () -> Boolean.TRUE.equals(group.there));
+            chats.contacts.block(milo.id(), "Milo");
+            scene.ticks();
+            milo.far.group(us, Letter.newId(), System.currentTimeMillis(), Letter.Kind.GROUP, "", null, new Letter.Group(id, "", 8, all, one), first, null);
+            ava.far.group(us, Letter.newId(), System.currentTimeMillis(), Letter.Kind.TEXT, "who's that?", null, new Letter.Group(id, "", 7, all, two));
+            scene.until("Ava's message", () -> talk.lines.getLast().text.equals("who's that?"));
+            assertEquals(two, group.photo);
+            ava.far.group(us, Letter.newId(), System.currentTimeMillis(), Letter.Kind.GROUP, "", null, new Letter.Group(id, "", 9, all, ""));
+            scene.until("none anymore", () -> group.photo.isEmpty());
+            assertEquals("Ava removed the group photo", notes(talk).getLast());
+            scene.until("nothing's left of it", () -> {
+                try (var files = Files.list(folder)) {
+                    return files.findAny().isEmpty();
+                } catch (java.io.IOException e) {
+                    return false;
+                }
+            });
+        }
+    }
+
+    /** A small file with far too many pixels in it. */
+    private static byte[] large() throws Exception {
+        var out = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(3000, 3000, java.awt.image.BufferedImage.TYPE_BYTE_BINARY), "png", out);
+        return out.toByteArray();
     }
 
     /** Two change it at the same moment, and somebody unknown starts one. */
@@ -243,8 +386,8 @@ class GroupsTest {
         try (Scene scene = new Scene("group-here")) {
             Chats chats = scene.chats;
             scene.phone.look().invited = true;
-            chats.everyone.knows("Kai", true);
-            chats.everyone.knows("Noor", true);
+            chats.phones.knows("Kai", true);
+            chats.phones.knows("Noor", true);
             assertFalse(chats.groups.can("Zuri"), "no phone");
             assertTrue(chats.groups.can("Kai"));
             Chats.Talk talk = chats.groups.start(List.of("Kai", "Noor"));
@@ -270,13 +413,20 @@ class GroupsTest {
             for (String text : new Slips(Groups.WORD, 12).cut(Groups.pack(back))) chats.groups.signal(false, "Zuri", text);
             assertEquals(3, talk.lines.size());
             assertFalse(chats.shows(talk), "no photos in private messages");
+            // So the others only hear that there's another one.
+            byte[] ours = picture(scene, "ours", "jpg", 200);
+            chats.groups.photos.choose(talk, javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(ours)));
+            scene.until("both hear of the photo", () -> read(scene, "Kai").getLast().kind() == Letter.Kind.GROUP && read(scene, "Noor").getLast().kind() == Letter.Kind.GROUP);
+            assertEquals(talk.group.photo, read(scene, "Kai").getLast().group().photo());
+            assertNull(read(scene, "Kai").getLast().view());
 
             // Now with the mod on the server, which passes them on.
             scene.server.relays = true;
-            chats.everyone.told(List.of("Kai", "Noor", "Zuri"));
+            chats.phones.told(List.of("Kai", "Noor", "Zuri"));
             assertTrue(chats.shows(talk));
             List<Letter> got = new ArrayList<>();
             List<String> photos = new ArrayList<>();
+            List<byte[]> pictures = new ArrayList<>();
             Handoff there = new Handoff(new Handoff.Wire() {
                 @Override
                 public boolean reaches(String player) {
@@ -295,6 +445,7 @@ class GroupsTest {
                 @Override
                 public void words(String player, String text, byte[] look) {
                     if (text.equals(Groups.OVER)) got.add(Groups.open(look, new UUID(0, 0), new UUID(0, 1)));
+                    else if (text.equals(Groups.PHOTO + talk.group.id)) pictures.add(look);
                 }
 
                 @Override
@@ -307,6 +458,19 @@ class GroupsTest {
                 }
             });
             int[] at = {0};
+            // Now there's room for the picture of the group, and Kai's phone asks for it.
+            there.tell("Test", Groups.OVER, Groups.pack(new Letter(Letter.newId(), 0, new UUID(0, 0), new UUID(0, 0), Letter.Kind.GROUP, "", null, null, List.of(), new Letter.Group(first.group().id(), "", 1, List.of()), null, GroupPhotos.ASKS)));
+            scene.until("Kai has it", () -> {
+                while (at[0] < scene.server.passed.size()) there.hear("Test", scene.server.passed.get(at[0]++));
+                return !pictures.isEmpty();
+            });
+            assertEquals(talk.group.photo, GroupPhotos.id(pictures.getFirst()));
+            // And one that Kai has chosen comes the same way.
+            byte[] theirs = picture(scene, "theirs", "jpg", 150);
+            there.tell("Test", Groups.OVER, Groups.pack(new Letter(Letter.newId(), 0, new UUID(0, 0), new UUID(0, 0), Letter.Kind.GROUP, "", null, null, List.of(), new Letter.Group(first.group().id(), "", 20, first.group().members(), GroupPhotos.id(theirs)))));
+            there.tell("Test", Groups.PHOTO + talk.group.id, theirs);
+            scene.until("the one from Kai", () -> GroupPhotos.id(theirs).equals(talk.group.photo) && Boolean.TRUE.equals(talk.group.there));
+            assertEquals("Kai changed the group photo", notes(talk).getLast());
             chats.send(talk, "server has oPhone now", null);
             Path file = MessagesTest.photo(scene.shots.folder, "spawn.jpg", 900, 700);
             chats.send(talk, file);
@@ -339,7 +503,7 @@ class GroupsTest {
         UUID nobody = new UUID(0, 0);
         List<Letter.Member> many = new ArrayList<>();
         for (int i = 0; i < Letter.Group.MOST; i++) many.add(new Letter.Member(UUID.randomUUID(), "Player_Number_" + (char) ('a' + i)));
-        Letter whole = new Letter(Letter.newId(), 0, nobody, nobody, Letter.Kind.TEXT, "a long one ".repeat(20).strip(), null, null, List.of(), new Letter.Group(Letter.newId(), "All of us", 3, many));
+        Letter whole = new Letter(Letter.newId(), 0, nobody, nobody, Letter.Kind.TEXT, "a long one ".repeat(20).strip(), null, null, List.of(), new Letter.Group(Letter.newId(), "All of us", 3, many, Letter.newId()));
         byte[] packed = Groups.pack(whole);
         Letter back = Groups.open(packed, nobody, nobody);
         assertNotNull(back);

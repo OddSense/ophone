@@ -30,13 +30,14 @@ final class ReviewView extends CubitPage.View {
     }
 
     private void row(Canvas c, Bit one, float y) {
-        boolean post = one.kind() == Bit.Kind.POST;
-        float left = Canvas.X + 4, x = post ? left + 21 : left, room = Canvas.RIGHT - 4 - x;
+        boolean post = one.kind() == Bit.Kind.POST, photo = one.kind() == Bit.Kind.MEMBER;
+        float left = Canvas.X + 4, x = post || photo ? left + 21 : left, room = Canvas.RIGHT - 4 - x;
         if (post) {
             c.spot(left, y + 2, 18.5F, 24.6F, () -> page.go(new PostsView(page, Canvas.say("cubit.post"), () -> List.of(one), one, null)));
             PostCards.picture(c, feed, one, left, y + 2, 18.5F, 24.6F, false);
             if (one.shot().video()) c.mark(Canvas.Mark.PLAY, left + 13, y + 3.4F, 4, Canvas.WHITE);
         }
+        if (photo) phone.profiles.draw(c, one, left, y + 3, 18.5F);
         c.spot(x, y + 1, room, 6, () -> page.person(one.player()));
         String name = c.boldFit(feed.person(one.player()).name(), 0.44F, room - 16);
         c.bold(name, x, y + 2.6F, 0.44F, Canvas.INK);

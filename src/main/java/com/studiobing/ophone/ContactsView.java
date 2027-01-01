@@ -126,7 +126,7 @@ final class ContactsView {
 
     /** Players who are on the same server, first the ones who are contacts. From the list of all players, a card can only go to other phones. */
     List<String> here() {
-        if (players != null) return phone.chats.everyone.phones();
+        if (players != null) return phone.chats.phones.here();
         long now = Util.getMeasuringTimeMs();
         if (now - looked > LOOK) {
             looked = now;
@@ -224,6 +224,7 @@ final class ContactsView {
         drawn = now;
         near.gone();
         indexY = -999;
+        phone.stripeShown = slide.moves() ? slide.depth() : 1;
         if (slide.moves()) {
             Contacts.Contact who = open == null ? left : open;
             Runnable one = () -> card.draw(c, who, seconds);

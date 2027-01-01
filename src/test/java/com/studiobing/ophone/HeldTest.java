@@ -92,7 +92,7 @@ class HeldTest {
         Turntable table = new Turntable();
         int wide = 700, high = 1000;
         float[][] views = {{-28, 12, 0, .8F}, {180, 0, 0, .8F}, {152, 14, 0, .8F}, {205, -8, 0, .8F}, {90, 0, 0, .8F}, {0, 0, 90, .5F}, {160, -58, 0, .8F}, {168, 10, 0, 2.6F}};
-        Look.Body[] bodies = {Look.Body.TITANIUM, Look.Body.ORANGE, Look.Body.ORANGE, Look.Body.BLUE, Look.Body.TITANIUM, Look.Body.BLACK, Look.Body.SILVER, Look.Body.PINK};
+        Finish[] bodies = {Finish.TITANIUM, Finish.ORANGE, Finish.ORANGE, Finish.BLUE, Finish.TITANIUM, Finish.BLACK, Finish.SILVER, Finish.PINK};
         BufferedImage all = new BufferedImage(4 * wide, 2 * high, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = all.createGraphics();
         g.setColor(new java.awt.Color(0xE9E9EF));
@@ -100,18 +100,18 @@ class HeldTest {
         long start = 0;
         for (int i = 0; i < views.length; i++) {
             float[] view = views[i];
-            table.draw(2 * wide, 2 * high, view[0], view[1], view[2], view[3], bodies[i].color, i == 3, i == 1 ? null : shots.phone.mirror);
+            table.draw(2 * wide, 2 * high, view[0], view[1], view[2], view[3], new Wear(Handset.PRO_16, bodies[i], false), 0, i == 3, i == 1 ? null : shots.phone.mirror);
             if (i == 0) start = System.nanoTime();
             g.drawImage(Studio.read(table.picture()).getScaledInstance(wide, high, java.awt.Image.SCALE_AREA_AVERAGING), i % 4 * wide, i / 4 * high, null);
         }
         g.dispose();
         Studio.save(all, new File(System.getProperty("pictures"), "model.png"));
-        System.out.println("LIVE sides " + Model.SIDES.size() + " small " + Model.SIDES.stream().filter(Model.Side::small).count());
+        System.out.println("LIVE sides " + Model.of(Handset.PRO_16).sides.size() + " small " + Model.of(Handset.PRO_16).sides.stream().filter(Model.Side::small).count());
         var sink = new net.minecraft.client.util.BufferAllocator(1 << 20);
         start = System.nanoTime();
         for (int i = 0; i < 200; i++) {
             var corners = new net.minecraft.client.render.BufferBuilder(sink, HeldPhone.large().getDrawMode(), HeldPhone.large().getVertexFormat());
-            HeldPhone.draw(new org.joml.Matrix4f().translation(0, 0, -5), corners, 0, 0xFFFFFF, false, true, true, true);
+            HeldPhone.draw(new org.joml.Matrix4f().translation(0, 0, -5), corners, 0, new Wear(Handset.PRO_16, Finish.NATURAL_TITANIUM, false), 0, false, true, true, true);
             corners.end().close();
         }
         System.out.printf("LIVE one phone: %.3f ms%n", (System.nanoTime() - start) / 1e6 / 200);
@@ -119,7 +119,7 @@ class HeldTest {
         // The player themself, seen from behind and from above, with the same screen in the hand.
         PictureTest.set(null, OPhone.class, "phone", shots.phone);
         var me = MinecraftClient.getInstance().player;
-        shots.phone.open(App.MUSIC);
+        shots.phone.open(App.JUKEBOX);
         shots.finger.pause(700);
         Lens lens = new Lens(new Scenery());
         for (int i = 0; i < 120; i++) {
@@ -169,7 +169,7 @@ class HeldTest {
         }
         Method draw = Lens.class.getDeclaredMethod("draw", net.minecraft.client.world.ClientWorld.class, Vec3d.class, Vector3f.class, List.class, int.class, int.class, float.class);
         draw.setAccessible(true);
-        Look.Body[] bodies = {Look.Body.TITANIUM, Look.Body.ORANGE, Look.Body.BLUE, Look.Body.BLACK, Look.Body.PINK, Look.Body.GREEN};
+        Finish[] bodies = {Finish.TITANIUM, Finish.ORANGE, Finish.BLUE, Finish.BLACK, Finish.PINK, Finish.GREEN};
         BufferedImage all = new BufferedImage(3 * 700, 2 * 700, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = all.createGraphics();
         for (int i = 0; i < 6; i++) {

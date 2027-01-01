@@ -68,12 +68,14 @@ final class Places {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final int THERE = 5;
     private final Phone phone;
+    final Guides guides;
     private List<Place> all = new ArrayList<>();
     private @Nullable Path file;
     private @Nullable Place target;
 
     Places(Phone phone) {
         this.phone = phone;
+        guides = new Guides(phone);
     }
 
     List<Place> all() {
@@ -95,6 +97,7 @@ final class Places {
         if (at < 0 || name.isBlank()) return;
         all.set(at, place.named(name));
         save();
+        guides.renamed(place, name);
     }
 
     /** Where they died, as long as the game knows. */
@@ -122,6 +125,7 @@ final class Places {
 
     void enter(@Nullable Path world) {
         target = null;
+        guides.enter(world);
         all = new ArrayList<>();
         file = world == null ? null : world.resolve("places.json");
         if (file == null || !Files.isRegularFile(file)) return;

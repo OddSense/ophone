@@ -31,7 +31,7 @@ final class Banner {
     }
 
     void draw(DrawContext context, float seconds) {
-        boolean on = !phone.battery.dead(), calls = on && phone.calls.state() == Calls.State.RINGING;
+        boolean on = !phone.battery.dead() && !phone.setup.on(), calls = on && phone.calls.state() == Calls.State.RINGING;
         Clock.Ring rings = on ? phone.clock.ring() : null;
         if (calls) caller = phone.calls.name();
         if (rings != null) rang = rings;
@@ -42,13 +42,13 @@ final class Banner {
 
         MinecraftClient client = MinecraftClient.getInstance();
         float width = client.getWindow().getFramebufferWidth(), height = client.getWindow().getFramebufferHeight(), scale = Math.min(height * 0.0062F, width * 0.92F / Canvas.WIDTH);
-        Pose pose = new Pose(width / 2, top(client) + (Pose.HEIGHT / 2F - FROM) * scale, scale, 0, 0, 0);
+        Pose pose = new Pose(width / 2, top(client) + (Pose.MIDDLE_Y - FROM) * scale, scale, 0, 0, 0);
         Canvas.dress(phone.look().dark);
         Canvas.look = phone.look();
         Canvas.wall = Canvas.shine = null;
         Canvas.behind = world(client, pose, width, height);
         Canvas c = new Canvas(new Paint(context, pose), null);
-        float y = FROM;
+        float y = FROM + phone.sos.banner.room();
         if (call > 0) y = next(y, call, at -> call(c, at));
         if (ring > 0 && rang != null) y = next(y, ring, at -> ring(c, at));
         if (notice != null) next(y, phone.notices.bannerPart(), at -> phone.shade.card(c, notice, at, Shade.CARD, false, true));
@@ -66,7 +66,7 @@ final class Banner {
     }
 
     /** Below the bars of bosses, which have the same place. */
-    private static float top(MinecraftClient client) {
+    static float top(MinecraftClient client) {
         float margin = client.getWindow().getFramebufferHeight() * 0.016F;
         int bars = client.inGameHud == null ? 0 : ((BossBarHudAccessor) client.inGameHud.getBossBarHud()).ophone$bars().size();
         // The game doesn't draw any more of them after a third of the window either.
@@ -78,7 +78,7 @@ final class Banner {
         var from = client.getFramebuffer();
         GpuTextureView view = from == null ? null : from.getColorAttachmentView();
         if (view == null) return null;
-        float left = (pose.x() + (Canvas.X - Pose.WIDTH / 2F) * pose.scale()) / width, top = (pose.y() + (Canvas.Y - Pose.HEIGHT / 2F) * pose.scale()) / height;
+        float left = (pose.x() + (Canvas.X - Pose.MIDDLE_X) * pose.scale()) / width, top = (pose.y() + (Canvas.Y - Pose.MIDDLE_Y) * pose.scale()) / height;
         float right = left + Canvas.WIDTH * pose.scale() / width, bottom = top + Canvas.HEIGHT * pose.scale() / height;
         frost.forget();
         frost.take(this, -1, c -> c.image(view, FilterMode.LINEAR, Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, 0, left, 1 - top, right, 1 - bottom));

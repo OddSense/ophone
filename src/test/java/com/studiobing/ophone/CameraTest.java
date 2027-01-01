@@ -14,6 +14,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** The camera with everything on it, and what it films. */
 @EnabledIfSystemProperty(named = "pictures", matches = ".+")
 class CameraTest {
+    /** Where to touch one of the modes. */
+    private static double mode(CameraPage camera, CameraPage.Mode one) throws Exception {
+        float[] at = ((float[][]) LibraryTest.get(camera, "places"))[one.ordinal()];
+        return (at[0] + at[1]) / 2;
+    }
+
     @Test
     void films() throws Exception {
         Shots shots = new Shots("camera");
@@ -59,7 +65,7 @@ class CameraTest {
         finger.until("the timer took it", 10, () -> phone.photos.all().size() > before);
 
         // The other ways.
-        finger.click(31, 145.6);
+        finger.click(mode(camera, CameraPage.Mode.VIDEO), 145.6);
         finger.close();
         shots.take("video");
         shots.large("video");
@@ -110,7 +116,11 @@ class CameraTest {
         finger.close();
         finger.drag(34, 145.6, 48, 145.6, 300);
         shots.take("all modes");
+        assertEquals(CameraPage.Mode.SLOW, LibraryTest.get(camera, "mode"));
         finger.pause(900);
+        finger.drag(34, 145.6, 48, 145.6, 300);
+        finger.pause(900);
+        assertEquals(CameraPage.Mode.LAPSE, LibraryTest.get(camera, "mode"));
         shots.take("time lapse");
         phone.shoot();
         finger.pause(1500);

@@ -41,7 +41,7 @@ final class Photos {
     static final float SHAPE = 0.75F;
     /** How long a deleted one can still be taken back, in days. */
     static final int KEPT = 30;
-    private static final int SMALL = 160, LARGE = 1080, MOST = 320, FRAME = 96, LARGEST = 2048;
+    private static final int SMALL = 160, LARGE = 1080, MOST = 320, FRAME = 96, LARGEST = 2048, WHOLE = 100_000;
     static final DateTimeFormatter NAME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss");
 
     record Shown(Identifier id, int width, int height) {
@@ -51,7 +51,7 @@ final class Photos {
     private record Found(List<Path> all, List<Path> deleted) {
     }
 
-    private final Path folder, bin, originals, small;
+    private final Path folder, bin, originals, small, seen, live;
     final Facts facts;
     /** What changes something comes one after the other. */
     private final ExecutorService work = Executors.newSingleThreadExecutor(Photos::thread);
@@ -84,6 +84,8 @@ final class Photos {
         bin = folder.resolve("deleted");
         originals = folder.resolve("originals");
         small = folder.resolve(".small");
+        seen = folder.resolve(".seen");
+        live = folder.resolve(".live");
         facts = new Facts(folder);
     }
 
@@ -196,6 +198,7 @@ final class Photos {
                 read = true;
                 facts.read();
                 mend();
+                films();
             }
             Found found = found();
             MinecraftClient.getInstance().execute(() -> set(found));
@@ -245,6 +248,30 @@ final class Photos {
         } catch (IOException | RuntimeException e) {
             OPhone.LOG.info("oPhone found no videos to mend");
         }
+    }
+
+    /** What was still being made when the game stopped is made again once somebody needs it. And a film that's there makes a Live Photo, even if nobody had written that down yet. */
+    private void films() {
+        if (!Files.isDirectory(live)) return;
+        boolean any = false;
+        try (Stream<Path> files = Files.list(live)) {
+            for (Path one : files.toList()) {
+                String name = one.getFileName().toString();
+                if (!name.endsWith(".mov")) {
+                    Files.deleteIfExists(one);
+                    continue;
+                }
+                Path photo = folder.resolve(name.substring(0, name.length() - 4));
+                if (name.endsWith(MADE) || facts.of(photo).live != null || !exists(photo)) continue;
+                Facts.Fact fact = facts.mine(photo);
+                fact.live = Motion.LIVE;
+                fact.still = LiveTape.AROUND;
+                any = true;
+            }
+        } catch (IOException | RuntimeException e) {
+            OPhone.LOG.info("oPhone couldn't look through the Live Photos");
+        }
+        if (any) facts.write();
     }
 
     private void length(Path video) throws IOException {
@@ -302,17 +329,61 @@ final class Photos {
      */
     void save(NativeImage window, float zoom, float light, Facts.Fact fact, Consumer<Path> done) {
         work.execute(() -> {
-            try (window) {
-                int[] part = part(window.getWidth(), window.getHeight(), zoom);
-                try (NativeImage photo = new NativeImage(part[2], part[3], false)) {
-                    window.copyRect(photo, part[0], part[1], 0, 0, part[2], part[3], false, false);
-                    Grade grade = new Grade();
-                    grade.set(Grade.Knob.EXPOSURE, light);
-                    grade.apply(photo.imageId(), photo.getWidth(), photo.getHeight());
-                    add(photo, fact, done);
-                }
+            try (window; NativeImage photo = middle(window, zoom)) {
+                lit(photo, light);
+                add(photo, fresh(".png"), fact, done);
             } catch (IOException | RuntimeException e) {
                 OPhone.LOG.warn("oPhone couldn't save a photo", e);
+            }
+        });
+    }
+
+    private static NativeImage middle(NativeImage window, float zoom) {
+        int[] part = part(window.getWidth(), window.getHeight(), zoom);
+        NativeImage photo = new NativeImage(part[2], part[3], false);
+        window.copyRect(photo, part[0], part[1], 0, 0, part[2], part[3], false, false);
+        return photo;
+    }
+
+    private static void lit(NativeImage photo, float light) {
+        Grade grade = new Grade();
+        grade.set(Grade.Knob.EXPOSURE, light);
+        grade.apply(photo.imageId(), photo.getWidth(), photo.getHeight());
+    }
+
+    /**
+     * Saves a portrait. The finished one is an ordinary photo for everything else, and what it was made of is kept next to it.
+     *
+     * @param measured how far away everything in the window is, as {@link Gauge} writes it
+     */
+    void portrait(NativeImage window, NativeImage measured, float zoom, float light, Facts.Fact fact, Portrait how, Consumer<Path> done) {
+        work.execute(() -> {
+            try (window; measured; NativeImage photo = middle(window, zoom); NativeImage far = middle(measured, zoom)) {
+                lit(photo, light);
+                Depth depth = Depth.of(far);
+                Files.createDirectories(originals);
+                // The same name for all of it, even if the next second has begun by then.
+                Path file = fresh(".png");
+                photo.writeTo(originals.resolve(file.getFileName()));
+                depth.write(seen, file);
+                fact.portrait = how;
+                try (NativeImage finished = Bokeh.make(photo, depth, how, how.style())) {
+                    add(finished, file, fact, done);
+                }
+            } catch (IOException | RuntimeException e) {
+                OPhone.LOG.warn("oPhone couldn't save a portrait", e);
+            }
+        });
+    }
+
+    /** Saves a panorama, all of it. They're so large that they'd take forever as anything else than this. */
+    void panorama(NativeImage photo, float light, Facts.Fact fact, Consumer<Path> done) {
+        work.execute(() -> {
+            try (photo) {
+                lit(photo, light);
+                add(photo, fresh(".jpg"), fact, done);
+            } catch (IOException | RuntimeException e) {
+                OPhone.LOG.warn("oPhone couldn't save a panorama", e);
             }
         });
     }
@@ -323,23 +394,30 @@ final class Photos {
             try (photo) {
                 // Nothing on a screen is clear.
                 for (long at = photo.imageId() + 3, end = photo.imageId() + 4L * photo.getWidth() * photo.getHeight(); at < end; at += 4) org.lwjgl.system.MemoryUtil.memPutByte(at, (byte) 255);
-                add(photo, fact, done);
+                add(photo, fresh(".png"), fact, done);
             } catch (IOException | RuntimeException e) {
                 OPhone.LOG.warn("oPhone couldn't save a screenshot", e);
             }
         });
     }
 
-    private void add(NativeImage photo, Facts.Fact fact, @Nullable Consumer<@Nullable Path> done) throws IOException {
+    private void add(NativeImage photo, Path file, Facts.Fact fact, @Nullable Consumer<@Nullable Path> done) throws IOException {
         Files.createDirectories(folder);
-        Path file = fresh(".png");
         // Half of one never shows up.
         Path next = folder.resolve(file.getFileName() + ".new");
-        photo.writeTo(next);
+        write(photo, next, file);
+        // First, or somebody who's very quick could open it before anything's known about it.
+        if (fact.scene != null) fact.scene.write(seen, file);
+        fact.scene = null;
         Files.move(next, file);
         fact.width = photo.getWidth();
         fact.height = photo.getHeight();
         added(file, fact, done);
+    }
+
+    private static void write(NativeImage photo, Path to, Path as) throws IOException {
+        if (as.getFileName().toString().endsWith(".png")) photo.writeTo(to);
+        else Files.write(to, Jpeg.pack(photo, 93));
     }
 
     /** A video that's in the folder already. One that can't be read is none. */
@@ -347,12 +425,48 @@ final class Photos {
         work.execute(() -> {
             try {
                 facts.put(video, fact);
+                try {
+                    if (fact.slow != null) slow(video, fact.slow);
+                } catch (IOException | RuntimeException e) {
+                    // As fast as it was is better than nothing.
+                    OPhone.LOG.warn("oPhone couldn't make a video slower", e);
+                    fact.slow = null;
+                }
                 length(video);
                 added(video, fact, done);
             } catch (IOException e) {
                 OPhone.LOG.warn("oPhone couldn't add a video", e);
                 if (done != null) MinecraftClient.getInstance().execute(() -> done.accept(null));
             }
+        });
+    }
+
+    /** Makes the video that everybody sees out of what was filmed, which moves to the originals first. */
+    private void slow(Path video, Slow how) throws IOException {
+        Path filmed = originals.resolve(video.getFileName()), next = originals.resolve(video.getFileName() + ".new");
+        Files.createDirectories(originals);
+        how.make(Files.exists(filmed) ? filmed : video, next);
+        if (!Files.exists(filmed)) Files.move(video, filmed);
+        Files.move(next, video, StandardCopyOption.REPLACE_EXISTING);
+        Files.deleteIfExists(tiny(video));
+    }
+
+    /** Another part of a video is slow from now on. */
+    void slow(Path video, Slow how, Runnable done) {
+        work.execute(() -> {
+            try {
+                slow(video, how);
+                facts.mine(video).slow = how;
+                length(video);
+                facts.write();
+            } catch (IOException | RuntimeException e) {
+                OPhone.LOG.warn("oPhone couldn't make a video slower", e);
+            }
+            MinecraftClient.getInstance().execute(() -> {
+                forget(video);
+                changes++;
+                done.run();
+            });
         });
     }
 
@@ -566,6 +680,11 @@ final class Photos {
             Files.deleteIfExists(photo);
             Files.deleteIfExists(originals.resolve(photo.getFileName()));
             Files.deleteIfExists(tiny(photo));
+            Files.deleteIfExists(Scene.file(seen, photo));
+            Files.deleteIfExists(Depth.file(seen, photo));
+            Files.deleteIfExists(Cutouts.file(seen, photo));
+            Files.deleteIfExists(film(photo, false));
+            Files.deleteIfExists(film(photo, true));
             facts.forget(photo);
         } catch (IOException e) {
             OPhone.LOG.warn("oPhone couldn't delete a photo", e);
@@ -588,8 +707,24 @@ final class Photos {
                     fact.y = from.y;
                     fact.z = from.z;
                     fact.with = new ArrayList<>(from.with);
-                    fact.seen = new ArrayList<>(from.tags());
-                    if (from.edit == null || from.height == 0) fact.shape = from.shape;
+                    // Something that's made of two pictures or videos can only be changed later if the copy has both.
+                    boolean whole = (from.portrait != null || from.slow != null || from.live != null) && Files.exists(originals.resolve(photo.getFileName()));
+                    if (whole) {
+                        Files.copy(originals.resolve(photo.getFileName()), originals.resolve(to.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+                        if (Files.exists(Depth.file(seen, photo))) Files.copy(Depth.file(seen, photo), Depth.file(seen, to), StandardCopyOption.REPLACE_EXISTING);
+                        fact.portrait = from.portrait;
+                        fact.slow = from.slow;
+                        fact.edit = from.edit == null ? null : from.edit.copy();
+                    }
+                    if (from.live != null && Files.exists(film(photo, false))) {
+                        Files.copy(film(photo, false), film(to, false), StandardCopyOption.REPLACE_EXISTING);
+                        fact.live = from.live;
+                        fact.still = from.still;
+                    }
+                    fact.around = from.around;
+                    fact.lapse = from.lapse;
+                    fact.seen = new ArrayList<>(whole ? from.seen : from.tags());
+                    if (whole || from.edit == null || from.height == 0) fact.shape = from.shape;
                     else fact.shape = (float) from.width / from.height;
                     fact.selfie = from.selfie;
                     fact.screen = from.screen;
@@ -599,6 +734,10 @@ final class Photos {
                     fact.width = from.width;
                     fact.height = from.height;
                     facts.put(to, fact);
+                    // It's as if the copy had been taken the way it looks now.
+                    Scene scene = Scene.read(seen, photo);
+                    if (scene != null) (whole || from.edit == null ? scene : scene.edited(from.edit, from.shape)).write(seen, to);
+                    if ((whole || from.edit == null) && Files.exists(Cutouts.file(seen, photo))) Files.copy(Cutouts.file(seen, photo), Cutouts.file(seen, to), StandardCopyOption.REPLACE_EXISTING);
                 } catch (IOException e) {
                     OPhone.LOG.warn("oPhone couldn't copy a photo", e);
                 }
@@ -620,7 +759,9 @@ final class Photos {
             NativeImage image = null;
             try {
                 Path before = originals.resolve(photo.getFileName());
-                image = fit(Jpeg.read(Files.readAllBytes(Files.exists(before) ? before : photo)), width);
+                image = Jpeg.read(Files.readAllBytes(Files.exists(before) ? before : photo));
+                if (Files.exists(before)) image = exposed(photo, image);
+                image = fit(image, width);
             } catch (IOException | RuntimeException e) {
                 OPhone.LOG.warn("oPhone couldn't open a photo", e);
             }
@@ -648,31 +789,8 @@ final class Photos {
     void edit(Path photo, Edit edit, Runnable done) {
         Edit how = edit.copy();
         work.execute(() -> {
-            Path before = originals.resolve(photo.getFileName());
-            Facts.Fact fact = facts.mine(photo);
             try {
-                if (how.plain()) {
-                    if (Files.exists(before)) Files.move(before, photo, StandardCopyOption.REPLACE_EXISTING);
-                    fact.edit = null;
-                    try (NativeImage image = Jpeg.read(Files.readAllBytes(photo))) {
-                        fact.width = image.getWidth();
-                        fact.height = image.getHeight();
-                    }
-                } else {
-                    Files.createDirectories(originals);
-                    if (!Files.exists(before)) Files.copy(photo, before);
-                    try (NativeImage from = Jpeg.read(Files.readAllBytes(before)); NativeImage to = how.make(from)) {
-                        Path next = folder.resolve(photo.getFileName() + ".new");
-                        if (photo.getFileName().toString().endsWith(".png")) to.writeTo(next);
-                        else Files.write(next, Jpeg.pack(to, 93));
-                        Files.move(next, photo, StandardCopyOption.REPLACE_EXISTING);
-                        fact.width = to.getWidth();
-                        fact.height = to.getHeight();
-                    }
-                    fact.edit = how;
-                }
-                Files.deleteIfExists(tiny(photo));
-                facts.write();
+                edit(photo, how);
             } catch (IOException | RuntimeException e) {
                 OPhone.LOG.warn("oPhone couldn't change a photo", e);
             }
@@ -683,6 +801,288 @@ final class Photos {
         });
     }
 
+    private void edit(Path photo, Edit how) throws IOException {
+        Path before = originals.resolve(photo.getFileName());
+        Facts.Fact fact = facts.mine(photo);
+        if (fact.live == Motion.EXPOSURE) {
+            Files.createDirectories(originals);
+            if (!Files.exists(before)) Files.copy(photo, before);
+            try (NativeImage from = exposed(photo, Jpeg.read(Files.readAllBytes(before))); NativeImage to = how.make(from)) {
+                put(photo, to, fact);
+            }
+            fact.edit = how.plain() ? null : how;
+        } else if (fact.portrait != null && Files.exists(before)) {
+            // Even without any changes there's something to do.
+            try (NativeImage from = Jpeg.read(Files.readAllBytes(before)); NativeImage soft = developed(photo, from, fact.portrait, how); NativeImage to = how.make(soft == null ? from : soft)) {
+                put(photo, to, fact);
+            }
+            fact.edit = how.plain() ? null : how;
+        } else if (how.plain()) {
+            if (Files.exists(before)) Files.move(before, photo, StandardCopyOption.REPLACE_EXISTING);
+            fact.edit = null;
+            try (NativeImage image = Jpeg.read(Files.readAllBytes(photo))) {
+                fact.width = image.getWidth();
+                fact.height = image.getHeight();
+            }
+        } else {
+            Files.createDirectories(originals);
+            if (!Files.exists(before)) Files.copy(photo, before);
+            try (NativeImage from = Jpeg.read(Files.readAllBytes(before)); NativeImage to = how.make(from)) {
+                put(photo, to, fact);
+            }
+            fact.edit = how;
+        }
+        Files.deleteIfExists(tiny(photo));
+        // It's made again when somebody looks at it.
+        Files.deleteIfExists(film(photo, true));
+        facts.write();
+    }
+
+    private void put(Path photo, NativeImage image, Facts.Fact fact) throws IOException {
+        Path next = folder.resolve(photo.getFileName() + ".new");
+        write(image, next, photo);
+        Files.move(next, photo, StandardCopyOption.REPLACE_EXISTING);
+        fact.width = image.getWidth();
+        fact.height = image.getHeight();
+    }
+
+    /** The soft picture out of the sharp one, or null if that's all there is or all that somebody wants. */
+    private @Nullable NativeImage developed(Path photo, NativeImage sharp, Portrait how, Edit edit) {
+        Portrait.Style style = edit.portrait != null ? edit.portrait : how.style();
+        Depth depth = style.on() ? depth(photo) : null;
+        return depth == null ? null : Bokeh.make(sharp, depth, how, style);
+    }
+
+    /** How far away everything in a portrait was. Never on the game's own thread. */
+    @Nullable Depth depth(Path photo) {
+        return Depth.read(seen, photo);
+    }
+
+    private record Known(@Nullable Scene scene, @Nullable Edit edit) {
+    }
+
+    private final Map<Path, Known> scenes = new java.util.LinkedHashMap<>();
+    private final java.util.Set<Path> reading = new java.util.HashSet<>();
+
+    /** Everything that was in front of the camera, where it is in the photo now. Null for one that nobody knows that about, and for a moment until it has been read. */
+    @Nullable Scene scene(Path photo) {
+        Facts.Fact fact = facts.of(photo);
+        Known known = scenes.get(photo);
+        if (known != null && known.edit == fact.edit) return known.scene;
+        if (video(photo) || !mine(photo) || !reading.add(photo)) return null;
+        Edit edit = fact.edit;
+        float shape = fact.shape;
+        look.execute(() -> {
+            Scene read = Scene.read(seen, photo), scene = read == null || edit == null || edit.plain() ? read : read.edited(edit, shape);
+            MinecraftClient.getInstance().execute(() -> {
+                reading.remove(photo);
+                scenes.put(photo, new Known(scene, edit));
+                if (scenes.size() > 12) scenes.remove(scenes.keySet().iterator().next());
+            });
+        });
+        return null;
+    }
+
+    private final Map<Path, Object[]> cutouts = new java.util.LinkedHashMap<>();
+
+    /** Who and what can be lifted out of a photo, where that is in it now. Null if there's nobody, and for a moment until it has been read. */
+    @Nullable Cutouts cutouts(Path photo) {
+        Facts.Fact fact = facts.of(photo);
+        Object[] known = cutouts.get(photo);
+        if (known != null && known[1] == fact.edit) return (Cutouts) known[0];
+        if (video(photo) || !mine(photo) || known != null && known[1] == cutouts) return null;
+        Object[] now = {null, cutouts};
+        cutouts.put(photo, now);
+        Edit edit = fact.edit;
+        float shape = fact.shape;
+        look.execute(() -> {
+            Cutouts read = Cutouts.read(seen, photo, Cutouts.SEEN), cut = read == null || edit == null || edit.plain() ? read : read.edited(edit, shape);
+            MinecraftClient.getInstance().execute(() -> {
+                now[0] = cut;
+                now[1] = edit;
+                if (cutouts.size() > 12) cutouts.remove(cutouts.keySet().iterator().next());
+            });
+        });
+        return null;
+    }
+
+    /** Remembers what of a new photo is whom. */
+    void cutouts(Path photo, NativeImage which) {
+        work.execute(() -> {
+            try (which) {
+                Cutouts all = Cutouts.of(which);
+                if (all == null || !exists(photo)) return;
+                all.write(seen, photo);
+                MinecraftClient.getInstance().execute(() -> cutouts.remove(photo));
+            } catch (IOException | RuntimeException e) {
+                OPhone.LOG.warn("oPhone couldn't remember who's where in a photo", e);
+            }
+        });
+    }
+
+    /**
+     * Cuts somebody or something out of a photo, as sharp as it is.
+     *
+     * @param which the number it has in {@link Cutouts}
+     */
+    void cut(Path photo, int which, Consumer<@Nullable Cut> then) {
+        Facts.Fact fact = facts.of(photo);
+        Edit edit = fact.edit;
+        float shape = fact.shape;
+        look.execute(() -> {
+            Cut made = null;
+            Cutouts all = Cutouts.read(seen, photo, Cutouts.LARGEST);
+            if (all != null && edit != null && !edit.plain()) all = all.edited(edit, shape);
+            if (all != null) try (NativeImage image = Jpeg.read(Files.readAllBytes(photo))) {
+                made = Cut.of(image, all, which);
+            } catch (IOException | RuntimeException e) {
+                OPhone.LOG.warn("oPhone couldn't cut something out of a photo", e);
+            }
+            Cut cut = made;
+            MinecraftClient.getInstance().execute(() -> then.accept(cut));
+        });
+    }
+
+    // ---------------------------------------------------------------- what moves
+
+    private static final String MADE = ".made.mov";
+    /** What plays of each, or null inside if there's nothing yet. */
+    private final Map<Path, java.util.Optional<Path>> plays = new HashMap<>();
+
+    /** Where the film of a Live Photo is: the one that was filmed, or what was made out of it. */
+    private Path film(Path photo, boolean made) {
+        return live.resolve(photo.getFileName() + (made ? MADE : ".mov"));
+    }
+
+    private boolean exists(Path photo) {
+        return Files.exists(folder.resolve(photo.getFileName())) || Files.exists(bin.resolve(photo.getFileName()));
+    }
+
+    /** What happened around a photo, which makes it a Live Photo. */
+    void live(Path photo, LiveFilm film) {
+        work.execute(() -> {
+            // It could be gone again already.
+            if (!exists(photo)) return;
+            try {
+                film.write(film(photo, false));
+                Facts.Fact fact = facts.mine(photo);
+                fact.live = Motion.LIVE;
+                fact.still = film.still();
+                facts.write();
+            } catch (IOException | RuntimeException e) {
+                OPhone.LOG.warn("oPhone couldn't save what's around a photo", e);
+            }
+            MinecraftClient.getInstance().execute(() -> {
+                plays.remove(photo);
+                changes++;
+            });
+        });
+    }
+
+    /** What plays for a Live Photo, or null if nothing does, and for the moment until it's made. */
+    @Nullable Path film(Path photo) {
+        Facts.Fact fact = facts.of(photo);
+        Motion how = fact.live;
+        if (how == null || !how.plays() || video(photo)) return null;
+        var known = plays.get(photo);
+        if (known != null) return known.orElse(null);
+        plays.put(photo, java.util.Optional.empty());
+        work.execute(() -> {
+            Path film = made(photo, how);
+            MinecraftClient.getInstance().execute(() -> {
+                if (film != null && facts.of(photo).live == how) plays.put(photo, java.util.Optional.of(film));
+            });
+        });
+        return null;
+    }
+
+    /** The film as it should play, which is made first if that hasn't happened since something changed. */
+    private @Nullable Path made(Path photo, Motion how) {
+        Path filmed = film(photo, false), made = film(photo, true);
+        if (!Files.exists(filmed)) return null;
+        Edit edit = facts.of(photo).edit;
+        if (LiveFilm.plain(edit, how)) return filmed;
+        if (Files.exists(made)) return made;
+        try {
+            LiveFilm.make(filmed, made, edit, how);
+            return made;
+        } catch (IOException | RuntimeException e) {
+            OPhone.LOG.warn("oPhone couldn't make a Live Photo move", e);
+            return null;
+        }
+    }
+
+    /** The photo as if it had been taken all the time, if that's what somebody wants. It gives back what should be used, and closes what shouldn't. */
+    private NativeImage exposed(Path photo, NativeImage sharp) {
+        if (facts.of(photo).live != Motion.EXPOSURE || !Files.exists(film(photo, false))) return sharp;
+        try {
+            NativeImage long_ = LiveFilm.exposure(sharp, film(photo, false));
+            sharp.close();
+            return long_;
+        } catch (IOException | RuntimeException e) {
+            OPhone.LOG.warn("oPhone couldn't take a photo for longer", e);
+            return sharp;
+        }
+    }
+
+    /** A Live Photo does something else from now on. */
+    void motion(Path photo, Motion to, Runnable done) {
+        Motion was = facts.of(photo).live;
+        if (was == null || was == to) return;
+        facts.mine(photo).live = to;
+        plays.remove(photo);
+        changes++;
+        work.execute(() -> {
+            try {
+                if (was == Motion.EXPOSURE || to == Motion.EXPOSURE) {
+                    Edit edit = facts.of(photo).edit;
+                    edit(photo, edit == null ? new Edit() : edit);
+                } else Files.deleteIfExists(film(photo, true));
+            } catch (IOException | RuntimeException e) {
+                OPhone.LOG.warn("oPhone couldn't change a Live Photo", e);
+            }
+            facts.write();
+            MinecraftClient.getInstance().execute(() -> {
+                if (was == Motion.EXPOSURE || to == Motion.EXPOSURE) renew(photo);
+                plays.remove(photo);
+                done.run();
+            });
+        });
+    }
+
+    /** Makes a video of its own out of what plays, for somebody who can't hold a photo. */
+    void filmed(Path photo, Consumer<@Nullable Path> done) {
+        Facts.Fact from = facts.of(photo);
+        Motion how = from.live == null || !from.live.plays() ? Motion.LIVE : from.live;
+        work.execute(() -> {
+            Path film = made(photo, how);
+            try {
+                if (film == null) throw new IOException("There's no film");
+                Path to = fresh(".mov"), next = folder.resolve(to.getFileName() + ".new");
+                Files.copy(film, next, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(next, to);
+                // What was made for another way to play isn't what plays.
+                if (from.live != null && how != from.live && film.equals(film(photo, true))) Files.deleteIfExists(film);
+                Facts.Fact fact = new Facts.Fact();
+                fact.home = from.home;
+                fact.biome = from.biome;
+                fact.dimension = from.dimension;
+                fact.x = from.x;
+                fact.y = from.y;
+                fact.z = from.z;
+                fact.with = new ArrayList<>(from.with);
+                // In a video nobody has a place.
+                for (var one : from.tags()) fact.seen.add(one.at(-1, -1));
+                fact.selfie = from.selfie;
+                fact.zoom = from.zoom;
+                add(to, fact, done);
+            } catch (IOException e) {
+                OPhone.LOG.warn("oPhone couldn't make a video out of a Live Photo", e);
+                MinecraftClient.getInstance().execute(() -> done.accept(null));
+            }
+        });
+    }
+
     boolean edited(Path photo) {
         return facts.of(photo).edit != null;
     }
@@ -690,6 +1090,7 @@ final class Photos {
     /** What's on the graphics chip of it isn't right anymore. */
     private void forget(Path photo) {
         String name = "/" + photo;
+        plays.remove(photo);
         versions.merge(photo.toString(), 1, Integer::sum);
         var textures = MinecraftClient.getInstance().getTextureManager();
         shown.entrySet().removeIf(one -> {
@@ -697,6 +1098,17 @@ final class Photos {
             if (one.getValue() != null) textures.destroyTexture(one.getValue().id);
             return true;
         });
+    }
+
+    /** It looks different now, and until that has been read it stays what it was. */
+    private void renew(Path photo) {
+        int version = versions.merge(photo.toString(), 1, Integer::sum);
+        for (int width : new int[]{LARGE, SMALL}) {
+            String key = width + ".0/" + photo;
+            if (shown.get(key) == null) shown.remove(key);
+            else look.execute(() -> read(photo, width, 0, key, version));
+        }
+        away(photo);
     }
 
     // ---------------------------------------------------------------- looking at them
@@ -717,6 +1129,17 @@ final class Photos {
     /** A small one of the pictures of a video, for the strip that shows all of it. */
     @Nullable Shown frame(Path video, int number) {
         return get(video, FRAME, number);
+    }
+
+    /** All of a very wide one, as sharp as it is, for somebody who looks closer. It takes a lot of memory, so it has to be given back. */
+    @Nullable Shown whole(Path photo) {
+        return get(photo, WHOLE);
+    }
+
+    void away(Path photo) {
+        String key = WHOLE + ".0/" + photo;
+        Shown one = shown.remove(key);
+        if (one != null) MinecraftClient.getInstance().getTextureManager().destroyTexture(one.id);
     }
 
     private @Nullable Shown get(Path photo, int width) {
@@ -771,7 +1194,8 @@ final class Photos {
                 }
                 Identifier id = OPhone.id("photo/" + number++);
                 MinecraftClient.getInstance().getTextureManager().registerTexture(id, new NativeImageBackedTexture(() -> "oPhone photo", image));
-                shown.put(key, new Shown(id, image.getWidth(), image.getHeight()));
+                Shown old = shown.put(key, new Shown(id, image.getWidth(), image.getHeight()));
+                if (old != null) MinecraftClient.getInstance().getTextureManager().destroyTexture(old.id);
             });
         } catch (IOException | RuntimeException e) {
             OPhone.LOG.warn("oPhone couldn't open the photo {}", photo.getFileName(), e);
@@ -782,7 +1206,8 @@ final class Photos {
     private static NativeImage fit(NativeImage full, int width) {
         // Wide ones are cut off at their sides in places that are higher than wide, so their height counts.
         int wanted = full.getWidth() > full.getHeight() * SHAPE ? Math.round(width / SHAPE * full.getWidth() / full.getHeight()) : width;
-        wanted = Math.min(wanted, 2 * width);
+        // A panorama is almost only width, and it has to fill the same places.
+        wanted = Math.min(wanted, (width == SMALL && full.getWidth() > full.getHeight() * 2 ? 6 : 2) * width);
         if (wanted >= full.getWidth()) return full;
         NativeImage fitting = shrink(full, wanted);
         full.close();

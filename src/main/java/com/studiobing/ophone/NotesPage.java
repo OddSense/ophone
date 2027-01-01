@@ -25,6 +25,7 @@ final class NotesPage extends Page {
     private boolean bin;
     private final Field search = new Field(40);
     private boolean menu, format;
+    private final Bloom bloom = new Bloom(), looks = new Bloom();
 
     /** A row that's pushed to the side to show what can be done with it. */
     private Notes.@Nullable Note swiped;
@@ -393,6 +394,7 @@ final class NotesPage extends Page {
             right -= size + 2;
         }
         button(c, Canvas.Mark.MORE, right, y, size, 6, back, yellow(), () -> menu = true);
+        Bloom.Plate more = new Bloom.Plate(right, y, size, size, size / 2);
         if (editor.canUndo()) button(c, Canvas.Mark.UNDO, right - size - 2, y, size, 5.6F, back, yellow(), () -> editor.undo(false));
 
         float wide = 26;
@@ -406,8 +408,8 @@ final class NotesPage extends Page {
             editor.kind(Notes.Kind.OPEN);
         });
         button(c, Canvas.Mark.WRITE, Canvas.RIGHT - SIDE - 1 - PILL, BAR + 1, PILL, 6.4F, back, yellow(), this::write);
-        if (format) format(c, editor);
-        if (menu) menu(c, editor.note);
+        if (looks.go(format)) format(c, editor);
+        if (bloom.go(menu)) menu(c, editor.note, more);
     }
 
     private static void tool(Canvas c, Canvas.Mark mark, float x, float wide, boolean on, Runnable action) {
@@ -419,10 +421,11 @@ final class NotesPage extends Page {
     private void format(Canvas c, Editor editor) {
         float x = Canvas.X + SIDE + 1, wide = Canvas.WIDTH - 2 * SIDE - 2, high = 26, y = BAR - high - 1;
         // The next letter still goes into the note, so only what's under it is covered.
-        c.spot(Canvas.X, Canvas.TOP + 11, Canvas.WIDTH, BAR - Canvas.TOP - 11, () -> format = false);
-        c.spot(x, y, wide, high, () -> {
-        });
-        c.glass(x, y, wide, high, 6, Canvas.sheet());
+        if (format) c.spot(Canvas.X, Canvas.TOP + 11, Canvas.WIDTH, BAR - Canvas.TOP - 11, () -> format = false);
+        looks.draw(c, new Bloom.Plate(x, BAR + 1, 13, PILL, PILL / 2), new Bloom.Plate(x, y, wide, high, 6), Canvas.sheet(), false, null, on -> formats(on, editor, x, y, wide));
+    }
+
+    private void formats(Canvas c, Editor editor, float x, float y, float wide) {
         Notes.Kind now = editor.kind();
         Notes.Kind[] looks = {Notes.Kind.TITLE, Notes.Kind.HEADING, Notes.Kind.BODY}, lists = {Notes.Kind.BULLET, Notes.Kind.NUMBER, Notes.Kind.OPEN};
         String[] names = {"title", "heading", "body"};
@@ -448,16 +451,16 @@ final class NotesPage extends Page {
         return on;
     }
 
-    private void menu(Canvas c, Notes.Note note) {
-        c.cover();
-        c.spot(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, () -> menu = false);
+    private void menu(Canvas c, Notes.Note note, Bloom.Plate button) {
         float wide = 44, row = 12, x = Canvas.RIGHT - SIDE - 1 - wide, y = Canvas.TOP + 12;
-        c.glass(x, y, wide, 2 * row, 6, Canvas.sheet());
-        choice(c, Canvas.Mark.TACK, note.pinned ? "unpin_note" : "pin_note", x, y, wide, row, Canvas.INK, phone.notes::pin);
-        c.rect(x + 4, y + row, wide - 8, 0.25F, Canvas.LINE);
-        choice(c, Canvas.Mark.TRASH, "delete", x, y + row, wide, row, Canvas.RED, gone -> {
-            phone.notes.delete(gone);
-            leave();
+        String pin = note.pinned ? "unpin_note" : "pin_note";
+        bloom.draw(c, button, new Bloom.Plate(x, y, wide, 2 * row, 6), Canvas.sheet(), false, () -> menu = false, on -> {
+            choice(on, Canvas.Mark.TACK, pin, x, y, wide, row, Canvas.INK, phone.notes::pin);
+            on.rect(x + 4, y + row, wide - 8, 0.25F, Canvas.LINE);
+            choice(on, Canvas.Mark.TRASH, "delete", x, y + row, wide, row, Canvas.RED, gone -> {
+                phone.notes.delete(gone);
+                leave();
+            });
         });
     }
 

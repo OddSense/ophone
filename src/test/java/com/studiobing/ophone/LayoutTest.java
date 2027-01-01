@@ -88,7 +88,7 @@ class LayoutTest {
                         count += there ? -1 : 1;
                     }
                     case 4 -> {
-                        if (widgets < 6) layout.add(Layout.Item.of(Layout.Widget.values()[random.nextInt(3)], random.nextBoolean()), 0);
+                        if (widgets < 6) layout.add(some(layout, random), 0);
                     }
                     default -> {
                         int page = layout.page(one), to = random.nextInt(Math.min(layout.pages.size() + 1, Layout.PAGES));
@@ -110,7 +110,7 @@ class LayoutTest {
         Layout.Item photos = layout.with(App.PHOTOS), notes = layout.with(App.NOTES), maps = layout.with(App.MAPS), weather = layout.with(App.WEATHER);
         assertNotNull(photos);
         // One page can be full, so this makes some room first.
-        layout.pages.getFirst().remove(layout.with(App.CUBIT));
+        layout.pages.getFirst().removeLast();
         assertEquals("0,3 2,2 3,2 1,3", at(maps) + " " + at(photos) + " " + at(weather) + " " + at(notes));
         // To the front, and the others close the gap.
         layout.put(notes, 0, 0, 2, notes.x, notes.y);
@@ -122,6 +122,13 @@ class LayoutTest {
         assertEquals(List.of(App.PHOTOS, App.NOTES), photos.apps);
         assertFalse(layout.dock(layout.with(App.SETTINGS), 0), "it's full");
         assertFalse(layout.dock(layout.pages.getFirst().getFirst(), 0));
+    }
+
+    /** Any widget in any size it has, of an app that's there. */
+    private static Layout.Item some(Layout layout, Random random) {
+        List<Layout.Widget> all = java.util.Arrays.stream(Layout.Widget.values()).filter(one -> layout.has(one.app)).toList();
+        Layout.Widget widget = all.get(random.nextInt(all.size()));
+        return Layout.Item.of(widget, widget.sizes.get(random.nextInt(widget.sizes.size())));
     }
 
     private static String at(Layout.Item item) {

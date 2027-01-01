@@ -33,10 +33,16 @@ final class Viewer {
         void recover(List<Path> photos);
     }
 
-    private enum Grab { NOTHING, UNCLEAR, PAGE, CLOSE, PAN, STRIP, SCRUB, INFO }
+    private enum Grab { NOTHING, UNCLEAR, PAGE, CLOSE, PAN, STRIP, SCRUB, SLOW, INFO, PLAY, LIFT }
 
-    private static final float GAP = 4, KEYS = 145, STRIP = 129.5F, TALL = 8, NARROW = 4.6F, WIDE = 7.4F, LEFT = Canvas.X + 14, ROOM = Canvas.WIDTH - 28, MOST = 8;
-    private static final int LONG = 280, DOUBLE = 300, PICTURES = 9;
+    private static final float GAP = 4, KEYS = 145, STRIP = 129.5F, TICKS = 121, TALL = 8, NARROW = 4.6F, WIDE = 7.4F, LEFT = Canvas.X + 14, MOST = 8;
+    private static float ROOM;
+
+    static {
+        Canvas.fit(() -> ROOM = Canvas.WIDTH - 28);
+    }
+
+    private static final int LONG = 280, DOUBLE = 300, PICTURES = 9, HOLD = 360, TOLD = 1700;
 
     private final Phone phone;
     private final Host host;
@@ -51,6 +57,12 @@ final class Viewer {
     private float left, top, size, background;
     /** How far the finger has moved it, and how close it is. */
     private float off, zoom = 1, wanted = 1, panX, panY, awayX, awayY;
+    /** How fast it still moves after somebody has let it go. */
+    private float glideX, glideY;
+    /** One that's there in all its pixels, as somebody looks at it from close up. */
+    private @Nullable Path whole;
+    private final SlowStrip ticks = new SlowStrip();
+    private boolean slows;
     private boolean plain;
     private final Pull bars = new Pull();
     final Pull info = new Pull();
@@ -61,7 +73,25 @@ final class Viewer {
     private long before, tappedAt;
     private @Nullable Film film;
     private @Nullable Path filmed;
+    /** What happened around the photo, if it's a Live Photo, and whether somebody has just swiped to it. */
+    private @Nullable LivePhoto live;
+    private @Nullable Path lived;
+    private @Nullable Motion living;
+    private boolean swiped;
+    private final Choices motions = new Choices();
+    /** Somebody who was taken out of it, and what they become. */
+    private @Nullable Lifted lifted;
+    private @Nullable StickerMaker maker;
+    private long pressed;
+    private boolean tried;
+    /** What has just been done with it, in a few words. */
+    private String told = "";
+    private long toldAt = -TOLD;
     private final Details sheet;
+    /** Siri, for questions about what's in the photo. */
+    private final Glance glance;
+    private boolean asks;
+    private final Pull asking = new Pull();
 
     Viewer(Phone phone, Host host, List<Path> all, Path open, boolean bin, Function<Path, float @Nullable []> places) {
         this.phone = phone;
@@ -73,6 +103,57 @@ final class Viewer {
         cell = places.apply(open);
         bars.part = 0;
         sheet = new Details(phone);
+        glance = new Glance(phone, new Glance.View() {
+            @Override
+            public @Nullable Scene scene() {
+                return phone.photos.scene(photo());
+            }
+
+            @Override
+            public float[] place() {
+                return Viewer.this.place();
+            }
+
+            @Override
+            public float @Nullable [] frame(Thing one) {
+                Scene scene = scene();
+                if (scene == null) return null;
+                if (one.kind != Thing.Kind.BLOCK) return one.seen ? new float[]{one.left, one.top, one.right, one.bottom} : null;
+                float[] at = scene.where(one);
+                // Nobody has written down how large it looks, only where it is.
+                return at == null ? null : new float[]{at[0] - 0.07F, at[1] - 0.05F, at[0] + 0.07F, at[1] + 0.05F};
+            }
+
+            @Override
+            public @Nullable Thing at(float u, float v) {
+                Scene scene = scene();
+                return scene == null || u < 0 || v < 0 || u > 1 || v > 1 ? null : scene.at(u, v);
+            }
+        });
+    }
+
+    boolean asks() {
+        return asks;
+    }
+
+    /** Asks Siri about it from now on, or not anymore. */
+    void ask(boolean on) {
+        if (asks == on) return;
+        asks = on;
+        details = false;
+        rest();
+        if (on) {
+            pause();
+            glance.open();
+        } else glance.close();
+    }
+
+    boolean typing() {
+        return asks && glance.writes();
+    }
+
+    void type(String text) {
+        if (asks) glance.field.type(text);
     }
 
     Path photo() {
@@ -126,18 +207,49 @@ final class Viewer {
 
     /** Nobody sees it anymore. */
     void stop() {
+        ask(false);
         if (film != null) film.close();
         film = null;
         filmed = null;
+        if (whole != null) phone.photos.away(whole);
+        whole = null;
+        still();
+        motions.close();
+        if (lifted != null) lifted.close();
+        if (maker != null) maker.close();
+        lifted = null;
+        maker = null;
+    }
+
+    private void still() {
+        if (live != null) live.close();
+        live = null;
+        lived = null;
+    }
+
+    /** Whether there's something to press that's on top of everything else. */
+    boolean chooses() {
+        return maker != null || motions.isOpen() || lifted != null && lifted.menu.isOpen();
+    }
+
+    void tell(String what) {
+        told = what;
+        toldAt = Util.getMeasuringTimeMs();
     }
 
     /** Something else is in front, so a video waits. */
     void pause() {
         if (film != null) film.pause();
+        if (live != null) live.pause();
     }
 
     boolean back() {
-        if (details) details = false;
+        if (maker != null) maker.leave();
+        else if (motions.close()) return true;
+        else if (lifted != null) lifted.leave();
+        else if (asks) {
+            if (!glance.back()) ask(false);
+        } else if (details) details = false;
         else if (wanted > 1) rest();
         else close();
         return true;
@@ -145,7 +257,7 @@ final class Viewer {
 
     private void rest() {
         wanted = 1;
-        panX = panY = 0;
+        panX = panY = glideX = glideY = 0;
     }
 
     void go(int by) {
@@ -158,6 +270,7 @@ final class Viewer {
         zoom = 1;
         rest();
         stop();
+        swiped = true;
     }
 
     // ---------------------------------------------------------------- where it is
@@ -199,20 +312,34 @@ final class Viewer {
         start.set(at);
         last.set(at);
         before = Util.getMeasuringTimeMs();
-        speedX = speedY = 0;
+        speedX = speedY = glideX = glideY = 0;
         grabbed = 0;
+        pressed = before;
+        tried = false;
         if (closing) grab = Grab.NOTHING;
+        else if (lifted != null || maker != null) {
+            grab = Grab.NOTHING;
+            if (lifted != null) lifted.leave();
+        }
         else if (details && at.y > sheet.top(info.part)) {
             grab = Grab.INFO;
             info.grab();
-        } else if (!plain && !details && Math.abs(at.y - STRIP) < TALL / 2 + 2.5F) {
+        } else if (!plain && !asks && !details && !bin && slow() != null && !slows && Math.abs(at.y - TICKS) < SlowStrip.HIGH / 2 + 1 && ticks.grab(slow(), at.x, LEFT, ROOM)) grab = Grab.SLOW;
+        else if (!plain && !asks && !details && Math.abs(at.y - STRIP) < TALL / 2 + 2.5F) {
             grab = video() ? Grab.SCRUB : Grab.STRIP;
             if (video() && film != null && at.x > LEFT - 2 && at.x < LEFT + ROOM + 2) film.hold(second(at.x));
         } else grab = Grab.UNCLEAR;
     }
 
     private double second(float x) {
-        return film == null ? 0 : Math.clamp((x - LEFT) / ROOM, 0, 1) * film.seconds();
+        float part = Math.clamp((x - LEFT) / ROOM, 0, 1);
+        Slow slow = slow();
+        // The row is as long as what was filmed.
+        return film == null ? 0 : slow != null ? slow.out(part * slow.length()) / 1000 : part * film.seconds();
+    }
+
+    private @Nullable Slow slow() {
+        return video() ? phone.photos.facts.of(photo()).slow : null;
     }
 
     void drag(Vector2f at) {
@@ -227,6 +354,7 @@ final class Viewer {
         if (grab == Grab.UNCLEAR && at.distance(start) > 2.5F) {
             boolean across = Math.abs(at.x - start.x) > Math.abs(at.y - start.y);
             if (wanted > 1.01F) grab = Grab.PAN;
+            else if (asks) grab = Grab.NOTHING;
             else if (across) grab = Grab.PAGE;
             else if (at.y > start.y && !details) grab = Grab.CLOSE;
             else {
@@ -249,6 +377,10 @@ final class Viewer {
             case INFO -> info.by((start.y - at.y) / Details.HIGH);
             case SCRUB -> {
                 if (film != null) film.hold(second(at.x));
+            }
+            case SLOW -> ticks.drag(at.x, LEFT, ROOM);
+            case LIFT -> {
+                if (lifted != null) lifted.drag(at);
             }
             case STRIP -> {
                 grabbed -= right / (NARROW + 0.5F);
@@ -280,13 +412,68 @@ final class Viewer {
             case SCRUB -> {
                 if (film != null) film.let();
             }
+            case PAN -> {
+                glideX = speedX;
+                glideY = speedY;
+            }
+            case SLOW -> slow(ticks.let());
             case STRIP -> {
                 if (at.distance(start) < 2.5F) tapStrip(at.x);
+            }
+            case LIFT -> {
+                if (lifted != null) lifted.let();
+            }
+            case PLAY -> {
+                if (live != null) live.let();
             }
             case UNCLEAR -> tap(at);
             default -> {
             }
         }
+    }
+
+    /** The finger rests on it: whoever is there comes out of it, and otherwise it moves. */
+    private void held() {
+        tried = true;
+        float[] at = place();
+        float u = (start.x - at[0]) / at[2], v = (start.y - at[1]) / at[3];
+        Cutouts who = bin || u < 0 || v < 0 || u > 1 || v > 1 ? null : phone.photos.cutouts(photo());
+        int which = who == null ? 0 : who.at(u, v, 1.4F / at[2]);
+        if (which != 0) {
+            grab = Grab.LIFT;
+            if (live != null) live.let();
+            Path photo = photo();
+            lifted = new Lifted(phone, photo, which, last, this::sticker, this::send);
+        } else if (live != null && live.holds()) {
+            grab = Grab.PLAY;
+            live.play();
+        }
+    }
+
+    /** Asks what it should be made of first. */
+    private void sticker() {
+        if (lifted == null || lifted.cut() == null) return;
+        maker = new StickerMaker(phone, lifted.cut(), image -> phone.stickers.add(image, file -> {
+            if (file != null) tell(Canvas.say("sticker_added"));
+        }));
+    }
+
+    private void send() {
+        if (lifted == null || lifted.cut() == null) return;
+        StickerMaker.plain(phone, lifted.cut(), image -> phone.stickers.add(image, file -> {
+            if (file != null) phone.stick(file);
+        }));
+    }
+
+    /** Another part of it is slow now, so the video is made again. Until that's done, the old one goes on. */
+    private void slow(@Nullable Slow how) {
+        Path video = photo();
+        if (how == null || how.equals(slow())) return;
+        slows = true;
+        phone.photos.slow(video, how, () -> {
+            slows = false;
+            if (!closing && video.equals(photo())) stop();
+        });
     }
 
     private void tapStrip(float x) {
@@ -295,6 +482,10 @@ final class Viewer {
     }
 
     private void tap(Vector2f at) {
+        if (asks) {
+            glance.tap(at);
+            return;
+        }
         if (details) {
             details = false;
             return;
@@ -305,7 +496,8 @@ final class Viewer {
             // The first of the two taps took them away.
             plain = !plain;
             if (wanted > 1.01F) rest();
-            else closer(at, 2.5F);
+            // A panorama is as high as the glass then.
+            else closer(at, Math.max(2.5F, wide() ? Canvas.HEIGHT / whole(photo())[3] : 0));
             return;
         }
         tappedAt = now;
@@ -313,9 +505,13 @@ final class Viewer {
         plain = !plain;
     }
 
+    private boolean wide() {
+        return shape(photo()) > 2;
+    }
+
     /** What's under the finger stays there. */
     private void closer(Vector2f at, float times) {
-        float to = Within.of(wanted * times, 1, MOST), grown = to / wanted;
+        float to = Within.of(wanted * times, 1, wide() ? 2 * MOST : MOST), grown = to / wanted;
         float[] whole = whole(photo());
         float x = at.x - (whole[0] + whole[2] / 2), y = at.y - (whole[1] + whole[3] / 2);
         panX = x - (x - panX) * grown;
@@ -331,11 +527,15 @@ final class Viewer {
     }
 
     void across(double right) {
-        if (Math.abs(right) > 0.4 && off == 0) go(right > 0 ? 1 : -1);
+        if (Math.abs(right) > 0.4 && off == 0 && !asks) go(right > 0 ? 1 : -1);
     }
 
     boolean key(KeyInput input) {
-        if (input.isLeft() || input.isRight()) go(input.isRight() ? 1 : -1);
+        if (asks) {
+            if (glance.writes()) glance.key(input);
+            else if (input.isEnterOrSpace()) glance.talk();
+            else return false;
+        } else if (input.isLeft() || input.isRight()) go(input.isRight() ? 1 : -1);
         else if (input.key() == GLFW.GLFW_KEY_SPACE && film != null) film.toggle();
         else if (input.key() == GLFW.GLFW_KEY_BACKSPACE || input.key() == GLFW.GLFW_KEY_DELETE) host.trash(List.of(photo()));
         else return false;
@@ -352,15 +552,29 @@ final class Viewer {
             awayX = Phone.toward(awayX, 0, seconds * 16);
             awayY = awayY < 0.1F ? 0 : Phone.toward(awayY, 0, seconds * 16);
         }
+        if (grab == Grab.NOTHING && Math.abs(glideX) + Math.abs(glideY) > 0.002F) {
+            panX += glideX * seconds * 1000;
+            panY += glideY * seconds * 1000;
+            float slower = (float) Math.exp(-seconds * 4.5F);
+            glideX *= slower;
+            glideY *= slower;
+            bound();
+        }
         zoom = Math.abs(zoom - wanted) < 0.003F ? wanted : zoom + (wanted - zoom) * Math.min(1, seconds * 16);
         info.go(details, seconds * 14);
-        bars.go(!plain && !closing && awayY < 4 && (part >= 1 || closing), seconds * 16);
+        asking.go(asks && !closing, seconds * 14);
+        bars.go(!plain && !asks && !closing && awayY < 4 && (part >= 1 || closing), seconds * 16);
         background = closing ? background * (1 - part) : part * (1 - Math.min(1, Math.max(0, awayY) / 90));
-        if (part >= 1 && !closing && off == 0) film();
+        if (part >= 1 && !closing && off == 0) {
+            film();
+            live();
+            if (!bin) phone.photos.cutouts(photo());
+        }
+        if (grab == Grab.UNCLEAR && !tried && !asks && !details && !video() && Util.getMeasuringTimeMs() - pressed > HOLD) held();
 
         // Everything below waits.
         c.cover();
-        int dark = Canvas.mix(Canvas.BACK, Canvas.BLACK, plain || bars.part < 1 && !Canvas.isDark() ? 1 - bars.part : 0);
+        int dark = Canvas.mix(Canvas.BACK, Canvas.BLACK, plain || asks || bars.part < 1 && !Canvas.isDark() ? 1 - bars.part : 0);
         c.rect(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, Math.round(255 * background) << 24 | dark & 0xFFFFFF);
         if (closing) {
             closed(c, part);
@@ -375,8 +589,55 @@ final class Viewer {
             full = new float[]{full[0] + full[2] * (1 - small) / 2, full[1] + full[3] * (1 - small) / 2, full[2] * small, full[3] * small};
         }
         picture(c, photo(), full);
+        if (live != null && part >= 1) live.draw(c, full, seconds, phone.photos.small(photo()));
         if (bars.part > 0.02F) bars(c, bars.part);
+        if (asks || asking.part > 0.02F) asking(c, asking.part, seconds);
         if (info.part > 0.005F) sheet.draw(c, photo(), info.part);
+        if (lifted != null) {
+            lifted.draw(c, full, seconds);
+            if (lifted.gone() && maker == null) {
+                lifted.close();
+                lifted = null;
+            }
+        }
+        motions.draw(c, seconds);
+        if (maker != null) {
+            maker.draw(c, seconds);
+            if (maker.gone()) {
+                maker.close();
+                maker = null;
+            }
+        }
+        told(c);
+    }
+
+    private void told(Canvas c) {
+        float since = Util.getMeasuringTimeMs() - toldAt, part = Math.clamp(Math.min(since / 160, (TOLD - since) / 260), 0, 1);
+        if (part < 0.02F) return;
+        float size = 0.4F, wide = c.boldWidth(told) * size + 9, y = Canvas.TOP + 24;
+        c.box(Canvas.MIDDLE - wide / 2, y - 3.6F, wide, 7.2F, 3.6F, faded(0xD01C1C20, part));
+        c.rim(Canvas.MIDDLE - wide / 2, y - 3.6F, wide, 7.2F, 3.6F, 0.6F * part);
+        c.boldCentered(told, Canvas.MIDDLE, y - 3.5F * size + 0.1F, size, faded(Canvas.WHITE, part));
+    }
+
+    /** Gets everything ready for somebody who holds it, or starts what never stops. */
+    private void live() {
+        Path now = photo(), file = bin ? null : phone.photos.film(now);
+        Motion how = phone.photos.facts.of(now).live;
+        if (live != null && (file == null || !file.equals(lived) || how != living)) still();
+        if (file == null || live != null || how == null) {
+            if (how == null || !how.plays()) swiped = false;
+            return;
+        }
+        try {
+            live = new LivePhoto(phone, file, how, phone.photos.facts.of(now).still / 1000.0);
+            lived = file;
+            living = how;
+            if (swiped) live.glimpse();
+            swiped = false;
+        } catch (IOException e) {
+            OPhone.LOG.info("oPhone can't play what's around {}", now.getFileName());
+        }
     }
 
     private void closed(Canvas c, float part) {
@@ -389,6 +650,11 @@ final class Viewer {
     }
 
     private Photos.@Nullable Shown shown(Path photo) {
+        if (zoom > 1.8F && !closing && photo.equals(photo()) && !Photos.video(photo) && wide()) {
+            whole = photo;
+            Photos.Shown sharp = phone.photos.whole(photo);
+            if (sharp != null) return sharp;
+        }
         Photos.Shown large = phone.photos.large(photo);
         return large == null ? phone.photos.small(photo) : large;
     }
@@ -442,6 +708,68 @@ final class Viewer {
         c.whole();
         c.paint.shift(was);
         c.lower((1 - part) * 40, () -> under(c, photo, part));
+        siri(c, part);
+        portrait(c, photo, part);
+        badge(c, photo, part);
+    }
+
+    /** Says what a Live Photo does, which a touch changes. */
+    private void badge(Canvas c, Path photo, float part) {
+        Motion how = phone.photos.facts.of(photo).live;
+        if (how == null || bin || details) return;
+        String text = how.badge();
+        float size = 0.3F, wide = c.boldWidth(text) * size + 12.2F, x = Canvas.X + 4, y = Canvas.TOP + 16.4F;
+        boolean lit = c.lit(c.spot(x - 1, y - 3.6F, wide + 2, 7.2F, () -> motions(photo, x, y)));
+        c.box(x, y - 2.7F, wide, 5.4F, 2.7F, faded(lit || motions.isOpen() ? 0xD0444449 : 0xA81C1C20, part));
+        c.rim(x, y - 2.7F, wide, 5.4F, 2.7F, 0.6F * part);
+        int color = faded(how == Motion.OFF ? 0xFF9A9AA0 : Canvas.WHITE, part);
+        c.mark(how.mark, x + 1.6F, y - 1.9F, 3.8F, color);
+        c.bold(text, x + 6.3F, y - 3.5F * size + 0.05F, size, color);
+        c.mark(Canvas.Mark.DOWN, x + wide - 4.6F, y - 1.1F, 2.4F, color);
+    }
+
+    private void motions(Path photo, float x, float y) {
+        Motion now = phone.photos.facts.of(photo).live;
+        List<Choices.Choice> all = new ArrayList<>();
+        for (Motion one : Motion.values()) all.add(new Choices.Choice(one == now ? Canvas.Mark.CHECK : one.mark, one.title(), () -> phone.photos.motion(photo, one, () -> {
+        })));
+        motions.open(x + 5, y + 4, false, all.toArray(Choices.Choice[]::new));
+    }
+
+    /** Says that it's a portrait, and leads to what can be changed about that. */
+    private void portrait(Canvas c, Path photo, float part) {
+        Facts.Fact fact = phone.photos.facts.of(photo);
+        if (fact.portrait == null || bin || details) return;
+        boolean on = (fact.edit != null && fact.edit.portrait != null ? fact.edit.portrait : fact.portrait.style()).on();
+        String text = Canvas.say("portrait_badge");
+        float size = 0.3F, wide = c.boldWidth(text) * size + 8.6F, x = Canvas.X + 4, y = Canvas.TOP + 16.4F;
+        boolean lit = c.lit(c.spot(x - 1, y - 3.6F, wide + 2, 7.2F, () -> host.edit(photo)));
+        c.box(x, y - 2.7F, wide, 5.4F, 2.7F, faded(lit ? 0xD0444449 : 0xA81C1C20, part));
+        c.rim(x, y - 2.7F, wide, 5.4F, 2.7F, 0.6F * part);
+        int color = faded(on ? Canvas.WHITE : 0xFF9A9AA0, part);
+        c.mark(Canvas.Mark.CUBE, x + 1.7F, y - 1.8F, 3.6F, color);
+        c.bold(text, x + 6.3F, y - 3.5F * size + 0.05F, size, color);
+    }
+
+    private static final float ASK = Canvas.BOTTOM - 17;
+
+    /** What Siri says about it, and its keys below the photo. */
+    private void asking(Canvas c, float part, float seconds) {
+        float[] at = place();
+        if (asks) glance.draw(c, Math.min(at[1] + at[3], ASK - Glance.RING - 1.5F) - 2, seconds);
+        c.lower((1 - part) * 34, () -> glance.keys(c, ASK));
+        if (asks) c.titleButton(Canvas.Mark.CROSS, false, () -> ask(false));
+    }
+
+    /** For a photo that Siri knows something about. */
+    private void siri(Canvas c, float part) {
+        if (bin || details || video() || phone.photos.scene(photo()) == null) return;
+        float[] at = place();
+        float round = 4.6F, x = Math.min(at[0] + at[2], Canvas.RIGHT) - round - 2.6F, y = Math.min(at[1] + at[3], STRIP - TALL / 2 - 2) - round - 2.6F;
+        boolean lit = c.lit(c.spot(x - round - 1, y - round - 1, 2 * round + 2, 2 * round + 2, () -> ask(true)));
+        c.disc(x, y, round, faded(lit ? 0xD0444449 : 0xA81C1C20, part));
+        c.rim(x - round, y - round, 2 * round, 2 * round, round, 0.6F * part);
+        c.mark(Canvas.Mark.SIRI_RING, x - 4.2F, y - 4.2F, 8.4F, faded(Canvas.WHITE, part));
     }
 
     private void above(Canvas c, Path photo, float part) {
@@ -452,7 +780,7 @@ final class Viewer {
         float wide = Math.min(44, Math.max(c.boldWidth(above) * 0.42F, c.width(under) * 0.33F) + 9);
         c.glass(Canvas.MIDDLE - wide / 2, Canvas.TOP + 0.9F, wide, 9.4F, 4.7F, Canvas.bar(false));
         c.boldCentered(c.boldFit(above, 0.42F, wide - 6), Canvas.MIDDLE, Canvas.TOP + 2.4F, 0.42F, Canvas.INK);
-        c.centered(c.fit(under, 0.33F, wide - 6), Canvas.MIDDLE, Canvas.TOP + 6.2F, 0.33F, Canvas.SOFT);
+        c.centered(c.fit(under, 0.33F, wide - 6), Canvas.MIDDLE, Canvas.TOP + 6.2F, 0.33F, 0xD0000000 | Canvas.INK & 0xFFFFFF);
         c.titleButton(Canvas.Mark.BACK, false, this::close);
         if (!bin) c.titleButton(Canvas.Mark.MORE, true, () -> host.more(photo, Canvas.RIGHT - 8, Canvas.TOP + 12));
     }
@@ -519,13 +847,19 @@ final class Viewer {
         side(c, muted ? Canvas.Mark.MUTED : Canvas.Mark.SOUND, Canvas.RIGHT - 9, () -> {
             if (film != null) film.mute(!film.muted);
         });
-        frames(c, phone.photos, photo(), LEFT, STRIP - 3.6F, ROOM, 7.2F, PICTURES);
+        Slow slow = slow();
+        frames(c, phone.photos, photo(), slow, LEFT, STRIP - 3.6F, ROOM, 7.2F, PICTURES);
+        if (slow != null) {
+            ticks.draw(c, slow, LEFT, TICKS, ROOM);
+            y = TICKS - 1.4F;
+        }
         if (film == null) return;
-        float x = LEFT + ROOM * (float) (film.position() / Math.max(0.01, film.seconds()));
+        double part = slow != null ? slow.raw(film.position() * 1000) / slow.length() : film.position() / Math.max(0.01, film.seconds());
+        float x = LEFT + ROOM * (float) Math.min(1, part);
         c.box(x - 0.75F, STRIP - 4.6F, 1.5F, 9.2F, 0.75F, 0x59000000);
         c.box(x - 0.5F, STRIP - 4.5F, 1, 9, 0.5F, Canvas.WHITE);
-        if (plays && grab != Grab.SCRUB) return;
-        String time = Grid.time(film.position(), true) + " / " + Grid.time(film.seconds(), false);
+        if (plays && grab != Grab.SCRUB && !slows) return;
+        String time = slows ? Canvas.say("saving") : Grid.time(film.position(), true) + " / " + Grid.time(film.seconds(), false);
         float wide = c.boldWidth(time) * 0.34F + 5;
         c.box(Canvas.MIDDLE - wide / 2, y - 7, wide, 5, 2.5F, 0x80000000);
         c.boldCentered(time, Canvas.MIDDLE, y - 5.7F, 0.34F, Canvas.WHITE);
@@ -538,11 +872,16 @@ final class Viewer {
 
     /** What a video looks like from its start to its end. */
     static void frames(Canvas c, Photos photos, Path video, float x, float y, float wide, float high, int count) {
+        frames(c, photos, video, null, x, y, wide, high, count);
+    }
+
+    /** @param slow if the row should be as long as what was filmed, and not as the slower video */
+    private static void frames(Canvas c, Photos photos, Path video, @Nullable Slow slow, float x, float y, float wide, float high, int count) {
         Facts.Fact fact = photos.facts.of(video);
         int all = Math.max(1, Math.round(fact.length * 0.03F));
         c.box(x, y, wide, high, 1.4F, Canvas.GRAY);
         for (int i = 0; i < count; i++) {
-            Photos.Shown one = photos.frame(video, all * i / count);
+            Photos.Shown one = photos.frame(video, slow == null ? all * i / count : (int) (slow.out((double) slow.length() * i / count) * 0.03));
             if (one == null) continue;
             float part = wide / count;
             // Only the ones at the ends have round corners, so the others go a little below their neighbors.

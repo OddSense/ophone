@@ -11,21 +11,34 @@ import java.util.List;
 
 /** What's being written in a conversation, with photos that go along and the message it answers. It stays there until it's sent. */
 final class Draft {
-    private static final float SIZE = Bubbles.SIZE, LINE = Bubbles.LINE, ONE = 11, THUMB = 17, MAP = 29, REPLY = 9;
+    private static final float SIZE = Bubbles.SIZE, LINE = Bubbles.LINE, ONE = 11, THUMB = 17, MAP = 29, REPLY = 9, WHEN = 8.4F;
     private static final float BOTTOM = Canvas.END - 1.5F, FACE = 6;
     private static final int ROWS = 5, MOST_PHOTOS = 10;
 
     final Field field;
     /** Whether there's a button for more next to it, where it starts, and how wide its rows can be. */
     private final boolean plus;
-    private final float left, room;
+    private final float left;
     final List<Path> photos = new ArrayList<>();
     Chats.@Nullable Line about;
     /** Where the player was when they've put it in here. */
     @Nullable Pin pin;
+    /** What happens when somebody would rather talk than write, or null where that's not possible. */
+    @Nullable Runnable speaks;
+    /** Whether they're talking right now, and what they've said, see {@link VoiceBar}. */
+    boolean records;
+    Voices.@Nullable Take voice;
+    /** When it's going to be sent, or 0 for right away, and what happens when that's pressed. */
+    long due;
+    @Nullable Runnable times;
+    /** Whether the button to send is held to see more, so it isn't an ordinary button. */
+    boolean holds;
+    /** It's a message that was already sent, and is being changed where it is. */
+    boolean edits;
     /** What the rows were broken for. */
     private String broken = "";
     private List<int[]> rows = List.of(new int[]{0, 0});
+    private final Canvas.Width width = new Canvas.Width();
     /** The first row that's in sight, and how far the photos have been moved. */
     private int first;
     private float aside;
@@ -43,7 +56,6 @@ final class Draft {
         field = new Field(most);
         this.plus = plus;
         left = Canvas.X + (plus ? 16 : 3);
-        room = Canvas.RIGHT - 3 - left - 13.5F - FACE;
         field.emoji = true;
     }
 
@@ -62,20 +74,26 @@ final class Draft {
         photos.clear();
         about = null;
         pin = null;
+        due = 0;
         first = 0;
         aside = 0;
     }
 
+    /** How long a line can be. It's another one on every glass, and a page can be made before anybody knows how much of that it gets. */
+    private float room() {
+        return Canvas.RIGHT - 3 - left - 13.5F - (edits ? 0 : FACE);
+    }
+
     private List<int[]> rows() {
-        if (!broken.equals(field.text)) {
+        if (width.changed() || !broken.equals(field.text)) {
             broken = field.text;
-            rows = Letters.REGULAR.rows(broken, room / SIZE);
+            rows = Letters.REGULAR.rows(broken, room() / SIZE);
         }
         return rows;
     }
 
     private float high() {
-        return Math.min(ROWS, rows().size()) * LINE + ONE - LINE + (strip() ? THUMB + 3 : 0) + (about == null ? 0 : REPLY);
+        return Math.min(ROWS, rows().size()) * LINE + ONE - LINE + (strip() ? THUMB + 3 : 0) + (about == null ? 0 : REPLY) + (due == 0 ? 0 : WHEN);
     }
 
     /** Whether something is above the words. */
@@ -83,7 +101,7 @@ final class Draft {
         return !photos.isEmpty() || pin != null;
     }
 
-    private float bottom() {
+    float bottom() {
         return BOTTOM - lift;
     }
 
@@ -97,8 +115,18 @@ final class Draft {
     }
 
     boolean onPhotos(Vector2f at) {
-        float top = top() + (about == null ? 0 : REPLY);
+        float top = top() + (about == null ? 0 : REPLY) + (due == 0 ? 0 : WHEN);
         return strip() && at.x >= left && at.y >= top && at.y < top + THUMB + 3;
+    }
+
+    /** Whether the finger is on the button to send. */
+    boolean sends(Vector2f at) {
+        return !empty() && !bare && at.x >= Canvas.RIGHT - 3 - ONE && at.y >= bottom() - ONE && at.y < bottom() + 1.5F;
+    }
+
+    /** Photos have a small picture, and so do stickers, which have nothing around them. */
+    static Photos.@Nullable Shown small(Phone phone, Path one) {
+        return phone.stickers.is(one) ? phone.stickers.shown(one) : phone.photos.small(one);
     }
 
     void push(float by) {
@@ -150,9 +178,20 @@ final class Draft {
     /** @param faces opens and closes the emoji, and whether they're open */
     void draw(Canvas c, Phone phone, String hint, boolean green, Runnable more, Runnable send, Runnable faces, boolean open) {
         float top = top(), high = high();
-        if (plus) c.glassMark(Canvas.Mark.PLUS, Canvas.X + 3 + ONE / 2, bottom() - ONE / 2, ONE, more);
+        if (plus) c.glassMark(edits ? Canvas.Mark.CROSS : Canvas.Mark.PLUS, Canvas.X + 3 + ONE / 2, bottom() - ONE / 2, ONE, more);
         float wide = Canvas.RIGHT - 3 - left;
         c.glass(left, top, wide, high, ONE / 2, Canvas.bar(false));
+        if (due != 0) {
+            String when = LaterSheet.words(due);
+            boolean lit = c.lit(c.spot(left, top, wide - 9, WHEN, times == null ? () -> {
+            } : times));
+            c.mark(Canvas.Mark.CLOCK, left + 3.8F, top + 2.4F, 3.8F, Canvas.BLUE);
+            c.bold(when, left + 8.8F, top + 2.8F, 0.4F, lit ? Canvas.mix(Canvas.BLUE, Canvas.WHITE, 0.3F) : Canvas.BLUE);
+            c.mark(Canvas.Mark.NEXT, left + 9.4F + c.boldWidth(when) * 0.4F, top + 2.9F, 2.8F, Canvas.BLUE);
+            c.rect(left + 4, top + WHEN - 0.1F, wide - 8, 0.2F, Canvas.LINE);
+            cross(c, left + wide - 5.5F, top + 4.3F, () -> due = 0);
+            top += WHEN;
+        }
         if (about != null) {
             c.text(Canvas.say("reply_to", about.mine ? Canvas.say("message") : ContactsLink.title(about.from)), left + 4, top + 1.8F, 0.32F, Canvas.SOFT);
             c.text(c.fit(Chats.words(about), 0.38F, wide - 14), left + 4, top + 5.2F, 0.38F, Canvas.INK);
@@ -162,16 +201,24 @@ final class Draft {
         if (strip()) photos(c, phone, left, top + (about == null ? 0 : REPLY), wide);
         text(c, left + 4, hint);
         long now = Util.getMeasuringTimeMs();
-        makes = Phone.toward(makes, empty() || bare ? 0 : 1, Math.clamp((now - frame) / 1000F, 0, 0.1F) * 18);
+        boolean talks = speaks != null && empty() && !bare && about == null && due == 0;
+        makes = Phone.toward(makes, (empty() || bare) && !talks ? 0 : 1, Math.clamp((now - frame) / 1000F, 0, 0.1F) * 18);
         frame = now;
         float middleX = Canvas.RIGHT - 3 - ONE / 2, middleY = bottom() - ONE / 2, face = middleX - 0.3F - 8 * makes;
-        boolean over = c.lit(c.spot(face - 4, middleY - ONE / 2, 8, ONE, faces));
-        c.mark(Canvas.Mark.EMOJI, face - 2.7F, middleY - 2.7F, 5.4F, open ? Canvas.BLUE : over ? Canvas.INK : soft != 0 ? soft : Canvas.SOFT);
+        if (!edits) {
+            boolean over = c.lit(c.spot(face - 4, middleY - ONE / 2, 8, ONE, faces));
+            c.mark(Canvas.Mark.EMOJI, face - 2.7F, middleY - 2.7F, 5.4F, open ? Canvas.BLUE : over ? Canvas.INK : soft != 0 ? soft : Canvas.SOFT);
+        }
+        if (talks) {
+            boolean lit = c.lit(c.spot(middleX - 4.6F, middleY - ONE / 2, ONE - 1, ONE, speaks));
+            c.mark(Canvas.Mark.WAVEFORM, middleX - 3, middleY - 3, 6, lit ? Canvas.INK : Canvas.SOFT);
+        }
         if (empty() || bare) return;
-        boolean lit = c.lit(c.spot(middleX - ONE / 2, middleY - ONE / 2, ONE, ONE, send));
+        boolean lit = holds ? c.mouse != null && sends(c.mouse) : c.lit(c.spot(middleX - ONE / 2, middleY - ONE / 2, ONE, ONE, send));
         int color = this.color != 0 ? this.color : green ? Canvas.GREEN : Canvas.BLUE;
         c.disc(middleX, middleY, 4.2F, lit ? Canvas.mix(color, Canvas.WHITE, 0.2F) : color);
-        c.mark(Canvas.Mark.SEND, middleX - 3.9F, middleY - 3.9F, 7.8F, Canvas.WHITE);
+        if (edits) c.mark(Canvas.Mark.CHECK, middleX - 2.6F, middleY - 2.6F, 5.2F, Canvas.WHITE);
+        else c.mark(Canvas.Mark.SEND, middleX - 3.9F, middleY - 3.9F, 7.8F, Canvas.WHITE);
     }
 
     private static void cross(Canvas c, float x, float y, Runnable action) {
@@ -184,7 +231,7 @@ final class Draft {
         float all = pin == null ? 0 : MAP + 1.5F;
         float[] wides = new float[photos.size()];
         for (int i = 0; i < wides.length; i++) {
-            Photos.Shown small = phone.photos.small(photos.get(i));
+            Photos.Shown small = small(phone, photos.get(i));
             wides[i] = small == null ? THUMB * 0.75F : THUMB * Math.clamp((float) small.width() / small.height(), 0.5F, 1.8F);
             all += wides[i] + 1.5F;
         }
@@ -200,9 +247,11 @@ final class Draft {
         }
         for (int i = 0; i < wides.length; i++) {
             Path photo = photos.get(i);
-            Photos.Shown small = phone.photos.small(photo);
-            c.box(x, top + 2, wides[i], THUMB, 3.4F, Canvas.FILL);
-            if (small != null) PhotosPage.picture(c, small, x, top + 2, wides[i], THUMB, 3.4F);
+            Photos.Shown small = small(phone, photo);
+            boolean sticker = phone.stickers.is(photo);
+            if (!sticker) c.box(x, top + 2, wides[i], THUMB, 3.4F, Canvas.FILL);
+            if (small != null && sticker) Bubbles.stick(c, small, x + wides[i] / 2, top + 2 + THUMB / 2, Math.min(THUMB, wides[i] * Math.max(1, (float) small.height() / small.width())), 0);
+            else if (small != null) PhotosPage.picture(c, small, x, top + 2, wides[i], THUMB, 3.4F);
             if (VideoLink.is(photo)) c.mark(Canvas.Mark.VIDEO, x + 1.5F, top + THUMB - 3, 4, Canvas.WHITE);
             if (x + wides[i] - 3 > left && x + wides[i] - 3 < left + wide) cross(c, x + wides[i] - 3.4F, top + 5.4F, () -> photos.remove(photo));
             x += wides[i] + 1.5F;
@@ -228,6 +277,6 @@ final class Draft {
         if (!field.focused || field.all() || Util.getMeasuringTimeMs() / 500 % 2 != 0) return;
         int[] row = rows.get(caret);
         float far = Letters.REGULAR.width(field.text.substring(row[0], Math.max(row[0], field.caret()))) * SIZE;
-        c.box(x + Math.min(far, room + 1) - (far == 0 ? 0.6F : 0.1F), top + (caret - first) * LINE + 0.2F, 0.5F, LINE - 0.6F, 0.2F, Canvas.BLUE);
+        c.box(x + Math.min(far, room() + 1) - (far == 0 ? 0.6F : 0.1F), top + (caret - first) * LINE + 0.2F, 0.5F, LINE - 0.6F, 0.2F, Canvas.BLUE);
     }
 }

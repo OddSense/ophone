@@ -48,8 +48,7 @@ class BasicsTest {
         finger.lock();
         shots.take("lock");
         phone.look().widgets = new java.util.ArrayList<>(java.util.List.of(LockWidget.RINGS, LockWidget.STEPS, LockWidget.CALENDAR, LockWidget.COMPASS));
-        look.font = 2;
-        look.color = 0xFFFFD8A8;
+        look.dial = Dial.before(2, 0xFFFFD8A8);
         phone.front.edit();
         finger.pause(300);
         shots.take("lock edit");
@@ -102,7 +101,7 @@ class BasicsTest {
             phone.home();
             shots.finger.pause(300);
         }
-        for (App app : new App[]{App.MESSAGES, App.CALLS, App.NOTES, App.MUSIC, App.STORE, App.PHOTOS, App.MAPS, App.CALCULATOR}) {
+        for (App app : new App[]{App.MESSAGES, App.CALLS, App.NOTES, App.JUKEBOX, App.STORE, App.PHOTOS, App.MAPS, App.CALCULATOR}) {
             phone.open(app);
             shots.finger.pause(400);
             shots.take(app.id + " light");
@@ -130,11 +129,21 @@ class BasicsTest {
         battery.tick(true, false, now + 10 * minute);
         assertEquals(75, look.charge, 0.05, "also while the game was closed");
         now += 10 * minute;
-        look.saver = true;
-        for (int i = 1; i <= 60 * 4; i++) battery.tick(true, false, now + i * 1000);
-        assertEquals(73, look.charge, 0.05, "half as much with low power");
-        look.saver = false;
-        now += 4 * minute;
+        // What Settings says is what really happens: that long until it's empty, and that long until it's full.
+        look.charge = 7.5F;
+        float lasts = battery.lasts();
+        assertEquals("8 min of use left", SettingsPage.length("battery_lasts", lasts));
+        int seconds = 0;
+        while (!battery.dead()) battery.tick(true, false, now + ++seconds * 1000L);
+        assertEquals(lasts * 60, seconds, 2);
+        now += seconds * 1000L;
+        look.charge = 90;
+        float fills = battery.fills();
+        for (seconds = 0; look.charge < 100; ) battery.tick(false, false, now + ++seconds * 1000L);
+        assertEquals(fills * 60, seconds, 2);
+        now += seconds * 1000L;
+        assertEquals("1h 40m of use left", SettingsPage.length("battery_lasts", battery.lasts()));
+        assertEquals("Under 1 min of use left", SettingsPage.length("battery_lasts", 0.3F));
         look.charge = 0.01F;
         battery.tick(true, false, now + 2000);
         assertTrue(battery.dead());
@@ -186,7 +195,8 @@ class BasicsTest {
         finger.pause(900);
         finger.release(Canvas.MIDDLE, 80);
         assertTrue(phone.front.editing());
-        finger.click(Canvas.RIGHT - 12, Canvas.Y + 6);
+        finger.pause(600);
+        finger.click(Canvas.MIDDLE, 80);
         assertFalse(phone.front.editing());
         finger.key(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER);
         phone.home();

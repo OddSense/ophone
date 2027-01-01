@@ -117,6 +117,11 @@ class MusicSitesTest {
     }
 
     @Test
+    void appleMusic() throws Exception {
+        use(Site.APPLEMUSIC, "https://music.apple.com/us/album/abbey-road-remastered/1441164426", "[...document.querySelectorAll('[data-testid=\"click-action\"]')].find(e=>/^(play|preview)$/i.test(e.innerText.trim()))", true);
+    }
+
+    @Test
     void youTubeMusic() throws Exception {
         use(Site.YTMUSIC, null, "[...document.querySelectorAll('button,a,[role=button]')].find(e=>e.getClientRects().length&&/^play (all$|.)/i.test(e.getAttribute('aria-label')||e.textContent.trim()))", true);
     }

@@ -10,7 +10,16 @@ import java.time.format.DateTimeFormatter;
 
 /** All months of a year at once, and the other years above and below it. */
 final class CalendarYear {
-    private static final float SIDE = Canvas.X + 4, GAP = 3.8F, MONTH = (Canvas.WIDTH - 8 - 2 * GAP) / 3, DAY = MONTH / 7, WEEK = 3.15F, ROW = 28.5F, TITLE = 13, HIGH = TITLE + 4 * ROW + 1, TOP = Head.UNDER + 1;
+    private static final float SIDE = Canvas.X + 4, GAP = 3.8F, WEEK = 3.15F, ROW = 28.5F, TITLE = 13, HIGH = TITLE + 4 * ROW + 1, TOP = Head.UNDER + 1;
+    private static float MONTH, DAY;
+
+    static {
+        Canvas.fit(() -> {
+            MONTH = (Canvas.WIDTH - 8 - 2 * GAP) / 3;
+            DAY = MONTH / 7;
+        });
+    }
+
     private static final int FIRST = 1900, LAST = 2199;
     private static final DateTimeFormatter SHORT = DateTimeFormatter.ofPattern("MMM");
     /** The numbers of the days, which are on it many hundred times. */

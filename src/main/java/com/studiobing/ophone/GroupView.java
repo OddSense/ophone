@@ -2,6 +2,7 @@ package com.studiobing.ophone;
 
 import com.studiobing.ophone.far.Letter;
 import net.minecraft.client.input.KeyInput;
+import org.joml.Vector2f;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -11,17 +12,21 @@ import java.util.List;
 final class GroupView extends MessagesPage.View {
     private static final float FACE = 30, TILE = 14, LINE = 13;
     private final Chats.Talk talk;
-    private final Field name = new Field(Letter.Group.TITLE);
+    private final GroupForm form;
     private final Page.Scroll scroll = new Page.Scroll();
     private final Popup popup = new Popup();
     private final Pull question = new Pull();
-    private boolean asks, renames;
+    private boolean asks;
     private final long[] frame = {0};
 
     GroupView(MessagesPage page, Chats.Talk talk) {
         super(page);
         this.talk = talk;
-        name.set(talk.group.title, false);
+        form = new GroupForm(phone, talk);
+    }
+
+    void closed() {
+        form.close();
     }
 
     private Group group() {
@@ -29,52 +34,60 @@ final class GroupView extends MessagesPage.View {
     }
 
     @Override
-    Field field() {
-        return name;
+    @Nullable Field field() {
+        return form.field();
     }
 
     @Override
     boolean key(KeyInput input) {
-        if (!name.focused) return false;
-        if (!input.isEnter()) return name.key(input);
-        named();
-        return true;
+        return form.key(input);
     }
 
-    private void named() {
-        name.focused = renames = false;
-        phone.chats.groups.rename(talk, name.text);
-        name.set(group().title, false);
+    @Override
+    boolean touches(Vector2f at) {
+        return form.touches();
+    }
+
+    @Override
+    void down(Vector2f at) {
+        form.down(at);
+    }
+
+    @Override
+    void drag(Vector2f at) {
+        form.drag(at);
+    }
+
+    @Override
+    Page.@Nullable Sheet sheet(Vector2f from, float down) {
+        return form.covers() ? form.sheet(from, down) : null;
     }
 
     @Override
     boolean back() {
-        if (popup.close()) return true;
+        if (form.back() || popup.close()) return true;
         if (asks) {
             asks = false;
             return true;
         }
-        if (renames) named();
         return false;
     }
 
     @Override
     void slide(float by) {
-        if (!popup.isOpen() && !asks) scroll.by(by);
+        if (form.covers()) form.slide(by);
+        else if (!popup.isOpen() && !asks) scroll.by(by);
     }
 
     @Override
     void draw(Canvas c) {
         float seconds = MessagesPage.seconds(frame);
-        // Somewhere else was pressed, which is also a way to be done with it.
-        if (renames && !name.focused) named();
-        if (!renames && !name.text.equals(group().title)) name.set(group().title, false);
-        renames = name.focused;
         question.go(asks, seconds * 15);
         Group group = group();
         boolean in = !group.left;
         c.back(Canvas.GROUND);
         float from = Canvas.TOP + 6 - scroll.at, y = from;
+        if (in) c.spot(Canvas.MIDDLE - FACE / 2, y, FACE, FACE, form::open);
         MessagesPage.avatar(c, talk.name, Canvas.MIDDLE - FACE / 2, y, FACE);
         y += FACE + 3.4F;
         String title = Groups.title(group);
@@ -84,20 +97,14 @@ final class GroupView extends MessagesPage.View {
         c.centered(Canvas.say("talks.count", group.members.size() + (in ? 1 : 0)), Canvas.MIDDLE, y, 0.4F, Canvas.SOFT);
         y += 7;
         if (in) {
+            ContactForm.link(c, "talks.change", Canvas.MIDDLE, y - 1.6F, form::open);
+            y += 7;
             tile(c, Canvas.Mark.CALL, "contact_call", 0, y, () -> phone.call(talk.name, false));
             tile(c, Canvas.Mark.VIDEO, "contact_video", 1, y, () -> phone.call(talk.name));
             y += TILE + 4.4F;
         }
 
         Rows r = new Rows(c, y);
-        if (in) {
-            r.tall(Rows.ROW);
-            c.spot(Rows.LEFT, r.y, Rows.WIDE, Rows.ROW, () -> name.focused = true);
-            float text = 0.42F, line = r.y + (Rows.ROW - 7 * text) / 2 + 0.1F, wide = c.width(Canvas.say("talks.name")) * text;
-            c.text(Canvas.say("talks.name"), Rows.LEFT + 3.6F, line, text, Canvas.INK);
-            name.beside(c, Rows.RIGHT - 3.6F, line, Rows.WIDE - wide - 10.5F, 0.4F, Canvas.say("talks.no_name"));
-            r.end();
-        }
         boolean more = in && group.members.size() < Groups.OTHERS;
         r.tall(group.members.size() * LINE + (more ? LINE : 0));
         y = r.y;
@@ -137,6 +144,7 @@ final class GroupView extends MessagesPage.View {
             phone.chats.groups.leave(talk);
             phone.back();
         })));
+        form.draw(c, seconds);
     }
 
     private void press(Letter.Member who, float y) {

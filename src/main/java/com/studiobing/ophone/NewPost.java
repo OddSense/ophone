@@ -5,8 +5,18 @@ import java.util.List;
 
 /** What can be posted: everything on this phone that was made in the game, and a way to the camera. */
 final class NewPost extends CubitPage.View {
-    private static final int ACROSS = 3;
-    private static final float WIDE = PostGrid.WIDE, TALL = PostGrid.TALL, GAP = PostGrid.GAP;
+    private static final float GAP = PostGrid.GAP;
+    private static int ACROSS;
+    private static float WIDE, TALL;
+
+    static {
+        Canvas.fit(() -> {
+            ACROSS = PostGrid.ACROSS;
+            WIDE = PostGrid.WIDE;
+            TALL = PostGrid.TALL;
+        });
+    }
+
     private List<Path> from = List.of(), all = List.of();
 
     NewPost(CubitPage page) {

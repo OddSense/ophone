@@ -47,6 +47,8 @@ final class SitePage extends Page {
     private static @Nullable GpuTexture picture;
     private static @Nullable GpuTextureView pictureView;
     private static @Nullable Site pictureOf;
+    /** Whether that's of something that fills the phone. */
+    private static boolean film;
 
     SitePage(Phone phone, App app) {
         super(phone, app);
@@ -148,13 +150,17 @@ final class SitePage extends Page {
 
     private boolean onSite(Vector2f at) {
         if (sheet() != Sheet.SITE) return false;
-        return at.x >= Canvas.X && at.x < Canvas.RIGHT && at.y >= (sideways() ? Canvas.Y : Canvas.TOP) && at.y < (sideways() ? Canvas.BOTTOM : areaEnd());
+        return at.x >= Canvas.X && at.x < Canvas.RIGHT && at.y >= (full() ? Canvas.Y : Canvas.TOP) && at.y < (full() ? Canvas.BOTTOM : areaEnd());
     }
 
     /** From the glass to the site's own measure. */
     private Vector2f site(Vector2f at) {
+        if (sideways()) {
+            float per = (float) Web.TALL / Canvas.WIDTH;
+            return new Vector2f(Within.of((at.y - Canvas.Y) * per, 0, Web.LONG - 1), Within.of((Canvas.RIGHT - at.x) * per, 0, Web.TALL - 1));
+        }
         float per = (float) Web.WIDTH / Canvas.WIDTH;
-        if (sideways()) return new Vector2f(Within.of((at.y - Canvas.Y) * per, 0, Web.LONG - 1), Within.of((Canvas.RIGHT - at.x) * per, 0, Web.WIDTH - 1));
+        if (full()) return new Vector2f(Within.of((at.x - Canvas.X) * per, 0, Web.LONG - 1), Within.of((at.y - Canvas.Y) * per, 0, Web.TALL - 1));
         return new Vector2f(Within.of((at.x - Canvas.X) * per, 0, Web.WIDTH - 1), Within.of((at.y - Canvas.TOP) * per, 0, (areaEnd() - Canvas.TOP) * per - 1));
     }
 
@@ -236,9 +242,34 @@ final class SitePage extends Page {
         web.wheel(on.x, on.y, down);
     }
 
-    /** Whether something wide fills the glass, so the phone is turned. Not before there's something to see. */
-    boolean sideways() {
+    /** Not before there's something to see. */
+    @Override
+    boolean full() {
         return sheet() == Sheet.SITE && web.sideways() && pictureOf == site;
+    }
+
+    @Override
+    boolean sideways() {
+        return full() && !phone.look().opened;
+    }
+
+    @Override
+    boolean whole() {
+        return sideways() && film;
+    }
+
+    @Override
+    boolean film() {
+        return web.film();
+    }
+
+    @Override
+    void before(Pane pane) {
+        boolean opened = phone.look().opened;
+        Handset.Size size = phone.look().size();
+        float per = (float) size.points() / size.glass();
+        // As sharp as the glass on most. A wide one has so many more pixels that it takes as few as it can.
+        web.measure(pane.width(), Canvas.END - Canvas.TOP, BAR, opened ? pane.width() : Canvas.HEIGHT, opened ? Canvas.HEIGHT : Canvas.WIDTH, per, opened ? 2 * per : 11.5F);
     }
 
     /** Whether the mouse wheel changes videos while playing. */
@@ -329,7 +360,7 @@ final class SitePage extends Page {
 
     @Override
     boolean pale() {
-        return super.pale() && !sideways();
+        return super.pale() && !full();
     }
 
     @Override
@@ -383,14 +414,17 @@ final class SitePage extends Page {
         web.frames.take(site, (pixels, width, height) -> {
             upload(pixels, width, height);
             pictureOf = site;
+            // Another shape of the phone comes before the pictures for it.
+            film = Web.fills(width, height) && (film || web.sideways());
         });
-        boolean wide = pictureOf == site && picture != null && picture.getWidth(0) > picture.getHeight(0);
+        boolean wide = pictureOf == site && picture != null && film, lies = !phone.look().opened;
         // What's above and below it goes with the clock and the line there.
         c.back(wide ? Canvas.BLACK : Canvas.BACK);
         if (pictureOf == site && pictureView != null) {
             if (wide) {
-                c.wide(pictureView);
-                camera(c, true);
+                if (lies) c.wide(pictureView);
+                else c.image(pictureView, FilterMode.LINEAR, Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, 0, 0, 0, 1, 1);
+                camera(c, lies);
                 return;
             }
             c.image(pictureView, FilterMode.LINEAR, Canvas.X, Canvas.TOP, Canvas.WIDTH, areaEnd() - Canvas.TOP, 0, 0, 0, 1, 1);
@@ -415,7 +449,7 @@ final class SitePage extends Page {
     private static final float CHECK = 9;
 
     private boolean checks() {
-        return sheet() == Sheet.SITE && web.checks(site) && !sideways();
+        return sheet() == Sheet.SITE && web.checks(site) && !full();
     }
 
     private boolean onCheck(Vector2f at) {

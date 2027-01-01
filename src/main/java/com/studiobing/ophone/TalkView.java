@@ -20,7 +20,17 @@ final class TalkView extends MessagesPage.View {
     private final Bubbles bubbles;
     private final PhotoPicker picker;
     private final EmojiPanel emoji;
+    private final VoiceBar voice;
+    private final StickerPanel stickers;
+    private final LaterSheet later = new LaterSheet();
+    private final EffectPicker effects;
     private final Popup popup = new Popup();
+    /** The message that's being changed, and what it's going to say. */
+    private Chats.@Nullable Line changes;
+    private final Draft change = new Draft(Chats.LONGEST, true);
+    private final Pull changing = new Pull();
+    /** Whether the finger is on the button to send. */
+    private boolean sends;
     private final long[] frame = {0};
     /** How far it's scrolled up from the newest message, and how far a new one still has to go up. */
     private float up, rises;
@@ -48,7 +58,13 @@ final class TalkView extends MessagesPage.View {
         bubbles = new Bubbles(phone, talk);
         picker = new PhotoPicker(phone, draft);
         emoji = new EmojiPanel(phone, draft, this::typed);
-        draft.field.focused = !shut() && !talk.stranger();
+        voice = new VoiceBar(phone, draft);
+        stickers = new StickerPanel(phone, this::take, this::stick);
+        effects = new EffectPicker(phone, talk);
+        change.edits = true;
+        draft.holds = true;
+        draft.times = this::when;
+        draft.field.focused = !shut() && !talk.stranger() && !voice.on();
     }
 
     /** Whether nothing can be written, because it's a group that somebody unknown has started, or one that the player isn't in. */
@@ -70,6 +86,12 @@ final class TalkView extends MessagesPage.View {
         picker.close();
         emoji.close();
         popup.close();
+        stickers.close();
+        later.close();
+        effects.close();
+        changes = null;
+        sends = false;
+        voice.rest();
         held = null;
         down = false;
         aside = answer = 0;
@@ -82,8 +104,13 @@ final class TalkView extends MessagesPage.View {
 
     @Override
     boolean back() {
+        if (effects.close() || stickers.close() || later.close()) return true;
         if (picker.close() || popup.close()) {
             held = null;
+            return true;
+        }
+        if (changes != null) {
+            changes = null;
             return true;
         }
         if (held != null) {
@@ -91,6 +118,10 @@ final class TalkView extends MessagesPage.View {
             return true;
         }
         if (emoji.back()) return true;
+        if (draft.records) {
+            voice.stop();
+            return true;
+        }
         if (draft.about == null) return false;
         draft.about = null;
         return true;
@@ -98,12 +129,23 @@ final class TalkView extends MessagesPage.View {
 
     @Override
     @Nullable Field field() {
-        return shut() ? null : emoji.search.focused ? emoji.search : draft.field;
+        return changes != null ? change.field : shut() ? null : emoji.search.focused ? emoji.search : draft.field;
     }
 
     @Override
     boolean key(KeyInput input) {
+        if (effects.isOpen()) return true;
+        if (changes != null) {
+            if (!input.isEnter()) return change.key(input);
+            changed();
+            return true;
+        }
         if (!shut() && emoji.search.focused) return emoji.search.key(input);
+        if (voice.on() && input.isEnter()) {
+            if (draft.records) voice.stop();
+            else send();
+            return true;
+        }
         if (shut() || !draft.field.focused) return false;
         if (!input.isEnter()) return draft.key(input);
         send();
@@ -111,30 +153,70 @@ final class TalkView extends MessagesPage.View {
     }
 
     void typed() {
-        if (!draft.field.text.isBlank()) phone.chats.types(talk);
+        if (changes == null && !draft.field.text.isBlank()) phone.chats.types(talk);
     }
 
     private void send() {
-        if (draft.empty() || shut()) return;
+        send(null);
+    }
+
+    private void send(@Nullable Effect effect) {
+        if (draft.empty() && draft.voice == null || shut()) return;
         // The first message to somebody who's somewhere else is the moment to ask.
         if (phone.chats.invites(talk) && !phone.chats.asked) {
             phone.chats.asked = true;
             draft.field.focused = false;
-            page.consent.ask(this::deliver);
+            page.consent.ask(() -> deliver(effect));
             return;
         }
-        deliver();
+        deliver(effect);
     }
 
-    private void deliver() {
+    /** Whether a message can do more than be there, which the other phone has to know about. */
+    private boolean rich() {
+        return !shut() && !asks() && phone.chats.rich(talk);
+    }
+
+    /** Whether something that's said could get there. */
+    private boolean talks() {
+        return !shut() && !phone.calls.busy() && !phone.beep.on() && (phone.chats.shows(talk) || phone.chats.invites(talk));
+    }
+
+    /** Instead of writing. */
+    void speak() {
+        if (!talks() || voice.on()) return;
+        emoji.close();
+        draft.field.focused = false;
+        up = 0;
+        voice.begin();
+    }
+
+    /** What somebody has said goes on its own. */
+    private void say() {
+        Voices.Take take = draft.voice;
+        draft.voice = null;
+        phone.voices.unload();
+        Chats.Talk to = phone.chats.answer(talk);
+        phone.chats.speak(to, take.file(), Math.max(1, (int) Math.round(take.seconds())), take.waves());
+        if (to != talk) page.renamed(to);
+        up = 0;
+    }
+
+    private void deliver(@Nullable Effect effect) {
+        if (draft.voice != null) {
+            say();
+            return;
+        }
         String text = draft.field.real();
         Chats.Line about = draft.about;
         Chats.Talk to = phone.chats.answer(talk);
-        if (draft.pin != null) phone.chats.send(to, draft.pin);
-        for (Path photo : draft.photos) phone.chats.send(to, photo);
-        // The words come after the photos, which take a moment to be made small.
-        if (draft.photos.isEmpty()) phone.chats.send(to, text, about);
-        else phone.chats.media.after(() -> phone.chats.send(to, text, about));
+        if (draft.due != 0) {
+            if (draft.pin != null) phone.chats.later(to, draft.pin.text(), List.of(), null, null, draft.due);
+            phone.chats.later(to, text, List.copyOf(draft.photos), about, effect, draft.due);
+        } else {
+            if (draft.pin != null) phone.chats.send(to, draft.pin);
+            phone.chats.send(to, List.copyOf(draft.photos), text, about, effect);
+        }
         draft.clear();
         if (to != talk) {
             // There was already something from before with them.
@@ -143,6 +225,94 @@ final class TalkView extends MessagesPage.View {
         }
         draft.field.focused = !emoji.search.focused;
         up = 0;
+    }
+
+    // ---------------------------------------------------------------- what's done to one that's there
+
+    /** A sticker was pressed. */
+    private void take(Path sticker) {
+        draft.add(sticker);
+        draft.field.focused = true;
+    }
+
+    /** A sticker was let go. Next to all of them it's like any other. */
+    private void stick(Path sticker, Vector2f at) {
+        Bubbles.Piece piece = at.y < bottom() && at.y > HEAD - 4 ? bubbles.at(at.x, at.y - top()) : null;
+        if (piece == null || piece.later != null || piece.line.failed() || piece.line.shot != null && piece.line.shot.sticker) {
+            take(sticker);
+            return;
+        }
+        phone.chats.stick(talk, sticker, piece.line, new Extra.Spot(at.x - piece.x - piece.wide / 2, at.y - top() - piece.y - piece.high / 2, 15, 0));
+    }
+
+    private void change(Chats.Line line) {
+        changes = line;
+        change.field.set(line.text, false);
+        change.field.put(line.text.length());
+        change.field.focused = true;
+        draft.field.focused = false;
+        emoji.close();
+        changing.part = 0;
+        bubbles.find(line);
+        // So there's room for more of it than there was.
+        Bubbles.Piece piece = bubbles.piece(line);
+        if (piece != null && top() + piece.y + piece.high > bottom() - 10) up = 0;
+    }
+
+    private void changed() {
+        if (changes == null) return;
+        phone.chats.edit(talk, changes, change.field.real());
+        changes = null;
+    }
+
+    private void changing(Canvas c, float seconds) {
+        changing.go(true, seconds * 18);
+        Bubbles.Piece piece = bubbles.piece(changes);
+        if (piece == null || !phone.chats.edits(talk, changes)) {
+            changes = null;
+            return;
+        }
+        c.cover();
+        c.rect(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, Math.round((Canvas.isDark() ? 0xB8 : 0xC8) * changing.part) << 24 | (Canvas.isDark() ? 0 : 0xE4E4EA));
+        float bottom = Within.of(top() + piece.y + piece.high + 3, Canvas.TOP + 44, Canvas.END - 1.5F);
+        change.lift = 0;
+        change.lift = change.bottom() - bottom;
+        change.draw(c, phone, "", phone.chats.green(talk), () -> changes = null, this::changed, () -> {
+        }, false);
+    }
+
+    /** Asks when what's being written should be sent. */
+    private void when() {
+        emoji.close();
+        later.open(draft.due, at -> {
+            draft.due = at;
+            draft.field.focused = true;
+        });
+    }
+
+    /** What can still be done about one that isn't sent yet. */
+    private void waits(Chats.Later one, Vector2f at) {
+        boolean above = at.y > 90;
+        popup.open(Canvas.RIGHT - Bubbles.SIDE, above ? at.y - 5 : at.y + 5, above, List.of(new Popup.Choice(Canvas.Mark.SEND, "send_now", () -> phone.chats.now(talk, one)),
+            new Popup.Choice(Canvas.Mark.CLOCK, "edit_time", () -> later.open(one.due, to -> {
+                one.due = to;
+                phone.chats.order(talk);
+            })), new Popup.Choice(Canvas.Mark.TRASH, "delete", true, () -> phone.chats.drop(talk, one))));
+    }
+
+    /** Begins with the effect of whatever has come in, as soon as it can be seen. */
+    private void plays() {
+        if (!phone.used() || held != null || changes != null || effects.isOpen() || bubbles.show.plays() || talk.stranger() || talk.lines.isEmpty()) return;
+        Chats.Line newest = null;
+        List<Chats.Line> lines = talk.lines;
+        for (int i = lines.size() - 1; i >= Math.max(0, lines.size() - 30); i--) {
+            Chats.Line line = lines.get(i);
+            if (line.effect == null || line.effect == Effect.INK || line.played) continue;
+            line.played = true;
+            talk.unsaved = true;
+            if (newest == null) newest = line;
+        }
+        if (newest != null && phone.look().effects && bubbles.find(newest) != null) bubbles.show.start(newest, newest.effect);
     }
 
     /** Opens the emoji, or puts them away. */
@@ -170,7 +340,7 @@ final class TalkView extends MessagesPage.View {
     }
 
     private boolean types() {
-        return !talk.many() && System.currentTimeMillis() - talk.types < 6000;
+        return talk.group == null && System.currentTimeMillis() - talk.types < 6000;
     }
 
     private float length() {
@@ -186,12 +356,23 @@ final class TalkView extends MessagesPage.View {
 
     @Override
     boolean touches(Vector2f at) {
+        if (effects.isOpen()) return effects.touches();
+        if (stickers.isOpen() || stickers.carries()) return stickers.touches(at);
+        if (later.isOpen()) return later.touches(at);
         if (picker.isOpen() || popup.isOpen() || held != null) return false;
         return at.y >= Canvas.TOP;
     }
 
     @Override
     void down(Vector2f at) {
+        over = effects.isOpen() ? 1 : stickers.isOpen() ? 2 : later.isOpen() ? 3 : changes != null ? 4 : 0;
+        if (over == 1) effects.down(at);
+        else if (over == 2) stickers.down(at);
+        else if (over == 3) later.down(at);
+        if (over != 0) return;
+        since = Util.getMeasuringTimeMs();
+        sends = !shut() && !voice.on() && draft.sends(at);
+        if (sends) return;
         faces = emoji.has(at);
         if (faces) {
             emoji.down(at);
@@ -208,6 +389,10 @@ final class TalkView extends MessagesPage.View {
 
     @Override
     void drag(Vector2f at) {
+        if (over == 1) effects.drag(at);
+        else if (over == 2) stickers.drag(at);
+        else if (over == 3) later.drag(at);
+        if (over != 0 || sends) return;
         if (faces) emoji.drag(at);
         if (!down || held != null) return;
         if (!along && !across && at.distance(start) > 2.5F) {
@@ -217,6 +402,10 @@ final class TalkView extends MessagesPage.View {
         if (along) slide(last.y - at.y);
         else if (across) {
             float by = at.x - start.x;
+            if (wipes(at)) {
+                last.set(at);
+                return;
+            }
             if (strip) draft.push(last.x - at.x);
             else if (by < 0) aside = Math.min(ASIDE, -by * 0.8F);
             else if (touched != null && answers(touched.line)) answer = Math.min(13, by * 0.7F);
@@ -226,6 +415,19 @@ final class TalkView extends MessagesPage.View {
 
     @Override
     void up(Vector2f at) {
+        if (over == 1) effects.up();
+        else if (over == 2) stickers.up(at);
+        else if (over == 3) later.up(at);
+        else if (over == 4 && changes != null && change.has(at)) change.touch(at);
+        if (over != 0) {
+            over = 0;
+            return;
+        }
+        if (sends) {
+            sends = false;
+            if (!effects.isOpen() && draft.sends(at)) send();
+            return;
+        }
         if (faces) emoji.up(at);
         faces = false;
         if (!down) return;
@@ -234,22 +436,52 @@ final class TalkView extends MessagesPage.View {
         if (along || across) return;
         if (held != null) return;
         if (!shut() && draft.has(at)) {
-            draft.touch(at);
+            if (!voice.on()) draft.touch(at);
             return;
         }
         if (touched != null) press(touched.line, at);
         else draft.field.focused = false;
     }
 
+    /** What's above everything else and has the finger. */
+    private int over;
+
+    /** Whether there's ink below the finger, which goes away under it. */
+    private boolean wipes(Vector2f at) {
+        if (touched == null || touched.line.effect != Effect.INK || touched.later != null) return false;
+        touched.line.clear = Util.getMeasuringTimeMs() - (Show.covered(touched.line.clear) < 0.5F ? 350 : 0);
+        return true;
+    }
+
     private void press(Chats.Line line, Vector2f at) {
         Media.Shot shot = line.shot;
+        float top = top();
+        if (touched.later != null) {
+            waits(touched.later, at);
+            return;
+        }
         if (line.failed()) failed(line, at);
+        else if (line.effect == Effect.INK && Show.covered(line.clear) > 0.5F) line.clear = Util.getMeasuringTimeMs();
+        else if (line.poll != null) {
+            Poll.Choice choice = bubbles.pick(touched, at.x, at.y - top);
+            if (choice != null) phone.chats.vote(talk, line, choice);
+            else if (bubbles.adds(touched, at.x, at.y - top)) {
+                draft.field.focused = false;
+                page.ask(Ask.name(Canvas.say("add_choice"), "", Canvas.say("add"), text -> phone.chats.suggest(talk, line, text)));
+            }
+        } else if (line.match != null) page.play(talk, line.match.kind, line);
+        else if (shot != null && shot.sticker && !shot.hidden && !shot.gone) draft.field.focused = false;
         else if (touched.pin != null) place(touched, at);
         else if (touched.post != null) phone.open(App.CUBIT, touched.post[2] + ":" + touched.post[1]);
         else if (shot == null) draft.field.focused = false;
         else if (shot.hidden || shot.gone && shot.letter != null) {
             shot.hidden = shot.gone = false;
             phone.chats.fetch(talk, line);
+        } else if (shot.file != null && shot.speech != null) {
+            Path file = phone.chats.media.file(shot.file);
+            float part = bubbles.along(touched, at.x);
+            if (part >= 0 && phone.voices.has(file) && phone.voices.player.tape() != null) phone.voices.seek(file, part * phone.voices.player.tape().seconds());
+            else phone.chats.listen(talk, line);
         } else if (shot.file != null) page.large(talk, line);
     }
 
@@ -267,7 +499,7 @@ final class TalkView extends MessagesPage.View {
     private void failed(Chats.Line line, Vector2f at) {
         List<Popup.Choice> all = new ArrayList<>();
         all.add(new Popup.Choice(Canvas.Mark.RELOAD, "try_again", () -> phone.chats.again(talk, line)));
-        if (line.shot == null && !talk.many() && Chats.player(talk.player()) != null) all.add(new Popup.Choice(Canvas.Mark.CHAT, "as_text", () -> phone.chats.plainly(talk, line)));
+        if (line.shot == null && talk.group == null && Chats.player(talk.player()) != null) all.add(new Popup.Choice(Canvas.Mark.CHAT, "as_text", () -> phone.chats.plainly(talk, line)));
         all.add(new Popup.Choice(Canvas.Mark.TRASH, "delete", true, () -> phone.chats.remove(talk, line)));
         boolean above = at.y > 100;
         popup.open(Canvas.RIGHT - Bubbles.SIDE, above ? at.y - 5 : at.y + 5, above, all);
@@ -276,9 +508,27 @@ final class TalkView extends MessagesPage.View {
     private void hold(Bubbles.Piece piece) {
         Chats.Line line = piece.line;
         List<Popup.Choice> all = new ArrayList<>();
+        if (piece.later != null) {
+            waits(piece.later, start);
+            down = false;
+            return;
+        }
         if (answers(line)) all.add(new Popup.Choice(Canvas.Mark.UNDO, "reply", () -> reply(line)));
-        if (!line.text.isEmpty()) all.add(new Popup.Choice(Canvas.Mark.COPY, "copy", () -> MinecraftClient.getInstance().keyboard.setClipboard(line.text)));
-        if (line.shot != null && line.shot.file != null && !line.shot.hidden) {
+        if (phone.chats.takesBack(talk, line)) all.add(new Popup.Choice(Canvas.Mark.HISTORY, "undo_send", () -> phone.chats.takeBack(talk, line)));
+        if (phone.chats.edits(talk, line)) all.add(new Popup.Choice(Canvas.Mark.PENCIL, "edit", () -> change(line)));
+        if (piece.stuck != null) {
+            Chats.Line last = piece.stuck.getLast();
+            all.add(new Popup.Choice(Canvas.Mark.STICKER, "remove_sticker", () -> {
+                if (phone.chats.takesBack(talk, last)) phone.chats.takeBack(talk, last);
+                phone.chats.remove(talk, last);
+            }));
+        }
+        if (!line.text.isEmpty() && line.poll == null && line.match == null) all.add(new Popup.Choice(Canvas.Mark.COPY, "copy", () -> MinecraftClient.getInstance().keyboard.setClipboard(line.text)));
+        if (line.shot != null && line.shot.speech != null) {
+            Media.Shot shot = line.shot;
+            if (shot.said != null && !shot.said.isEmpty()) all.add(new Popup.Choice(Canvas.Mark.COPY, "copy", () -> MinecraftClient.getInstance().keyboard.setClipboard(shot.said)));
+            if (shot.file != null && !shot.hidden) all.add(new Popup.Choice(Canvas.Mark.WAVEFORM, "save_memo", () -> phone.memos.bring(phone.chats.media.file(shot.file), line.mine ? Canvas.say("voice_message") : Contacts.name(line.from))));
+        } else if (line.shot != null && line.shot.file != null && !line.shot.hidden) {
             if (!line.mine) all.add(new Popup.Choice(Canvas.Mark.DOWNLOAD, "save", () -> phone.chats.media.save(line.shot)));
             all.add(new Popup.Choice(Canvas.Mark.FORWARD, "forward", () -> page.forward(phone.chats.media.file(line.shot.file))));
         }
@@ -294,12 +544,13 @@ final class TalkView extends MessagesPage.View {
 
     @Override
     Page.@Nullable Sheet sheet(Vector2f from, float by) {
-        return picker.isOpen() ? picker.sheet(from, by) : null;
+        return effects.isOpen() ? null : stickers.isOpen() ? stickers.sheet(from, by) : later.isOpen() ? later.sheet(from) : picker.isOpen() ? picker.sheet(from, by) : null;
     }
 
     @Override
     void wheel(Vector2f at, double down) {
-        if (emoji.has(at) && held == null && !popup.isOpen() && !picker.isOpen()) emoji.slide((float) down * 14);
+        if (later.isOpen()) later.wheel(at, down);
+        else if (emoji.has(at) && held == null && !popup.isOpen() && !picker.isOpen()) emoji.slide((float) down * 14);
         else super.wheel(at, down);
     }
 
@@ -310,7 +561,9 @@ final class TalkView extends MessagesPage.View {
 
     @Override
     void slide(float by) {
-        if (picker.isOpen()) picker.slide(by);
+        if (effects.isOpen() || later.isOpen() || changes != null) return;
+        if (stickers.isOpen()) stickers.slide(by);
+        else if (picker.isOpen()) picker.slide(by);
         else if (held == null && !popup.isOpen()) {
             up -= by;
             if (up > length() - (bottom() - 2 - HEAD) - 30 && bubbles.older()) bubbles.refresh();
@@ -337,6 +590,14 @@ final class TalkView extends MessagesPage.View {
             if (answer < 0.05F) answer = 0;
         }
         if (down && !along && !across && held == null && touched != null && Util.getMeasuringTimeMs() - since > HOLD) hold(touched);
+        // Holding the button to send shows what else it can do.
+        if (sends && !effects.isOpen() && rich() && draft.pin == null && Util.getMeasuringTimeMs() - since > HOLD) {
+            draft.field.focused = false;
+            popup.close();
+            String words = draft.field.real();
+            effects.open(words.isBlank() && draft.photos.size() > 1 ? Canvas.say("photos_number", draft.photos.size()) : words, phone.chats.green(talk), this::send);
+        }
+        plays();
 
         draft.lift = emoji.lift();
         float top = top(), bottom = bottom();
@@ -349,7 +610,6 @@ final class TalkView extends MessagesPage.View {
         }
         bubbles.draw(c, top, Canvas.Y, Canvas.BOTTOM, aside);
         if (types()) bubbles.dots(c, top + bubbles.high() + 1);
-        if (talk.everyone() && talk.lines.isEmpty() && phone.chats.everyone.phones().isEmpty()) c.lines(Canvas.say("no_phones"), 78, 0.5F, Canvas.SOFT);
 
         int clear = Canvas.BACK & 0xFFFFFF;
         c.fade(Canvas.X, Canvas.Y, Canvas.WIDTH, HEAD - Canvas.Y + 2, 0, Canvas.BACK, Canvas.BACK, Canvas.BACK, Canvas.BACK, Canvas.BACK, Canvas.mix(clear, Canvas.BACK, 0.9F), clear);
@@ -360,12 +620,22 @@ final class TalkView extends MessagesPage.View {
         else {
             if (asks()) known(c, bottom);
             boolean green = phone.chats.green(talk);
-            draft.draw(c, phone, Canvas.say(green ? "text_message" : "message"), green, this::more, this::send, this::faces, emoji.isOpen());
+            draft.speaks = talks() ? this::speak : null;
+            if (phone.voices.deaf()) c.centered(Canvas.say("no_microphone"), Canvas.MIDDLE, draft.bottom() - 15.4F, 0.36F, Canvas.ORANGE);
+            if (voice.on()) voice.draw(c, draft.bottom(), seconds, green, this::send);
+            else draft.draw(c, phone, Canvas.say(green ? "text_message" : "message"), green, this::more, this::send, this::faces, emoji.isOpen());
             emoji.draw(c, seconds);
         }
         if (held != null) held(c, seconds);
         else popup.draw(c, seconds, true);
         picker.draw(c, seconds);
+        later.draw(c, seconds);
+        stickers.draw(c, seconds);
+        if (changes != null) changing(c, seconds);
+        Chats.Line shows = bubbles.show.line();
+        Bubbles.Piece piece = shows == null ? null : bubbles.piece(shows);
+        if (piece != null) bubbles.show.glass(c, piece.x, top + piece.y, piece.wide, piece.high, () -> bubbles.one(c, piece, 0, top + piece.y));
+        effects.draw(c, seconds, phone.chats.green(talk) ? Canvas.GREEN : Canvas.BLUE);
     }
 
     private void light(Canvas c, float top) {
@@ -385,15 +655,14 @@ final class TalkView extends MessagesPage.View {
         if (unread > 0) c.badge(unread, Canvas.X + 16, Canvas.TOP - 0.4F, 0.36F);
         float size = 0.4F, avatar = 11.5F;
         String name = c.boldFit(MessagesPage.title(talk.name), size, 34);
-        boolean opens = !talk.everyone() && !shut();
+        boolean opens = !shut();
         float wide = c.boldWidth(name) * size + (opens ? 9 : 6), x = Canvas.MIDDLE - wide / 2, y = Canvas.TOP + 12;
         boolean lit = c.lit(c.spot(Math.min(x, Canvas.MIDDLE - avatar / 2), Canvas.TOP, Math.max(wide, avatar), 19, this::who));
         MessagesPage.avatar(c, talk.name, Canvas.MIDDLE - avatar / 2, Canvas.TOP + 1, avatar);
         c.glass(x, y, wide, 6, 3, Canvas.bar(lit));
         c.bold(name, x + 3, y + 1.55F, size, Canvas.INK);
         if (opens) c.mark(Canvas.Mark.NEXT, x + wide - 5, y + 1.55F, 3, Canvas.SOFT);
-        if (talk.everyone()) c.glassMark(Canvas.Mark.PEOPLE, Canvas.RIGHT - 8, Canvas.TOP + 6, 10, page::people);
-        else if (talk.group != null && !shut() && phone.calls.running(talk.name)) join(c);
+        if (talk.group != null && !shut() && phone.calls.running(talk.name)) join(c);
         else if (!shut() && calls()) c.glassMark(Canvas.Mark.CALL, Canvas.RIGHT - 8, Canvas.TOP + 6, 10, () -> phone.call(talk.player()));
     }
 
@@ -411,8 +680,7 @@ final class TalkView extends MessagesPage.View {
     }
 
     private void who() {
-        if (talk.everyone()) page.people();
-        else if (talk.group != null) page.group(talk);
+        if (talk.group != null) page.group(talk);
         else phone.chats.contacts.show(talk.player());
     }
 
@@ -448,7 +716,27 @@ final class TalkView extends MessagesPage.View {
             all.add(new Popup.Choice(Canvas.Mark.CAMERA, "app.camera", () -> page.camera(talk)));
             all.add(new Popup.Choice(Canvas.Mark.PICTURES, "app.photos", picker::open));
         }
+        boolean rich = rich();
+        if (rich) all.add(new Popup.Choice(Canvas.Mark.STICKER, "stickers", () -> {
+            emoji.close();
+            stickers.open();
+        }));
         all.add(new Popup.Choice(Canvas.Mark.PIN, "location", this::place));
+        all.add(new Popup.Choice(Canvas.Mark.CLOCK, "send_later", this::when));
+        if (rich) all.add(new Popup.Choice(Canvas.Mark.CHART, "poll", () -> page.poll(talk)));
+        if (rich && talk.group == null) all.add(new Popup.Choice(Canvas.Mark.GAME, "games", this::games));
+        popup.open(Canvas.X + 3, draft.top() - 2, true, all);
+    }
+
+    private void games() {
+        List<Popup.Choice> all = new ArrayList<>();
+        for (Match.Kind kind : Match.Kind.values())
+            all.add(new Popup.Choice(switch (kind) {
+                case POOL -> Canvas.Mark.EIGHT;
+                case SEA -> Canvas.Mark.BOAT;
+                case CHESS -> Canvas.Mark.PAWN;
+                case FOUR -> Canvas.Mark.FOUR;
+            }, "game." + kind.id(), () -> page.play(talk, kind, null)));
         popup.open(Canvas.X + 3, draft.top() - 2, true, all);
     }
 

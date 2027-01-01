@@ -8,7 +8,13 @@ import java.util.Deque;
 
 /** Cuts a recording: a close look at it that moves under the finger, all of it below with two yellow handles, and nothing's final before it's kept. */
 final class MemoEditor {
-    private static final float TOP = 14, LEFT = Canvas.X + 7, WIDE = Canvas.WIDTH - 14, WAVE = TOP + 20, HIGH = 34, ALL = TOP + 85, TALL = 11, HANDLE = 2.6F, PLAY = TOP + 108, PILLS = Canvas.END - 15;
+    private static final float TOP = 14, LEFT = Canvas.X + 7, WAVE = TOP + 20, HIGH = 34, ALL = TOP + 85, TALL = 11, HANDLE = 2.6F, PLAY = TOP + 108, PILLS = Canvas.END - 15;
+    private static float WIDE;
+
+    static {
+        Canvas.fit(() -> WIDE = Canvas.WIDTH - 14);
+    }
+
     private static final int YELLOW = 0xFFFFCC00;
     /** Nothing shorter can be chosen, in seconds. */
     private static final double LEAST = 0.2;

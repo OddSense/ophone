@@ -83,6 +83,8 @@ class FilmsTest {
         CameraPage camera = (CameraPage) phone.page();
         finger.drag(20, 60, 50, 60, 0);
         finger.pause(500);
+        finger.drag(20, 60, 50, 60, 0);
+        finger.pause(500);
         shots.take("time lapse");
         phone.flip();
         for (int i = 0; i < 4; i++) {

@@ -70,7 +70,7 @@ public final class Beside {
 
     private boolean on(Vector2f mouse) {
         Vector2f at = phone.under(mouse.x, mouse.y);
-        return at.x > -NEAR && at.x < Pose.WIDTH + NEAR && at.y > -NEAR && at.y < Pose.HEIGHT + NEAR;
+        return at.x > Pose.LEFT - NEAR && at.x < Pose.right() + NEAR && at.y > Pose.TOP - NEAR && at.y < Pose.bottom() + NEAR;
     }
 
     /** Asked once for every picture, before the chat is drawn. Whether the phone waits until after that. */

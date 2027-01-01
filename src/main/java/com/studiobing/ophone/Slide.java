@@ -18,6 +18,13 @@ final class Slide {
         return Util.getMeasuringTimeMs() - since < LONG;
     }
 
+    /** How much of what's deeper is there, from 0 to 1. */
+    float depth() {
+        float part = Math.min(1, (Util.getMeasuringTimeMs() - since) / (float) LONG);
+        part = 1 - (1 - part) * (1 - part) * (1 - part);
+        return deeper ? part : 1 - part;
+    }
+
     void stop() {
         since = -LONG;
     }

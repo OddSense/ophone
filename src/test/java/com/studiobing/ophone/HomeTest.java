@@ -77,7 +77,7 @@ class HomeTest {
         java.util.List<Layout.Item> page = layout().pages.getFirst();
         while (layout().pages.size() > 1) layout().pages.removeLast();
         page.removeIf(item -> item.widget == null);
-        App[] apps = {App.MAPS, App.PHOTOS, App.WEATHER, App.NOTES, App.MUSIC, App.CALCULATOR, App.STORE, App.SETTINGS};
+        App[] apps = {App.MAPS, App.PHOTOS, App.WEATHER, App.NOTES, App.JUKEBOX, App.CALCULATOR, App.STORE, App.SETTINGS};
         for (int i = 0; i < apps.length; i++) page.add(Layout.Item.of(apps[i]).at(i % 4, 2 + i / 4));
 
         // Holding makes everything shake, and nothing opens.
@@ -184,7 +184,11 @@ class HomeTest {
         finger.click(Canvas.X + 20, 21);
         finger.pause(500);
         long widgets = layout().all().stream().filter(item -> item.widget != null).count();
-        finger.click(Canvas.MIDDLE, 50);
+        // The first one, and then the button below it.
+        finger.click(Canvas.MIDDLE - 16, 50);
+        finger.pause(500);
+        finger.draw("one-widget");
+        finger.click(Canvas.MIDDLE, Canvas.BOTTOM - 11);
         assertEquals(widgets + 1, layout().all().stream().filter(item -> item.widget != null).count());
         finger.pause(500);
         finger.draw("more-widgets");
@@ -238,18 +242,16 @@ class HomeTest {
         String now = new com.google.gson.Gson().toJson(layout());
         assertEquals(now, new com.google.gson.Gson().toJson(phone(folder).home.layout()));
 
-        // Somebody writes to everyone: it's in the phone and not in the chat.
+        // An older phone writes to everybody at once: that's nowhere anymore, neither in the phone nor in the chat.
         phone.notices.clear();
         assertTrue(phone.chats.heard(Text.translatable("commands.message.display.incoming", "Kai", "[oPhone] Everyone: who's up for the dragon?")));
         assertTrue(phone.chats.heard(Text.translatable("commands.message.display.outgoing", "Kai", "[oPhone] Everyone: me")), "what's sent from here isn't in the chat either");
         assertFalse(phone.chats.heard(Text.translatable("chat.type.text", "Kai", "hello all")), "the chat stays the chat");
-        Chats.Talk talk = phone.chats.talk(Chats.EVERYONE);
-        assertEquals(1, talk.lines.size());
-        assertEquals("who's up for the dragon?", talk.lines.getFirst().text);
-        assertEquals(1, phone.unread(App.MESSAGES));
-        assertEquals("Kai: who's up for the dragon?", phone.notices.all().getFirst().text());
+        assertTrue(phone.chats.all().isEmpty());
+        assertEquals(0, phone.unread(App.MESSAGES));
+        assertTrue(phone.notices.all().isEmpty());
         assertFalse(phone.chats.heard(Text.translatable("commands.message.display.incoming", "Kai", "psst")));
-        assertEquals(2, phone.unread(App.MESSAGES));
+        assertEquals(1, phone.unread(App.MESSAGES));
         Stage.leave();
         phone.web.close();
     }

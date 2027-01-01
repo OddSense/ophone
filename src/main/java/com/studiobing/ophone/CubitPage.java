@@ -25,7 +25,7 @@ final class CubitPage extends Page {
     static final int COLOR = 0xFF4169E1;
     static final float BAR = Canvas.BOTTOM - 16.5F, HIGH = 12, SIDE = 4, ROW = 14.5F;
     /** Why something can be reported. */
-    private static final List<String> REASONS = List.of("rude", "unsafe", "spam", "other");
+    static final List<String> REASONS = List.of("rude", "unsafe", "spam", "other");
 
     enum Tab {
         HOME(Canvas.Mark.HOUSE), EXPLORE(Canvas.Mark.SEARCH), NEW(Canvas.Mark.PLUS), REELS(Canvas.Mark.FILM), PROFILE(Canvas.Mark.PERSON_CIRCLE);
@@ -124,6 +124,9 @@ final class CubitPage extends Page {
     final Popup popup = new Popup();
     private @Nullable CommentSheet comments;
     private final ShareSheet share;
+    /** For a picture from before others could see it. Once each time the app is open. */
+    private final Consent consent;
+    private boolean told;
     private @Nullable Ask ask;
     /** What's being reported. */
     private @Nullable Bit reports;
@@ -134,6 +137,7 @@ final class CubitPage extends Page {
         super(phone, App.CUBIT);
         feed = phone.feed;
         share = new ShareSheet(this);
+        consent = new Consent(phone);
     }
 
     // ---------------------------------------------------------------- getting around
@@ -219,7 +223,7 @@ final class CubitPage extends Page {
 
     @Override
     boolean back() {
-        if (popup.close() || share.back() || tags != null && tags.close() || comments != null && comments.back()) return true;
+        if (consent.close() || popup.close() || share.back() || tags != null && tags.close() || comments != null && comments.back()) return true;
         if (reports != null) {
             reports = null;
             return true;
@@ -340,6 +344,10 @@ final class CubitPage extends Page {
         popup.open(x, up ? y - 4 : y + 4, up, all);
     }
 
+    void report(Bit bit) {
+        reports = bit;
+    }
+
     void block(UUID player) {
         ask(Ask.sure(Canvas.say("cubit.block_name", feed.person(player).name()), "", Canvas.say("cubit.block"), () -> feed.block(player, true)));
     }
@@ -349,6 +357,7 @@ final class CubitPage extends Page {
         ask(Ask.sure(Canvas.say(switch (bit.kind()) {
             case POST -> "cubit.remove_post";
             case LIVE -> "cubit.remove_live";
+            case MEMBER -> "remove_photo_ask";
             default -> "cubit.remove_comment";
         }), Canvas.say("cubit.remove_info"), Canvas.say("cubit.remove"), () -> feed.rule(bit.id(), Bit.REMOVED)));
     }
@@ -411,7 +420,7 @@ final class CubitPage extends Page {
     // ---------------------------------------------------------------- the finger and the keys
 
     private boolean free() {
-        return phone.look().cubit && ask == null && reports == null && !popup.isOpen() && !share.isOpen() && !tagged();
+        return phone.look().cubit && !consent.isOpen() && ask == null && reports == null && !popup.isOpen() && !share.isOpen() && !tagged();
     }
 
     private boolean talks() {
@@ -443,6 +452,7 @@ final class CubitPage extends Page {
 
     @Override
     @Nullable Sheet sheet(Vector2f from, float down) {
+        if (consent.isOpen()) return consent.sheet();
         if (share.isOpen()) return share.sheet(from, down);
         if (tagged()) return tags.sheet(from, down);
         return talks() && free() ? comments.sheet(from, down) : null;
@@ -569,6 +579,11 @@ final class CubitPage extends Page {
     }
 
     @Override
+    boolean narrow() {
+        return true;
+    }
+
+    @Override
     void draw(Canvas c) {
         float seconds = MessagesPage.seconds(frame);
         if (!phone.look().cubit) {
@@ -594,6 +609,11 @@ final class CubitPage extends Page {
         reporting.go(reports != null, seconds * 15);
         if (reports != null) reported = reports;
         if (reported != null) report(c, reported);
+        if (!told && view instanceof HomeView && !slide.moves() && free() && !talks() && phone.profiles.asks()) {
+            told = true;
+            consent.photo();
+        }
+        consent.draw(c, seconds);
         if (ask == null) return;
         ask.draw(c, seconds);
         if (ask.gone()) ask = null;
@@ -610,6 +630,7 @@ final class CubitPage extends Page {
         Sheets.choose(c, reporting.part, Canvas.say(switch (bit.kind()) {
             case POST -> "cubit.report_post";
             case LIVE -> "cubit.report_live";
+            case MEMBER -> "report_photo";
             default -> "cubit.report_comment";
         }), () -> reports = null, all);
     }

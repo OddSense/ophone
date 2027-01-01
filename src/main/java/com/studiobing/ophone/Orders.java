@@ -35,12 +35,14 @@ final class Orders {
     private static int joke;
     private final Phone phone;
     private final Hours hours;
+    private final Errands errands;
     private String said = "", plain = "";
     private @Nullable Matcher found;
 
     Orders(Phone phone) {
         this.phone = phone;
         hours = new Hours(phone);
+        errands = new Errands(phone);
     }
 
     // ---------------------------------------------------------------- words
@@ -117,10 +119,12 @@ final class Orders {
         said = question.strip();
         plain = plain(said);
         found = null;
-        Reply reply = hours.answer(said, plain);
+        Reply reply = errands.answer(said, plain);
+        if (reply == null) reply = hours.answer(said, plain);
         if (reply == null) reply = switches();
         if (reply == null) reply = facts();
         if (reply == null) reply = people();
+        if (reply == null) reply = sounds();
         if (reply == null) reply = music();
         if (reply == null) reply = apps();
         if (reply == null) reply = sums(plain);
@@ -139,14 +143,14 @@ final class Orders {
         }
         List<Switch> all = List.of(new Switch("flash ?light|torch|light", Control.FLASHLIGHT, phone::flashlight), new Switch("dark|night", Control.DARK_MODE, phone::dark), new Switch("light mode|bright", Control.DARK_MODE, on -> phone.dark(!on)),
             new Switch("air ?plane|flight", Control.AIRPLANE, on -> look.airplane = on), new Switch("wi ?fi|wireless", Control.WIFI, on -> look.wifi = on), new Switch("bluetooth", Control.BLUETOOTH, on -> look.bluetooth = on),
-            new Switch("low power|battery saver|power saving", Control.LOW_POWER, on -> look.saver = on), new Switch("do not disturb|focus|don't disturb", Control.FOCUS, phone.settings::quiet),
+            new Switch("do not disturb|focus|don't disturb", Control.FOCUS, phone.settings::quiet),
             new Switch("silent|mute", Control.SILENT, phone.settings::muted), new Switch("rotation lock|orientation lock", Control.ROTATION, on -> look.upright = on));
         for (Switch one : all) {
             boolean light = one.words.startsWith("light mode");
             if (light && plain.contains("flash") || !is(way + "(?:" + one.words + ")" + end)) continue;
             // "Dark mode" alone is an order. "Light" alone isn't.
             boolean off = part("way").equals("off") || part("end").equals("off") || plain.startsWith("disable");
-            boolean clear = off || !part("way").isEmpty() || !part("end").isEmpty() || plain.matches("(?:enable|activate|use|go|dark|light mode|airplane|low power|do not disturb|silent|flashlight).*");
+            boolean clear = off || !part("way").isEmpty() || !part("end").isEmpty() || plain.matches("(?:enable|activate|use|go|dark|light mode|airplane|do not disturb|silent|flashlight).*");
             if (!clear) continue;
             phone.settings.changed();
             return on(!off, light ? Canvas.say("light_mode") : one.control.title(), () -> one.set.accept(!off));
@@ -264,9 +268,32 @@ final class Orders {
 
     private @Nullable Reply people() {
         if (is("(?:hang up|end (?:the )?call)") && phone.calls.busy()) return done(phone.calls::hangUp);
+        if (is("(?:play|check|listen to|open|show)(?: me)?(?: my| the)?(?: new| last| latest)? voice ?mails?(?: messages?)?|(?:do i have|are there|is there)(?: any| a)?(?: new)? voice ?mails?")) {
+            if (phone.voicemail.all().isEmpty()) return Reply.say("no_voicemail");
+            return done(() -> {
+                phone.open(App.CALLS);
+                if (phone.page() instanceof CallsPage in) in.listen();
+            });
+        }
+        if (is("(?:send|record|leave|make)(?: an?)? (?:voice|audio) (?:message|note|text)s?(?: (?:to|for) (?<name>.+))?")) {
+            if (part("name").isEmpty()) return done(() -> phone.open(App.MESSAGES));
+            String name = person(part("name"));
+            return name == null ? Reply.say("nobody", heard(part("name"))) : done(() -> {
+                phone.talk(name);
+                if (phone.page() instanceof MessagesPage in) in.speak();
+            });
+        }
+        if (is("(?<how>where is|where are|find|locate)(?: (?<mine>my))?(?: the)? (?<name>.+?)(?: (?:right )?now| at)?")) {
+            Reply where = where(part("name"), !part("mine").isEmpty(), part("how").startsWith("where"));
+            if (where != null) return where;
+        }
         if (is("(?:call|phone|ring|face ?time|video call)(?: up)? (?<name>.+)")) {
             String name = person(part("name"));
             return name == null ? Reply.say("nobody", heard(part("name"))) : done(() -> phone.call(name));
+        }
+        if (is("(?:start a trade|make a trade|trade)(?: (?:something|items))? with (?<name>.+)")) {
+            String name = person(part("name"));
+            return name == null ? Reply.say("nobody", heard(part("name"))) : done(() -> phone.open(App.WALLET, "with:" + name));
         }
         if (!is("(?:text|message|tell|send a (?:text|message) to|send|write(?: to)?|dm) (?<rest>.+)")) return null;
         String[] words = part("rest").replaceFirst("^(?:a |the )?(?:text|message) (?:to )?", "").split(" ");
@@ -298,6 +325,52 @@ final class Orders {
         });
     }
 
+    /** Pets by their names or by what they are, and friends. Null for anything else that can be somewhere. */
+    private @Nullable Reply where(String name, boolean mine, boolean asks) {
+        FindMy find = phone.findmy;
+        String kind = name.replaceFirst("^(.{3,}[^s])s$", "$1");
+        Pets.Pet pet = null;
+        for (Pets.Pet one : find.pets.all()) {
+            boolean called = one.called != null && alike(name, one.called) > 0.78F;
+            if (!called && !(mine && one.is(kind))) continue;
+            // The one that's called that, one that's alive, or the one that was seen last.
+            if (pet == null || called && (pet.called == null || alike(name, pet.called) < alike(name, one.called)) || pet.dead == one.dead && !called && one.seen > pet.seen) pet = one;
+        }
+        if (pet != null) {
+            Pets.Pet it = pet;
+            if (!asks) return done(() -> phone.open(App.FINDMY, "pet:" + it.uuid));
+            return pet.dead ? Reply.say("find_died", pet.title()) : place(pet.title(), pet.place(), pet.nowY(), pet.here(), pet.seen);
+        }
+        String player = null;
+        float most = 0.78F;
+        for (String one : names()) {
+            float same = called(name, one);
+            if (same <= most) continue;
+            most = same;
+            player = one;
+        }
+        if (player == null) return mine && kind.matches("pet|animal|dog|puppy|cat|kitten|kitty|horse|parrot|bird") ? Reply.say("no_pet") : null;
+        java.util.UUID account = find.account(player);
+        FindMy.Friend friend = account == null ? null : find.of(account);
+        String title = Contacts.name(player);
+        if (friend == null || !friend.theirs || friend.where == FindMy.Where.HIDDEN) return asks ? Reply.say("find_none", title) : null;
+        if (!asks) return done(() -> phone.open(App.FINDMY, "friend:" + account));
+        Places.Place place = find.place(friend);
+        if (place != null && (find.here(friend) || friend.seen >= friend.heard)) return place(title, place, find.at(friend)[1], find.live(friend), friend.seen);
+        if (friend.heard == 0) return Reply.say("find_none", title);
+        return switch (friend.where) {
+            case SERVER -> Reply.say("find_server", title, friend.address);
+            case OWN -> Reply.say("find_own", title);
+            default -> Reply.say("find_online", title);
+        };
+    }
+
+    private static Reply place(String title, Places.Place place, double y, boolean now, long seen) {
+        Toward way = now && place.world().equals(MapsPage.world()) ? Toward.of(place.x() + 0.5, y, place.z() + 0.5) : null;
+        if (way != null) return way.here() ? Reply.say("find_close", title) : Reply.say("find_way", title, way.blocks(), way.words().toLowerCase(Locale.ROOT));
+        return Reply.say("find_at", title, place.at(), new Pin(0, null, 0, place.world()).where(), FindMyPage.when(seen).toLowerCase(Locale.ROOT));
+    }
+
     private String heard(String name) {
         return name.isEmpty() ? name : Character.toUpperCase(name.charAt(0)) + name.substring(1);
     }
@@ -309,13 +382,20 @@ final class Orders {
 
     // ---------------------------------------------------------------- songs, apps and numbers
 
+    private @Nullable Reply sounds() {
+        return is("what (?:was|is|made|makes) (?:that|this)(?: (?:weird|strange|loud|scary|creepy))? (?:sound|noise)(?: (?:just now|just|right now))?|what (?:did i just|did i|do i|am i) hear(?:ing)?(?: just now)?|what was that|(?:recognize|name|identify) (?:that|this|the) (?:sound|noise)")
+            ? new Reply(phone.shazam.told(), null) : null;
+    }
+
     private @Nullable Reply music() {
         Music music = phone.music;
         Player player = phone.player();
         if (is("(?:pause|stop)(?: the)?(?: (?:music|song|playback|playing))?(?: music)?") && player.playing()) return done(phone::still);
         if (is("(?:next|skip)(?: (?:this|the))?(?: (?:song|track))?|play the next (?:song|track)") && player.skips()) return done(player::skip);
         if (is("(?:previous|last)(?: (?:song|track))|(?:go back|play the (?:last|previous) (?:song|track))") && player.rewinds()) return done(player::rewind);
-        if (is("what (?:song|music) is (?:this|playing)|what is (?:this song|playing|this)") && player.title() != null) return Reply.say("song", player.title(), player.artist());
+        // Songs are Shazam's too, also the ones that the game plays by itself.
+        if (is("what (?:song|music)(?: is (?:this|that|playing|on))?(?: (?:right )?now)?|what is (?:this song|that song|the name of this song|playing|this)|(?:name|recognize) (?:this|that) song|shazam(?: this)?") && phone.shazam.sung() instanceof String sung)
+            return new Reply(sung, null);
         if (is("(?:resume|continue|play|unpause)(?: (?:the|some|my))?(?: (?:music|song|songs|playback|minecraft music))?")) {
             if (player.title() == null) music.shuffle(music.songs());
             else if (!player.playing()) player.toggle();
@@ -343,6 +423,9 @@ final class Orders {
 
     private @Nullable Reply apps() {
         if (is("(?:take|snap)(?: a| another)? (?<what>photo|picture|pic|selfie|screenshot)(?: of (?:me|this|us))?")) return done(() -> phone.open(App.CAMERA, plain.contains("selfie") || plain.endsWith("of me") ? "selfie" : "camera"));
+        if (is("(?:take|record|film|shoot|start|make)(?: a| an| in)? (?<how>portrait|panorama|pano|slow motion|slow mo|slo mo|slo-mo|slow-motion|time lapse|time-lapse|timelapse)(?: photo| picture| video)?")) {
+            return done(() -> phone.open(App.CAMERA, plain.contains("portrait") ? "portrait" : plain.contains("pano") ? "pano" : plain.contains("slo") ? "slow" : "lapse"));
+        }
         if (is("(?:record|take|film|shoot|start recording)(?: a)? ?(?:video)?") && plain.matches(".*(?:video|record|film).*")) return done(() -> phone.open(App.CAMERA, "video"));
         if (is("(?:stop )?(?:screen recording|recording(?: (?:my|the) screen)?|record (?:my|the) screen)") || is("(?:start|stop|begin)(?: a)? screen recording")) {
             boolean on = !plain.startsWith("stop");

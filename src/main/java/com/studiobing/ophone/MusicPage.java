@@ -8,33 +8,73 @@ import org.joml.Vector2f;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
-/** The songs in their albums, and the one that's playing on a page of its own that comes up from below. */
+/** The game's songs in a jukebox: its discs on boards, cards with all the songs, and the front of it with the disc that's playing, which comes up from below. */
 final class MusicPage extends Page {
-    static final int PINK = 0xFFFF375F;
-    private static final float SIDE = 4, COVER = (Canvas.WIDTH - 2 * SIDE - 2) / 2F, GRID = COVER + 12, ROW = 12;
-    /** The bar with the parts of the app, and the song above it. */
-    private static final float BAR = Canvas.BOTTOM - 16.5F, HIGH = 12, MINI = BAR - HIGH - 1.5F;
-    /** On the page of the song: how far it is, the buttons, and how loud it is. */
-    private static final float FAR = 106, KEYS = 117, LOUD = 137, LINE = Canvas.WIDTH - 2 * SIDE - 2, LEFT = Canvas.X + SIDE + 1;
-    private static final float LIST_FROM = 47, LIST_TO = 100, NEXT = 11;
+    private static final float SIDE = 4;
+    /** Below the sign at the top. */
+    private static final float HEAD = Canvas.TOP + 13;
+    /** The cards with songs: how high they are with the room below them, and how many are next to each other. */
+    private static final float ROW = 12.5F, CARD_HIGH = 11.2F;
+    private static int CARDS, ACROSS;
+    /** How much room a disc has on its board, how large it is, and how far it is to the next board. */
+    private static float COVER, DISC, SHELF;
 
-    private enum Tab { HOME, LIBRARY, SEARCH }
+    static {
+        Canvas.fit(() -> {
+            CARDS = Canvas.columns(1);
+            ACROSS = Canvas.columns(2);
+            COVER = (Canvas.WIDTH - 2 * SIDE + 2) / ACROSS - 2;
+            DISC = Math.min(COVER / 2 - 0.8F, 19);
+            SHELF = DISC * 1.5F + 15;
+        });
+    }
 
-    private enum Kind { SONGS, ARTISTS, LOVED, ALBUM, ARTIST }
+    /** The keys at the bottom, and the board above them with the disc that's playing. */
+    private static final float BAR = Canvas.BOTTOM - 16.5F, HIGH = 11.5F, MINI = BAR - 14.5F, MINI_HIGH = 12;
+    /** On the front: how far the song is, the keys, and how loud it is. */
+    private static final float FAR = 106, KEYS = 123, LOUD = 137;
+    /** The round window, and the board that the disc stands in. */
+    private static final float WINDOW = 60, WINDOW_TOP = Canvas.TOP + 5.5F, STAND = 80, LARGE = 27;
+    private static final float LIST_FROM = 47, LIST_TO = 101, NEXT = 11.5F;
+    /** What's in the middle of a wide screen doesn't get as wide as that. */
+    private static float LINE, LEFT;
+
+    static {
+        Canvas.fit(() -> {
+            LINE = Math.min(Canvas.WIDTH - 2 * SIDE - 2, Canvas.TABS);
+            LEFT = Canvas.MIDDLE - LINE / 2;
+        });
+    }
+
+    private enum Tab {
+        DISCS(null), SONGS(Canvas.Mark.NOTE), ARTISTS(Canvas.Mark.MIC), FAVORITES(Canvas.Mark.STAR), SEARCH(Canvas.Mark.SEARCH);
+
+        /** The first one has a disc. */
+        final Canvas.@Nullable Mark mark;
+
+        Tab(Canvas.@Nullable Mark mark) {
+            this.mark = mark;
+        }
+
+        String title() {
+            return Canvas.say(name().toLowerCase(Locale.ROOT));
+        }
+    }
 
     private enum Grab { NOTHING, FAR, LOUD }
 
-    /** Somewhere deeper in the app, and how far the list before it was. */
-    private record Place(Kind kind, @Nullable Album album, String artist, float before) {
+    /** Somewhere deeper in the app: a disc, or all songs of somebody. And how far the list before it was. */
+    private record Place(@Nullable Album album, String artist, float before) {
     }
 
-    private Tab tab = Tab.HOME;
+    private Tab tab = Tab.DISCS;
     private final List<Place> deep = new ArrayList<>();
     private final Field search = new Field(40);
     private boolean full, lists;
@@ -42,19 +82,23 @@ final class MusicPage extends Page {
     private final Scroll next = new Scroll();
     private Grab grab = Grab.NOTHING;
     private double wanted;
-    /** The cover is larger while it plays. */
-    private float large = 1;
+    /** The light in it, which goes out when the song stops. The disc comes out a little then. */
+    private float power;
+    /** How far around the disc is, in whole turns. */
+    private float turn;
+    /** The one in the slot, which first goes down when another one's next, and how much of it is up. */
+    private @Nullable Song stands;
+    private float up = 1;
     private long drawn;
 
     MusicPage(Phone phone) {
-        super(phone, App.MUSIC);
-        search.accent = PINK;
+        super(phone, App.JUKEBOX);
+        search.accent = Jukebox.LAMP;
     }
 
-    /** The page of a song is dark, whatever's below it. */
     @Override
-    boolean pale() {
-        return super.pale() && pull.part < 0.5F;
+    boolean night() {
+        return true;
     }
 
     // ---------------------------------------------------------------- getting around
@@ -66,14 +110,14 @@ final class MusicPage extends Page {
         pull.to(1);
     }
 
-    private void go(Kind kind, @Nullable Album album, String artist) {
-        deep.add(new Place(kind, album, artist, scroll.at));
+    private void go(@Nullable Album album, String artist) {
+        deep.add(new Place(album, artist, scroll.at));
         scroll.at = 0;
         search.focused = false;
     }
 
     private void to(Tab other) {
-        search.focused = other == Tab.SEARCH && (tab == Tab.SEARCH && deep.isEmpty());
+        search.focused = other == Tab.SEARCH && tab == Tab.SEARCH && deep.isEmpty();
         tab = other;
         deep.clear();
         scroll.at = 0;
@@ -122,7 +166,7 @@ final class MusicPage extends Page {
 
     @Override
     boolean touches(Vector2f at) {
-        return full && pull.part > 0.99F && !pull.held && (Math.abs(at.y - FAR) < 4 || Math.abs(at.y - LOUD) < 4);
+        return full && pull.part > 0.99F && !pull.held && at.x > LEFT - 3 && at.x < LEFT + LINE + 3 && (Math.abs(at.y - FAR) < 4 || Math.abs(at.y - LOUD) < 4);
     }
 
     @Override
@@ -149,7 +193,7 @@ final class MusicPage extends Page {
     @Override
     @Nullable Sheet sheet(Vector2f from, float down) {
         boolean list = lists && from.y >= LIST_FROM && from.y < LIST_TO && next.at > 0;
-        if (phone.music.song() == null || (full ? down < 0 || list : down > 0 || from.y < MINI || from.y >= MINI + HIGH)) return null;
+        if (phone.music.song() == null || (full ? down < 0 || list : down > 0 || from.y < MINI - 6 || from.y >= MINI + MINI_HIGH)) return null;
         return Page.sheet(pull, Canvas.HEIGHT, open -> full = open);
     }
 
@@ -161,6 +205,47 @@ final class MusicPage extends Page {
 
     // ---------------------------------------------------------------- drawing
 
+    /** Next to the page there's only wood, and the boards go on there. */
+    @Override
+    boolean back(Canvas c) {
+        Jukebox.wood(c);
+        if (pull.part < 1) {
+            clip(c, low);
+            for (float board : boards) board(c, board, 0);
+            if (scroll.at > 0.3F) Jukebox.under(c, top, Math.min(3, scroll.at), 0);
+            c.clip();
+            rest(c, phone.music.song(), 0);
+        }
+        if (pull.part > 0) c.lower((1 - pull.part) * Canvas.HEIGHT, () -> {
+            Jukebox.wood(c);
+            if (!lists) stand(c, 0);
+        });
+        return true;
+    }
+
+    /** How much longer something is that goes on there. */
+    private float more() {
+        return backed ? 1 : 0;
+    }
+
+    private static void board(Canvas c, float y, float more) {
+        Jukebox.board(c, y, 9.6F, Jukebox.BOARD, more);
+    }
+
+    /** What the keys and the disc at the bottom are on. */
+    private static void rest(Canvas c, @Nullable Song song, float more) {
+        float shade = song == null ? 5 : 17, from = song == null ? BAR - 3 : MINI;
+        c.fade(Canvas.X, from - shade, Canvas.WIDTH + more, shade, 0, Jukebox.LOW & 0xFFFFFF, (song == null ? 0x99000000 : 0xF2000000) | Jukebox.LOW & 0xFFFFFF);
+        if (song != null) Jukebox.board(c, MINI, MINI_HIGH, Jukebox.BOARD, more);
+        c.rect(Canvas.X, BAR - 3, Canvas.WIDTH, Canvas.BOTTOM - BAR + 3, Jukebox.LOW);
+        c.rect(Canvas.X, BAR - 3, Canvas.WIDTH + more, 0.5F, 0xFF604D40);
+    }
+
+    /** What the large disc is in. */
+    private static void stand(Canvas c, float more) {
+        Jukebox.board(c, STAND, 21, Jukebox.BOARD, more);
+    }
+
     @Override
     void draw(Canvas c) {
         long now = Util.getMeasuringTimeMs();
@@ -169,70 +254,75 @@ final class MusicPage extends Page {
         Song song = phone.music.song();
         if (song == null) full = false;
         pull.go(full, seconds * 13);
-        c.accent = PINK;
-        c.back();
+        power = Phone.toward(power, phone.music.playing() ? 1 : 0, seconds * 7);
+        turn = (turn + seconds * 0.4F * power) % 1;
+        if (stands == null) stands = song;
+        up = Phone.toward(up, song == null || song.equals(stands) ? 1 : 0, seconds * 13);
+        if (song != null && !song.equals(stands) && up < 0.06F) stands = song;
+
+        c.accent = Jukebox.LAMP;
+        if (backed) Jukebox.wood(c, Canvas.TOP + 1, BAR);
+        else Jukebox.wood(c);
         if (pull.part < 1) {
             view(c);
             bars(c, song);
         }
         if (pull.part == 0 || song == null) return;
         c.cover();
-        c.lower((1 - pull.part) * Canvas.HEIGHT, () -> song(c, song, seconds));
+        c.lower((1 - pull.part) * Canvas.HEIGHT, () -> front(c, song));
         // Nothing of it can be pressed where it isn't yet.
         if (pull.part < 1) c.cover();
     }
 
-    private void view(Canvas c) {
-        if (!deep.isEmpty()) {
-            Place place = deep.getLast();
-            c.clip(Canvas.LIST, Canvas.BOTTOM);
-            float y = Canvas.LIST + 3 - scroll.at, from = y;
-            String title = switch (place.kind) {
-                case SONGS -> "songs";
-                case ARTISTS -> "artists";
-                default -> "favorites";
-            };
-            switch (place.kind) {
-                case ALBUM -> y = album(c, place.album, y);
-                case ARTISTS -> y = artists(c, y);
-                case SONGS -> y = songs(c, phone.music.songs(), y);
-                case LOVED -> y = songs(c, phone.music.loved(), y);
-                case ARTIST -> y = songs(c, by(place.artist), y);
-            }
-            end(c, y - from);
-            c.title(switch (place.kind) {
-                case ALBUM -> "";
-                case ARTIST -> place.artist;
-                default -> Canvas.say(title);
-            }, phone::back);
-            return;
-        }
-        float top = tab == Tab.SEARCH ? Canvas.LARGE + 12 : Canvas.LARGE;
-        c.clip(top, Canvas.BOTTOM);
-        float y = top + 2 - scroll.at, from = y;
-        y = switch (tab) {
-            case HOME -> home(c, y);
-            case LIBRARY -> library(c, y);
-            case SEARCH -> search(c, y);
-        };
-        end(c, y - from + top - Canvas.LARGE);
-        c.large(Canvas.say(switch (tab) {
-            case HOME -> "music_home";
-            case LIBRARY -> "library";
-            case SEARCH -> "search";
-        }));
-        if (tab != Tab.SEARCH) return;
-        c.rect(Canvas.X, Canvas.LARGE - 0.1F, Canvas.WIDTH, 12, Canvas.BACK);
-        c.spot(Canvas.X + SIDE, Canvas.LARGE + 0.5F, Canvas.WIDTH - 2 * SIDE, 10, () -> search.focused = true);
-        c.box(Canvas.X + SIDE, Canvas.LARGE + 0.5F, Canvas.WIDTH - 2 * SIDE, 9.5F, 4.75F, Canvas.FILL);
-        c.mark(Canvas.Mark.SEARCH, Canvas.X + SIDE + 3, Canvas.LARGE + 2.7F, 5, Canvas.SOFT);
-        search.draw(c, Canvas.X + SIDE + 6, Canvas.LARGE + 0.5F, Canvas.WIDTH - 2 * SIDE - 8, 9.5F, Canvas.say("search_music"), 0);
+    /** Where the list below the sign starts and where it ends, as discs are cut off by their slots and then by that. */
+    private float top = HEAD, low = Canvas.BOTTOM;
+    /** Where its boards were the last time. */
+    private final List<Float> boards = new ArrayList<>();
+
+    private void clip(Canvas c, float to) {
+        c.clip(top, Math.max(top, Math.min(to, low)));
     }
 
-    /** What's below the bars at the bottom can be pulled out from under them. */
-    private void end(Canvas c, float length) {
-        scroll.fit(length + 5 + Canvas.BOTTOM - (phone.music.song() == null ? BAR : MINI), Canvas.BOTTOM - (deep.isEmpty() ? Canvas.LARGE : Canvas.LIST));
+    private void view(Canvas c) {
+        Place place = deep.isEmpty() ? null : deep.getLast();
+        top = place == null && tab == Tab.SEARCH ? HEAD + 13 : HEAD;
+        // A little of it is under what's there.
+        low = phone.music.song() == null ? BAR - 2 : MINI + 1;
+        boards.clear();
+        clip(c, low);
+        float y = top + 2 - scroll.at, from = y;
+        if (place != null) y = place.album != null ? album(c, place.album, y) : songs(c, by(place.artist), y);
+        else y = switch (tab) {
+            case DISCS -> discs(c, y);
+            case SONGS -> songs(c, phone.music.songs(), y);
+            case ARTISTS -> artists(c, y);
+            case FAVORITES -> songs(c, phone.music.loved(), y);
+            case SEARCH -> search(c, y);
+        };
+        // What's below the keys can be pulled out from under them.
+        scroll.fit(y - from + 5 + Canvas.BOTTOM - (phone.music.song() == null ? BAR : MINI - 6), Canvas.BOTTOM - top);
+        if (scroll.at > 0.3F) Jukebox.under(c, top, Math.min(3, scroll.at), more());
         c.clip();
+        sign(c, place == null ? tab.title() : place.album != null ? place.album.title() : place.artist, place != null);
+        if (place != null || tab != Tab.SEARCH) return;
+        float x = Canvas.X + SIDE, wide = Canvas.WIDTH - 2 * SIDE;
+        c.spot(x, HEAD, wide, 10.5F, () -> search.focused = true);
+        c.box(x, HEAD, wide, 10.5F, 2.4F, Jukebox.DARK);
+        c.mark(Canvas.Mark.SEARCH, x + 3, HEAD + 2.8F, 5, Jukebox.FADED);
+        if (search.text.isEmpty() && !search.focused) c.text(Canvas.say("search_music"), x + 10, HEAD + 3.7F, 0.45F, Jukebox.FADED);
+        else search.draw(c, x + 6, HEAD, wide - 8, 10.5F, "", 0);
+    }
+
+    /** What's on this part of it, between two tubes of light. */
+    private void sign(Canvas c, String text, boolean deeper) {
+        float size = 0.6F, y = Canvas.TOP + 6.2F, room = Canvas.WIDTH - (deeper ? 30 : 24);
+        String shown = c.boldFit(text, size, room);
+        float half = c.boldWidth(shown) * size / 2 + 3.5F, start = Canvas.X + SIDE + (deeper ? 11 : 0.5F), end = Canvas.RIGHT - SIDE - 0.5F;
+        c.boldCentered(shown, Canvas.MIDDLE, y - 3.5F * size, size, Jukebox.CREAM);
+        // As long on both sides, or a short one would only look forgotten.
+        float wide = Math.min(Canvas.MIDDLE - half - start, end - Canvas.MIDDLE - half);
+        if (wide > 5) for (float x : new float[]{Canvas.MIDDLE - half - wide, Canvas.MIDDLE + half}) Jukebox.tube(c, x, y, wide, Jukebox.LAMP);
+        if (deeper) Jukebox.push(c, Canvas.Mark.BACK, Canvas.X + SIDE + 4.2F, y, 4.2F, phone::back);
     }
 
     private static boolean seen(float y, float high) {
@@ -240,156 +330,133 @@ final class MusicPage extends Page {
     }
 
     private static float heading(Canvas c, String key, float y) {
-        c.bold(Canvas.say(key), Canvas.X + SIDE, y + 1, 0.58F, Canvas.INK);
-        return y + 8.5F;
+        c.bold(Canvas.say(key), Canvas.X + SIDE, y + 1, 0.5F, Jukebox.CREAM);
+        return y + 7;
     }
 
-    private float home(Canvas c, float y) {
+    // ---------------------------------------------------------------- the discs
+
+    private float discs(Canvas c, float y) {
         Music music = phone.music;
-        y = heading(c, "top_picks", y);
-        float high = 44, x = Canvas.X + SIDE, right = x + COVER + 2;
         // Everything, in any order.
-        boolean lit = c.lit(c.spot(x, y, COVER, high, () -> music.shuffle(music.songs())));
-        c.fade(x, y, COVER, high, 4.5F, 0xFFFF5B7C, 0xFFC52A8E, 0xFF5A2AA8);
-        c.mark(Canvas.Mark.SHUFFLE, x + COVER / 2 - 8, y + 9, 16, Canvas.WHITE);
-        pick(c, x, y, high, Canvas.say("shuffle_all"), count(music.songs().size()), lit);
-        // Another one each day.
+        float x = Canvas.X + SIDE + 2.5F, wide = Canvas.WIDTH - 2 * SIDE - 5, high = 27, stand = y + 5 + high;
+        boolean lit = c.lit(c.spot(x, y + 2.5F, wide, high + 5, () -> music.shuffle(music.songs())));
+        Jukebox.window(c, x, y + 5, wide, high, 4.5F, Jukebox.LAMP, lit ? 1 : 0.8F);
         List<Album> all = music.albums();
-        if (!all.isEmpty()) {
-            Album album = all.get(java.time.LocalDate.now().getDayOfYear() * 7 % all.size());
-            lit = c.lit(c.spot(right, y, COVER, high, () -> go(Kind.ALBUM, album, "")));
-            c.picture(album.cover(), right, y, COVER, high, 4.5F);
-            c.fade(right, y, COVER, high, 4.5F, 0x00000000, 0x00000000, 0xB8000000);
-            pick(c, right, y, high, album.title(), album.artist(), lit);
-        }
-        y += high + 5;
+        clip(c, stand);
+        Jukebox.disc(c, Jukebox.green(), x + wide - 15.6F, stand - 7.5F - (lit ? 1.6F : 0), 13.8F, 0);
+        clip(c, low);
+        c.bold(Canvas.say("shuffle_all"), x + 4.5F, stand - 17, 0.5F, Jukebox.CREAM);
+        c.text(count(music.songs().size()), x + 4.5F, stand - 11, 0.4F, Jukebox.FADED);
+        y = stand + 7.5F;
         List<Album> recent = music.recent();
-        if (!recent.isEmpty()) y = grid(c, recent.subList(0, Math.min(4, recent.size())), heading(c, "recently_played", y)) + 2;
-        List<Album> latest = new ArrayList<>(all.reversed());
-        return grid(c, latest.subList(0, Math.min(4, latest.size())), heading(c, "latest_albums", y));
+        if (!recent.isEmpty()) y = heading(c, "all_discs", shelves(c, recent.subList(0, Math.min(ACROSS, recent.size())), heading(c, "recently_played", y)) + 1);
+        return shelves(c, all, y);
     }
 
-    private static void pick(Canvas c, float x, float y, float high, String title, String more, boolean lit) {
-        if (lit) c.box(x, y, COVER, high, 4.5F, 0x26FFFFFF);
-        c.rim(x, y, COVER, high, 4.5F, 0.5F);
-        c.tight(title, x + 3, y + high - 11, 0.42F, COVER - 6, Canvas.WHITE);
-        c.text(c.fit(more, 0.35F, COVER - 6), x + 3, y + high - 5.8F, 0.35F, 0xCCFFFFFF);
+    /** Boards with slots, and a disc in each of those. */
+    private float shelves(Canvas c, List<Album> albums, float y) {
+        Song song = phone.music.song();
+        for (int i = 0; i < albums.size(); i += ACROSS) {
+            float above = y + i / ACROSS * SHELF, stand = above + DISC * 1.5F + 2;
+            if (!seen(above, SHELF)) continue;
+            board(c, stand, more());
+            boards.add(stand);
+            for (int j = 0; j < ACROSS && i + j < albums.size(); j++) {
+                Album album = albums.get(i + j);
+                float x = Canvas.X + SIDE + j * (COVER + 2), middle = x + COVER / 2;
+                boolean lit = c.lit(c.spot(x, above, COVER, SHELF - 2, () -> go(album, ""))), now = song != null && song.album().equals(album);
+                Jukebox.Vinyl look = Jukebox.of(album);
+                if (now) c.glow(middle, stand - DISC * 0.5F, DISC * 1.5F, Math.round(0x66 * power) << 24 | look.light() & 0xFFFFFF);
+                Jukebox.slot(c, middle, stand, DISC * 1.86F);
+                clip(c, stand);
+                Jukebox.disc(c, look, middle, stand - DISC * 0.5F - (lit ? 1.6F : 0), DISC, now ? turn : 0);
+                clip(c, low);
+                Jukebox.card(c, x, stand + 1.6F, COVER, 6.4F, lit);
+                Jukebox.code(c, phone.music.letter(album), x + 0.8F, stand + 2.4F, 5, 4.8F, Jukebox.tab(album));
+                c.tight(album.title(), x + 7, stand + 3.6F, 0.36F, COVER - 9.2F, Jukebox.INK);
+            }
+        }
+        return y + (albums.size() + ACROSS - 1) / ACROSS * SHELF;
     }
 
     private static String count(int songs) {
         return songs == 1 ? Canvas.say("one_song") : Canvas.say("count_songs", songs);
     }
 
-    private float library(Canvas c, float y) {
-        y = shelf(c, Canvas.Mark.NOTE, "songs", y, Kind.SONGS);
-        y = shelf(c, Canvas.Mark.MIC, "artists", y, Kind.ARTISTS);
-        y = shelf(c, Canvas.Mark.STAR, "favorites", y, Kind.LOVED);
-        return grid(c, phone.music.albums(), heading(c, "albums", y + 4));
+    private float album(Canvas c, Album album, float y) {
+        Song song = phone.music.song();
+        boolean now = song != null && song.album().equals(album);
+        Jukebox.Vinyl look = Jukebox.of(album);
+        float wide = Math.min(Canvas.WIDTH - 2 * SIDE - 5, 74), x = Canvas.MIDDLE - wide / 2, high = 38, stand = y + 5 + high, sleeve = 32, left = Canvas.MIDDLE - (sleeve + 13) / 2, radius = 14.6F;
+        Jukebox.window(c, x, y + 5, wide, high, 4.5F, look.light(), now ? 0.35F + 0.65F * power : 0.35F);
+        // It comes out of its sleeve.
+        Jukebox.disc(c, look, left + sleeve - 2, stand - sleeve / 2 - 1, radius, now ? turn : 0);
+        c.box(left + 0.6F, stand - sleeve - 0.4F, sleeve, sleeve, 1, 0x66000000);
+        c.art(album.cover(), left, stand - sleeve - 1, sleeve, sleeve, 1, Canvas.WHITE);
+        y = stand + 5;
+        double all = 0;
+        for (Song one : album.songs()) all += one.seconds();
+        c.boldCentered(c.boldFit(album.artist(), 0.48F, Canvas.WIDTH - 8), Canvas.MIDDLE, y, 0.48F, Jukebox.CREAM);
+        c.centered(album.year() + "  \u00B7  " + Canvas.say("count_minutes", count(album.songs().size()), Math.max(1, Math.round(all / 60))), Canvas.MIDDLE, y + 6, 0.36F, Jukebox.FADED);
+        return cards(c, album.songs(), pair(c, album.songs(), y + 12), album.artist(), true);
     }
 
-    private float shelf(Canvas c, Canvas.Mark mark, String key, float y, Kind kind) {
-        c.row(Canvas.X, y, Canvas.WIDTH, ROW, () -> go(kind, null, ""));
-        c.mark(mark, Canvas.X + SIDE, y + 2.7F, 6.6F, PINK);
-        c.text(Canvas.say(key), Canvas.X + SIDE + 10, y + 4.1F, 0.53F, Canvas.INK);
-        c.mark(Canvas.Mark.NEXT, Canvas.RIGHT - SIDE - 4, y + 4, 4, Canvas.FAINT);
-        c.rect(Canvas.X + SIDE + 10, y + ROW - 0.25F, Canvas.WIDTH - SIDE - 10, 0.25F, Canvas.LINE);
-        return y + ROW;
-    }
-
-    /** Two next to each other. */
-    private float grid(Canvas c, List<Album> albums, float y) {
-        for (int i = 0; i < albums.size(); i++) {
-            Album album = albums.get(i);
-            float x = Canvas.X + SIDE + i % 2 * (COVER + 2), top = y + i / 2 * GRID;
-            if (!seen(top, GRID)) continue;
-            boolean lit = c.lit(c.spot(x, top, COVER, GRID - 2, () -> go(Kind.ALBUM, album, "")));
-            c.art(album.cover(), x, top, COVER, COVER, 2.6F, Canvas.WHITE);
-            c.rim(x, top, COVER, COVER, 2.6F, 0.3F);
-            if (lit) c.box(x, top, COVER, COVER, 2.6F, 0x26FFFFFF);
-            c.text(c.fit(album.title(), 0.4F, COVER), x, top + COVER + 1.8F, 0.4F, Canvas.INK);
-            c.text(c.fit(album.artist(), 0.36F, COVER), x, top + COVER + 6, 0.36F, Canvas.SOFT);
-        }
-        return y + (albums.size() + 1) / 2 * GRID;
-    }
+    // ---------------------------------------------------------------- the songs
 
     /** To hear all of them. */
     private float pair(Canvas c, List<Song> songs, float y) {
-        float wide = COVER, x = Canvas.X + SIDE;
+        float all = Math.min(Canvas.WIDTH - 2 * SIDE, Canvas.TABS), wide = (all - 3) / 2, x = Canvas.MIDDLE - all / 2;
         for (int i = 0; i < 2; i++) {
-            boolean mix = i == 1, lit = c.lit(c.spot(x, y, wide, 10, () -> {
+            boolean mix = i == 1;
+            String text = Canvas.say(mix ? "shuffle" : "play");
+            float size = 0.44F, from = x + (wide - 7 - c.boldWidth(text) * size) / 2;
+            Jukebox.key(c, x, y, wide, 10.5F, false, () -> {
                 if (mix) phone.music.shuffle(songs);
                 else phone.music.play(songs, 0);
-            }));
-            String text = Canvas.say(mix ? "shuffle" : "play");
-            float size = 0.44F, all = 7 + c.boldWidth(text) * size, from = x + (wide - all) / 2;
-            c.box(x, y, wide, 10, 5, lit ? Canvas.GRAY : Canvas.FILL);
-            c.mark(mix ? Canvas.Mark.SHUFFLE : Canvas.Mark.PLAY, from, y + 2.6F, 4.8F, PINK);
-            c.bold(text, from + 7, y + 3.5F, size, PINK);
-            x += wide + 2;
+            }, (left, above, high) -> {
+                c.mark(mix ? Canvas.Mark.SHUFFLE : Canvas.Mark.PLAY, from, above + (high - 4.8F) / 2, 4.8F, Jukebox.INK);
+                c.bold(text, from + 7, above + (high - 7 * size) / 2, size, Jukebox.INK);
+            });
+            x += wide + 3;
         }
-        return y + 14;
-    }
-
-    private float album(Canvas c, Album album, float y) {
-        float size = 42;
-        c.art(album.cover(), Canvas.MIDDLE - size / 2, y, size, size, 3.4F, Canvas.WHITE);
-        c.rim(Canvas.MIDDLE - size / 2, y, size, size, 3.4F, 0.35F);
-        y += size + 4;
-        c.boldCentered(c.boldFit(album.title(), 0.6F, Canvas.WIDTH - 8), Canvas.MIDDLE, y, 0.6F, Canvas.INK);
-        c.centered(c.fit(album.artist(), 0.5F, Canvas.WIDTH - 8), Canvas.MIDDLE, y + 7, 0.5F, PINK);
-        c.centered(String.valueOf(album.year()), Canvas.MIDDLE, y + 13, 0.36F, Canvas.SOFT);
-        y = pair(c, album.songs(), y + 19);
-        for (int i = 0; i < album.songs().size(); i++) {
-            Song song = album.songs().get(i);
-            if (seen(y, ROW)) track(c, song, i, album, y);
-            y += ROW;
-        }
-        double all = 0;
-        for (Song song : album.songs()) all += song.seconds();
-        c.text(Canvas.say("count_minutes", count(album.songs().size()), Math.max(1, Math.round(all / 60))), Canvas.X + SIDE, y + 3, 0.36F, Canvas.SOFT);
-        return y + 8;
-    }
-
-    private void track(Canvas c, Song song, int at, Album album, float y) {
-        boolean now = song.equals(phone.music.song()), other = !song.artist().equals(album.artist());
-        c.row(Canvas.X, y, Canvas.WIDTH, ROW, () -> phone.music.play(album.songs(), at));
-        if (now) wave(c, Canvas.X + SIDE + 0.5F, y + 4, 4.4F, PINK, phone.music.playing());
-        else c.centered(String.valueOf(at + 1), Canvas.X + SIDE + 2.7F, y + 4.4F, 0.42F, Canvas.SOFT);
-        String long_ = length(song.seconds());
-        float x = Canvas.X + SIDE + 9, room = Canvas.RIGHT - SIDE - x - c.width(long_) * 0.36F - 3;
-        c.text(c.fit(song.title(), 0.47F, room), x, y + (other ? 2.4F : 4.3F), 0.47F, Canvas.INK);
-        if (other) c.text(c.fit(song.artist(), 0.34F, room), x, y + 7.2F, 0.34F, Canvas.SOFT);
-        c.right(long_, Canvas.RIGHT - SIDE, y + 4.8F, 0.36F, Canvas.SOFT);
-        c.rect(x, y + ROW - 0.25F, Canvas.RIGHT - x, 0.25F, Canvas.LINE);
+        return y + 14.5F;
     }
 
     private float songs(Canvas c, List<Song> songs, float y) {
-        if (songs.isEmpty()) {
-            c.lines(Canvas.say("no_favorites"), 78, 0.5F, Canvas.SOFT);
-            return y;
-        }
-        y = pair(c, songs, y);
-        for (int i = 0; i < songs.size(); i++) {
-            int at = i;
-            if (seen(y, ROW)) line(c, songs.get(i), y, () -> phone.music.play(songs, at));
-            y += ROW;
-        }
+        if (!songs.isEmpty()) return cards(c, songs, pair(c, songs, y), null, false);
+        c.lines(Canvas.say("no_favorites"), 78, 0.5F, Jukebox.FADED);
         return y;
     }
 
-    private void line(Canvas c, Song song, float y, Runnable play) {
-        c.row(Canvas.X, y, Canvas.WIDTH, ROW, play);
-        float x = Canvas.X + SIDE, size = 9;
-        c.art(song.album().cover(), x, y + 1.5F, size, size, 1.4F, Canvas.WHITE);
-        if (song.equals(phone.music.song())) {
-            c.box(x, y + 1.5F, size, size, 1.4F, 0x80000000);
-            wave(c, x + 2.3F, y + 3.8F, 4.4F, Canvas.WHITE, phone.music.playing());
+    /** @param known who made nearly all of them, if that's written above them already */
+    private float cards(Canvas c, List<Song> songs, float y, @Nullable String known, boolean lengths) {
+        for (int i = 0; i < songs.size(); i++) {
+            int at = i;
+            Song song = songs.get(i);
+            card(c, i, y, phone.music.code(song), song, known, lengths, () -> phone.music.play(songs, at));
         }
-        x += size + 3;
-        float room = Canvas.RIGHT - SIDE - x;
-        c.text(c.fit(song.title(), 0.46F, room), x, y + 2.5F, 0.46F, Canvas.INK);
-        c.text(c.fit(song.artist(), 0.36F, room), x, y + 7, 0.36F, Canvas.SOFT);
-        c.rect(x, y + ROW - 0.25F, Canvas.RIGHT - x, 0.25F, Canvas.LINE);
+        return y + (songs.size() + CARDS - 1) / CARDS * ROW;
+    }
+
+    /** One of the cards of a jukebox: what to pick for a song, and what it is. */
+    private void card(Canvas c, int i, float y, String code, Song song, @Nullable String known, boolean length, Runnable play) {
+        float wide = (Canvas.WIDTH - 2 * SIDE + 2) / CARDS - 2, x = Canvas.X + SIDE + i % CARDS * (wide + 2);
+        y += i / CARDS * ROW;
+        if (!seen(y, ROW)) return;
+        boolean now = song.equals(phone.music.song()), lit = c.lit(c.spot(x, y, wide, ROW, play));
+        Jukebox.card(c, x, y, wide, CARD_HIGH, lit);
+        float tab = 10.5F, left = x + tab + 3.4F, end = x + wide - 2.4F;
+        Jukebox.code(c, now ? "" : code, x + 1.2F, y + 1.2F, tab, CARD_HIGH - 2.4F, now ? Jukebox.LOW : Jukebox.tab(song.album()));
+        if (now) wave(c, x + 1.2F + (tab - 5) / 2, y + (CARD_HIGH - 5) / 2, 5, Jukebox.LAMP, phone.music.playing());
+        if (length) {
+            String text = length(song.seconds());
+            c.right(text, end, y + 4.4F, 0.36F, Jukebox.PALE);
+            end -= c.width(text) * 0.36F + 2.5F;
+        }
+        boolean named = !song.artist().equals(known);
+        c.tight(song.title(), left, y + (named ? 2 : 3.9F), 0.46F, end - left, Jukebox.INK);
+        if (named) c.text(c.fit(song.artist(), 0.35F, end - left), left, y + 6.9F, 0.35F, Jukebox.PALE);
     }
 
     private List<Song> by(String artist) {
@@ -397,151 +464,186 @@ final class MusicPage extends Page {
     }
 
     private float artists(Canvas c, float y) {
-        Map<String, Album> all = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        // Each has the cover of the first album.
-        for (Album album : phone.music.albums()) for (Song song : album.songs()) all.putIfAbsent(song.artist(), album);
-        float high = 14;
-        for (Map.Entry<String, Album> one : all.entrySet()) {
-            c.row(Canvas.X, y, Canvas.WIDTH, high, () -> go(Kind.ARTIST, null, one.getKey()));
-            c.art(one.getValue().cover(), Canvas.X + SIDE, y + 1.5F, 11, 11, 5.5F, Canvas.WHITE);
-            c.text(c.fit(one.getKey(), 0.5F, 42), Canvas.X + SIDE + 14, y + 5.2F, 0.5F, Canvas.INK);
-            c.mark(Canvas.Mark.NEXT, Canvas.RIGHT - SIDE - 4, y + 5, 4, Canvas.FAINT);
-            c.rect(Canvas.X + SIDE + 14, y + high - 0.25F, Canvas.WIDTH - SIDE - 14, 0.25F, Canvas.LINE);
-            y += high;
-        }
-        return y;
+        Map<String, Song> all = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        // Each has the disc of the first song.
+        for (Album album : phone.music.albums()) for (Song song : album.songs()) all.putIfAbsent(song.artist(), song);
+        int i = 0;
+        for (Map.Entry<String, Song> one : all.entrySet()) plain(c, i++, y, Jukebox.of(one.getValue()), null, 0, one.getKey(), count(by(one.getKey()).size()), () -> go(null, one.getKey()));
+        return y + (all.size() + CARDS - 1) / CARDS * ROW;
+    }
+
+    /** A card that leads to more of them, with a disc or a letter on it. */
+    private void plain(Canvas c, int i, float y, Jukebox.@Nullable Vinyl look, @Nullable String letter, int color, String title, String more, Runnable open) {
+        float wide = (Canvas.WIDTH - 2 * SIDE + 2) / CARDS - 2, x = Canvas.X + SIDE + i % CARDS * (wide + 2);
+        y += i / CARDS * ROW;
+        if (!seen(y, ROW)) return;
+        Jukebox.card(c, x, y, wide, CARD_HIGH, c.lit(c.spot(x, y, wide, ROW, open)));
+        if (look != null) Jukebox.disc(c, look, x + 1.2F + 5.25F, y + CARD_HIGH / 2, 4.6F, 0);
+        else Jukebox.code(c, letter, x + 1.2F, y + 1.2F, 10.5F, CARD_HIGH - 2.4F, color);
+        float left = x + 13.9F, room = x + wide - 7.5F - left;
+        c.tight(title, left, y + 2, 0.46F, room, Jukebox.INK);
+        c.text(c.fit(more, 0.35F, room), left, y + 6.9F, 0.35F, Jukebox.PALE);
+        c.mark(Canvas.Mark.NEXT, x + wide - 5.6F, y + CARD_HIGH / 2 - 2, 4, Jukebox.PALE);
     }
 
     private float search(Canvas c, float y) {
         String text = search.text.strip().toLowerCase(Locale.ROOT);
+        List<Album> discs = phone.music.albums();
         if (text.isEmpty()) {
-            float high = 17;
-            List<Album> all = phone.music.albums();
-            for (int i = 0; i < all.size(); i++) {
-                Album album = all.get(i);
-                float x = Canvas.X + SIDE + i % 2 * (COVER + 2), top = y + i / 2 * (high + 2);
-                boolean lit = c.lit(c.spot(x, top, COVER, high, () -> go(Kind.ALBUM, album, "")));
-                c.picture(album.cover(), x, top, COVER, high, 3.5F);
-                c.fade(x, top, COVER, high, 3.5F, 0x10000000, 0xA0000000);
-                if (lit) c.box(x, top, COVER, high, 3.5F, 0x26FFFFFF);
-                c.tight(album.title(), x + 2.5F, top + high - 5.4F, 0.4F, COVER - 5, Canvas.WHITE);
+            for (int i = 0; i < discs.size(); i++) {
+                Album album = discs.get(i);
+                plain(c, i, y, null, phone.music.letter(album), Jukebox.tab(album), album.title(), album.artist(), () -> go(album, ""));
             }
-            return y + (all.size() + 1) / 2 * (high + 2);
+            return y + (discs.size() + CARDS - 1) / CARDS * ROW;
         }
-        List<Song> found = new ArrayList<>();
-        // What starts with it is most likely what's meant.
-        Map<Song, Boolean> more = new LinkedHashMap<>();
-        for (Song song : phone.music.songs()) {
-            if (song.title().toLowerCase(Locale.ROOT).startsWith(text)) found.add(song);
-            else if ((song.title() + "\n" + song.artist() + "\n" + song.album().title()).toLowerCase(Locale.ROOT).contains(text)) more.put(song, true);
-        }
-        found.addAll(more.keySet());
-        if (found.isEmpty()) c.lines(Canvas.say("no_results"), 78, 0.5F, Canvas.SOFT);
-        for (Song song : found) {
-            if (seen(y, ROW)) line(c, song, y, () -> phone.music.play(List.of(song), 0));
-            y += ROW;
-        }
-        return y;
+        // What's on the cards comes first, then what starts with it, and then what has it anywhere.
+        Set<Song> found = new LinkedHashSet<>();
+        List<Song> all = phone.music.songs();
+        if (text.matches("[a-z]\\d+")) for (Song song : all) if (phone.music.code(song).equalsIgnoreCase(text)) found.add(song);
+        for (Song song : all) if (song.title().toLowerCase(Locale.ROOT).startsWith(text)) found.add(song);
+        for (Song song : all) if ((song.title() + "\n" + song.artist() + "\n" + song.album().title()).toLowerCase(Locale.ROOT).contains(text)) found.add(song);
+        if (found.isEmpty()) c.lines(Canvas.say("no_results"), 78, 0.5F, Jukebox.FADED);
+        int i = 0;
+        for (Song song : found) card(c, i++, y, phone.music.code(song), song, null, false, () -> phone.music.play(List.of(song), 0));
+        return y + (found.size() + CARDS - 1) / CARDS * ROW;
     }
+
+    // ---------------------------------------------------------------- the keys at the bottom
 
     private void bars(Canvas c, @Nullable Song song) {
-        float from = (song == null ? BAR : MINI) - 8;
-        c.fade(Canvas.X, from, Canvas.WIDTH, Canvas.BOTTOM - from, 0, Canvas.BACK & 0xFFFFFF, Canvas.BACK & 0xFFFFFF | 0xB8000000, Canvas.BACK & 0xFFFFFF | 0xF0000000);
+        float from = song == null ? BAR - 3 : MINI;
         // A finger between them doesn't press what's below.
-        c.spot(Canvas.X, from + 8, Canvas.WIDTH, Canvas.BOTTOM - from - 8, () -> {
+        c.spot(Canvas.X, from, Canvas.WIDTH, Canvas.BOTTOM - from, () -> {
         });
-        float x = Canvas.X + SIDE, wide = 48, part = wide / 2;
-        c.glass(x, BAR, wide, HIGH, HIGH / 2, Canvas.bar(false));
-        for (Tab one : new Tab[]{Tab.HOME, Tab.LIBRARY}) {
-            boolean on = tab == one, lit = c.lit(c.spot(x, BAR, part, HIGH, () -> to(one)));
-            if (on || lit) c.box(x + 0.8F, BAR + 0.8F, part - 1.6F, HIGH - 1.6F, HIGH / 2 - 0.8F, (on ? 0x24000000 : 0x14000000) | Canvas.INK & 0xFFFFFF);
-            c.mark(one == Tab.HOME ? Canvas.Mark.HOUSE : Canvas.Mark.ALBUMS, x + part / 2 - 2.6F, BAR + 1.5F, 5.2F, on ? PINK : Canvas.INK);
-            c.boldCentered(Canvas.say(one == Tab.HOME ? "music_home" : "library"), x + part / 2, BAR + 7.6F, 0.28F, on ? PINK : Canvas.INK);
-            x += part;
+        rest(c, song, more());
+        if (song != null) {
+            c.spot(Canvas.X, MINI - 6, Canvas.WIDTH, MINI_HIGH + 6, () -> full = true);
+            Jukebox.Vinyl look = Jukebox.of(stands);
+            float middle = LEFT + 10, radius = 9.4F;
+            c.clip(Canvas.TOP, MINI);
+            Jukebox.disc(c, look, middle, MINI + 1 + (1 - up) * 11 - (1 - power) * 1.2F, radius, turn);
+            c.clip();
+            Jukebox.slot(c, middle, MINI, radius * 1.9F);
+            float room = LINE - 24;
+            c.tight(song.title(), LEFT, MINI + 2.6F, 0.44F, room, Jukebox.CREAM);
+            c.text(c.fit(song.artist(), 0.35F, room), LEFT, MINI + 7.3F, 0.35F, Jukebox.FADED);
+            Jukebox.push(c, phone.music.playing() ? Canvas.Mark.PAUSE : Canvas.Mark.PLAY, LEFT + LINE - 15.5F, MINI + MINI_HIGH / 2 - 0.4F, 4.3F, phone.music::toggle);
+            Jukebox.push(c, Canvas.Mark.SKIP, LEFT + LINE - 4.3F, MINI + MINI_HIGH / 2 - 0.4F, 4.3F, phone.music::skip);
         }
-        x = Canvas.RIGHT - SIDE - HIGH;
-        boolean lit = c.lit(c.spot(x, BAR, HIGH, HIGH, () -> to(Tab.SEARCH)));
-        c.glass(x, BAR, HIGH, HIGH, HIGH / 2, Canvas.bar(lit));
-        c.mark(Canvas.Mark.SEARCH, x + 3.2F, BAR + 3.2F, 5.6F, tab == Tab.SEARCH ? PINK : Canvas.INK);
-        if (song == null) return;
-
-        x = Canvas.X + SIDE;
-        wide = Canvas.WIDTH - 2 * SIDE;
-        lit = c.lit(c.spot(x, MINI, wide, HIGH, () -> full = true));
-        c.glass(x, MINI, wide, HIGH, HIGH / 2, Canvas.bar(lit));
-        c.art(song.album().cover(), x + 3, MINI + 2, 8, 8, 1.6F, Canvas.WHITE);
-        c.text(c.fit(song.title(), 0.43F, wide - 34), x + 13.5F, MINI + 4.5F, 0.43F, Canvas.INK);
-        press(c, phone.music.playing() ? Canvas.Mark.PAUSE : Canvas.Mark.PLAY, x + wide - 15.5F, MINI + HIGH / 2, 6, phone.music::toggle);
-        press(c, Canvas.Mark.SKIP, x + wide - 7, MINI + HIGH / 2, 6, phone.music::skip);
+        int count = Tab.values().length;
+        float all = Math.min(Canvas.WIDTH - 2 * SIDE, Canvas.TABS), wide = (all - (count - 1) * 1.8F) / count, x = Canvas.MIDDLE - all / 2;
+        for (Tab one : Tab.values()) {
+            Jukebox.key(c, x, BAR, wide, HIGH, one == tab, () -> to(one), (left, above, high) -> {
+                float size = 5.4F, middle = left + wide / 2, at = above + 1.1F;
+                if (one.mark != null) c.mark(one.mark, middle - size / 2, at, size, Jukebox.INK);
+                else {
+                    c.disc(middle, at + size / 2, size / 2, Jukebox.INK);
+                    c.disc(middle, at + size / 2, size * 0.2F, one == tab ? Jukebox.LAMP : Jukebox.CREAM);
+                    c.disc(middle, at + size / 2, size * 0.07F, Jukebox.INK);
+                }
+                String text = one.title();
+                float small = Math.min(0.27F, (wide - 1) / c.boldWidth(text));
+                c.boldCentered(text, middle, above + high - 1.1F - 7 * small, small, Jukebox.INK);
+            });
+            x += wide + 1.8F;
+        }
     }
 
-    /** One of the buttons that are only a picture. */
-    private static void press(Canvas c, Canvas.Mark mark, float x, float y, float size, @Nullable Runnable action) {
-        boolean lit = action != null && c.lit(c.spot(x - size * 0.7F, y - size * 0.8F, size * 1.4F, size * 1.6F, action));
-        c.mark(mark, x - size / 2, y - size / 2, size, action == null ? 0x4DFFFFFF : lit ? 0xB0FFFFFF : Canvas.WHITE);
-    }
+    // ---------------------------------------------------------------- the front, with the song that's playing
 
-    // ---------------------------------------------------------------- the song that's playing
-
-    private void song(Canvas c, Song song, float seconds) {
+    private void front(Canvas c, Song song) {
         Music music = phone.music;
-        Album album = song.album();
-        c.fade(Canvas.X, Canvas.Y, Canvas.WIDTH, Canvas.HEIGHT, 0, 0xFF000000 | Canvas.mix(album.above(), Canvas.BLACK, 0.42F), 0xFF000000 | Canvas.mix(album.below(), Canvas.BLACK, 0.5F), 0xFF000000 | Canvas.mix(album.below(), Canvas.BLACK, 0.76F));
-        c.box(Canvas.MIDDLE - 5, Canvas.TOP + 1.5F, 10, 1, 0.5F, 0x80FFFFFF);
-        large = Phone.toward(large, music.playing() ? 1 : 0, seconds * 9);
-        float name = 88, x = LEFT;
-        if (lists) {
-            c.art(album.cover(), LEFT, Canvas.TOP + 6, 16, 16, 2.2F, Canvas.WHITE);
-            name = Canvas.TOP + 8;
-            x += 19;
-        } else {
-            float size = 46 + 12 * large, middle = Canvas.TOP + 37;
-            for (float i = 0.5F; i < 6; i += 0.5F) c.box(Canvas.MIDDLE - size / 2 - i * 0.7F, middle - size / 2 + 1.5F - i * 0.7F, size + 1.4F * i, size + 1.4F * i, 3.6F + i, 0x08000000);
-            c.art(album.cover(), Canvas.MIDDLE - size / 2, middle - size / 2, size, size, 3.6F, Canvas.WHITE);
-            c.rim(Canvas.MIDDLE - size / 2, middle - size / 2, size, size, 3.6F, 0.35F);
+        Jukebox.Vinyl look = Jukebox.of(stands);
+        int light = look.light();
+        if (backed && pull.part == 1) Jukebox.wood(c, Canvas.TOP + 1, Canvas.BOTTOM - 1);
+        else Jukebox.wood(c);
+        c.box(Canvas.MIDDLE - 5, Canvas.TOP + 0.4F, 10, 1, 0.5F, 0x80FFF1D8);
+        if (lists) next(c, song);
+        else {
+            float x = Canvas.MIDDLE - WINDOW / 2, high = STAND - WINDOW_TOP, beat = 0.9F + 0.1F * (float) Math.sin(Util.getMeasuringTimeMs() / 460.0);
+            Jukebox.arch(c, x, WINDOW_TOP, WINDOW, high, light, power * beat);
+            c.glow(Canvas.MIDDLE, 55, WINDOW / 2 - 0.5F, Math.round(0xB8 * power * beat) << 24 | light & 0xFFFFFF);
+            // Its lower part is in the slot. The next one waits until it's all the way down.
+            float y = STAND + 9.5F - LARGE - (1 - power) * 5 + (1 - up) * 2 * LARGE;
+            c.clip(Canvas.Y, STAND);
+            Jukebox.disc(c, look, Canvas.MIDDLE, y, LARGE, turn);
+            Jukebox.notes(c, Canvas.MIDDLE, WINDOW, STAND - 3, WINDOW_TOP + 9, power);
+            c.clip();
+            stand(c, more());
+            Jukebox.slot(c, Canvas.MIDDLE, STAND, LARGE * 1.96F);
+            title(c, song, LEFT, STAND + 4, LINE, true);
         }
-        float room = LEFT + LINE - 12 - x;
-        c.bold(c.boldFit(song.title(), 0.55F, room), x, name, 0.55F, Canvas.WHITE);
-        c.text(c.fit(song.artist(), 0.48F, room), x, name + 6.5F, 0.48F, 0xB3FFFFFF);
-        boolean loves = music.loves(song);
-        float star = 9, right = LEFT + LINE - star;
-        boolean lit = c.lit(c.spot(right - 1, name, star + 2, star + 2, () -> music.love(song)));
-        c.disc(right + star / 2, name + 1 + star / 2, star / 2, lit ? 0x4DFFFFFF : 0x2EFFFFFF);
-        c.mark(loves ? Canvas.Mark.STAR : Canvas.Mark.STAR_OUT, right + 2, name + 3, 5, Canvas.WHITE);
-        if (lists) next(c);
 
         double at = grab == Grab.FAR ? wanted * song.seconds() : Math.min(music.position(), song.seconds());
-        bar(c, LEFT, FAR, LINE, (float) (at / song.seconds()), grab == Grab.FAR);
-        c.text(length(at), LEFT, FAR + 3, 0.32F, 0xA6FFFFFF);
-        c.right("-" + length(song.seconds() - at), LEFT + LINE, FAR + 3, 0.32F, 0xA6FFFFFF);
+        Jukebox.groove(c, LEFT, FAR, LINE, (float) (at / song.seconds()), light, grab == Grab.FAR);
+        c.text(length(at), LEFT, FAR + 2.8F, 0.32F, Jukebox.FADED);
+        c.right("-" + length(song.seconds() - at), LEFT + LINE, FAR + 2.8F, 0.32F, Jukebox.FADED);
 
-        press(c, Canvas.Mark.REWIND, Canvas.MIDDLE - 20, KEYS + 7, 10.5F, music::rewind);
-        press(c, music.playing() ? Canvas.Mark.PAUSE : Canvas.Mark.PLAY, Canvas.MIDDLE, KEYS + 7, 14, music::toggle);
-        press(c, Canvas.Mark.SKIP, Canvas.MIDDLE + 20, KEYS + 7, 10.5F, music::skip);
+        Jukebox.push(c, Canvas.Mark.REWIND, Canvas.MIDDLE - 20, KEYS, 6.4F, music::rewind);
+        Jukebox.push(c, music.playing() ? Canvas.Mark.PAUSE : Canvas.Mark.PLAY, Canvas.MIDDLE, KEYS, 8.4F, music::toggle);
+        Jukebox.push(c, Canvas.Mark.SKIP, Canvas.MIDDLE + 20, KEYS, 6.4F, music::skip);
 
-        c.mark(Canvas.Mark.SPEAKER, LEFT - 0.6F, LOUD - 2, 4, 0xA6FFFFFF);
-        c.mark(Canvas.Mark.SOUND, LEFT + LINE - 3.6F, LOUD - 2, 4, 0xA6FFFFFF);
-        bar(c, LEFT + 7, LOUD, LINE - 14, phone.settings.muted() ? 0 : phone.settings.volume(), grab == Grab.LOUD);
+        c.mark(Canvas.Mark.SPEAKER, LEFT - 0.6F, LOUD - 2, 4, Jukebox.FADED);
+        c.mark(Canvas.Mark.SOUND, LEFT + LINE - 3.6F, LOUD - 2, 4, Jukebox.FADED);
+        Jukebox.grille(c, LEFT + 7, LOUD, LINE - 14, grab == Grab.LOUD ? 5.4F : 4.6F, phone.settings.muted() ? 0 : phone.settings.volume(), light);
 
         Music.Repeat repeat = music.repeat();
-        choice(c, Canvas.Mark.SHUFFLE, Canvas.MIDDLE - 21, music.shuffles(), () -> music.shuffles(!music.shuffles()));
-        choice(c, Canvas.Mark.REPEAT, Canvas.MIDDLE, repeat != Music.Repeat.OFF, music::again);
-        if (repeat == Music.Repeat.ONE) {
-            c.disc(Canvas.MIDDLE + 3.4F, 145.6F, 1.7F, Canvas.WHITE);
-            c.boldCentered("1", Canvas.MIDDLE + 3.4F, 144.55F, 0.3F, 0xFF000000 | Canvas.mix(album.below(), Canvas.BLACK, 0.6F));
-        }
-        choice(c, Canvas.Mark.LIST, Canvas.MIDDLE + 21, lists, () -> {
+        choice(c, Canvas.Mark.SHUFFLE, Canvas.MIDDLE - 21, music.shuffles(), "", () -> music.shuffles(!music.shuffles()));
+        choice(c, Canvas.Mark.REPEAT, Canvas.MIDDLE, repeat != Music.Repeat.OFF, repeat == Music.Repeat.ONE ? "1" : "", music::again);
+        choice(c, Canvas.Mark.LIST, Canvas.MIDDLE + 21, lists, "", () -> {
             lists = !lists;
             next.at = 0;
         });
     }
 
-    /** At the bottom, with something light behind it while it's on. */
-    private static void choice(Canvas c, Canvas.Mark mark, float x, boolean on, Runnable action) {
-        float y = 143.4F;
-        boolean lit = c.lit(c.spot(x - 7, y, 14, 10, action));
-        if (on) c.box(x - 5.5F, y + 0.4F, 11, 8.4F, 2.6F, 0x33FFFFFF);
-        c.mark(mark, x - 2.8F, y + 1.8F, 5.6F, on || lit ? Canvas.WHITE : 0xA6FFFFFF);
+    /** The card of the song that's playing, with the star to keep it. */
+    private void title(Canvas c, Song song, float x, float y, float wide, boolean coded) {
+        float size = coded ? 0.52F : 0.47F, high = 13.5F, left = x + 3.4F, star = x + wide - 10.4F;
+        Jukebox.card(c, x, y, wide, high, false);
+        if (coded) {
+            Jukebox.code(c, phone.music.code(song), x + 1.4F, y + 1.4F, 11.4F, high - 2.8F, Jukebox.tab(song.album()));
+            left += 12.4F;
+        }
+        c.tight(song.title(), left, y + 2.6F + (0.52F - size) * 4, size, star - left - 0.5F, Jukebox.INK);
+        c.text(c.fit(song.artist(), 0.4F, star - left), left, y + 8.2F, 0.4F, Jukebox.PALE);
+        boolean loves = phone.music.loves(song), lit = c.lit(c.spot(star, y, 10.4F, high, () -> phone.music.love(song)));
+        c.mark(loves ? Canvas.Mark.STAR : Canvas.Mark.STAR_OUT, star + 1.8F, y + high / 2 - 3.2F, 6.4F, loves ? 0xFFE59A12 : lit ? Jukebox.INK : Jukebox.PALE);
+    }
+
+    private static void choice(Canvas c, Canvas.Mark mark, float x, boolean on, String more, Runnable action) {
+        Jukebox.key(c, x - 8.5F, 143.2F, 17, 8.8F, on, action, (left, y, high) -> {
+            c.mark(mark, x - 2.8F, y + (high - 5.6F) / 2, 5.6F, Jukebox.INK);
+            if (!more.isEmpty()) c.boldCentered(more, x + 5.6F, y + (high - 7 * 0.4F) / 2, 0.4F, Jukebox.INK);
+        });
+    }
+
+    private void next(Canvas c, Song song) {
+        float radius = 7.4F;
+        Jukebox.disc(c, Jukebox.of(song), LEFT + radius, Canvas.TOP + 13.2F, radius, turn);
+        title(c, song, LEFT + 2 * radius + 2.4F, Canvas.TOP + 6.5F, LINE - 2 * radius - 2.4F, false);
+        List<Song> all = phone.music.next();
+        c.bold(Canvas.say("playing_next"), LEFT, 39.5F, 0.46F, Jukebox.CREAM);
+        next.fit(all.size() * NEXT, LIST_TO - LIST_FROM);
+        c.clip(LIST_FROM, LIST_TO);
+        for (int i = 0; i < all.size(); i++) {
+            int further = i;
+            Song one = all.get(i);
+            float y = LIST_FROM + i * NEXT - next.at, high = NEXT - 1.2F, left = LEFT + 13.4F;
+            if (y + NEXT <= LIST_FROM || y >= LIST_TO) continue;
+            Jukebox.card(c, LEFT, y, LINE, high, c.lit(c.spot(LEFT, y, LINE, NEXT, () -> phone.music.jump(further))));
+            Jukebox.code(c, phone.music.code(one), LEFT + 1.2F, y + 1.2F, 10, high - 2.4F, Jukebox.tab(one.album()));
+            c.tight(one.title(), left, y + 1.6F, 0.44F, LEFT + LINE - 2 - left, Jukebox.INK);
+            c.text(c.fit(one.artist(), 0.34F, LEFT + LINE - 2 - left), left, y + 6.2F, 0.34F, Jukebox.PALE);
+        }
+        c.clip();
+    }
+
+    // ---------------------------------------------------------------- also outside of the app
+
+    /** One of the buttons that are only a picture. */
+    private static void press(Canvas c, Canvas.Mark mark, float x, float y, float size, @Nullable Runnable action) {
+        boolean lit = action != null && c.lit(c.spot(x - size * 0.7F, y - size * 0.8F, size * 1.4F, size * 1.6F, action));
+        c.mark(mark, x - size / 2, y - size / 2, size, action == null ? 0x4DFFFFFF : lit ? 0xB0FFFFFF : Canvas.WHITE);
     }
 
     /** How much of something there is, which gets thicker under a finger. */
@@ -550,27 +652,6 @@ final class MusicPage extends Page {
         c.box(x, y - high / 2, wide, high, high / 2, 0x40FFFFFF);
         if (full > 0.1F) c.part(x, y - high / 2, wide, high, high / 2, x, y - high / 2, x + full, y + high / 2, held ? Canvas.WHITE : 0xD9FFFFFF);
     }
-
-    private void next(Canvas c) {
-        List<Song> all = phone.music.next();
-        c.bold(Canvas.say("playing_next"), LEFT, 40, 0.46F, Canvas.WHITE);
-        next.fit(all.size() * NEXT, LIST_TO - LIST_FROM);
-        c.clip(LIST_FROM, LIST_TO);
-        for (int i = 0; i < all.size(); i++) {
-            int further = i;
-            Song song = all.get(i);
-            float y = LIST_FROM + i * NEXT - next.at;
-            if (y + NEXT <= LIST_FROM || y >= LIST_TO) continue;
-            boolean lit = c.lit(c.spot(Canvas.X, y, Canvas.WIDTH, NEXT, () -> phone.music.jump(further)));
-            if (lit) c.rect(Canvas.X, y, Canvas.WIDTH, NEXT, 0x1FFFFFFF);
-            c.art(song.album().cover(), LEFT, y + 1.25F, 8.5F, 8.5F, 1.3F, Canvas.WHITE);
-            c.text(c.fit(song.title(), 0.44F, LINE - 12), LEFT + 11.5F, y + 2.2F, 0.44F, Canvas.WHITE);
-            c.text(c.fit(song.artist(), 0.35F, LINE - 12), LEFT + 11.5F, y + 6.6F, 0.35F, 0xA6FFFFFF);
-        }
-        c.clip();
-    }
-
-    // ---------------------------------------------------------------- also outside of the app
 
     static String length(double seconds) {
         long all = Math.max(0, Math.round(seconds));

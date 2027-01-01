@@ -14,13 +14,14 @@ import net.minecraft.util.math.MathHelper;
  * A phone in somebody's hand, as others see it: the arm without the sword comes up, and the phone is in front of them, turned to their eyes. It's part of
  * what the game remembers about a player for one picture, so it's there in every picture of them, also in a selfie of somebody else.
  *
- * @param color of the metal
+ * @param wear  which phone it is
+ * @param open  how far it's open, from 0 to 1
  * @param close whether they're really looking at it, so it's higher
  * @param mine  whether it's this player's own, so everybody can see what's on it
  * @param turn  1 for something wide
  * @param lit   whether its flashlight is on
  */
-public record Held(Arm arm, int color, boolean close, boolean mine, float turn, boolean lit) {
+public record Held(Arm arm, Wear wear, float open, boolean close, boolean mine, float turn, boolean lit) {
     public static final RenderStateDataKey<Held> KEY = RenderStateDataKey.create(() -> "oPhone in the hand");
 
     /** Right after the game has looked at how a player is. */

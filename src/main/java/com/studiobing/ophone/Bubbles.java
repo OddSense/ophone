@@ -47,15 +47,35 @@ final class Bubbles {
         @Nullable Pin pin;
         /** Whose post from Cubit it's about, and its number, which is a card with its picture. */
         String @Nullable [] post;
+        /** What there is to choose from, if it's a poll. */
+        @Nullable List<Pick> picks;
+        /** The stickers that somebody has put on it. */
+        @Nullable List<Chats.Line> stuck;
+        /** What it said before, if somebody wants to know, above it. */
+        @Nullable List<List<OrderedText>> past;
+        float pastY;
+        /** Whether it can do again what it did when it came in, and whether it was changed. */
+        boolean replays, edited;
+        /** It's only going to be sent at some point. */
+        Chats.@Nullable Later later;
 
         Piece(Chats.Line line) {
             this.line = line;
         }
     }
 
+    /** One row of a poll, from its top. */
+    record Pick(Poll.Choice choice, List<OrderedText> rows, float y, float high) {
+    }
+
     private final Phone phone;
     final Chats.Talk talk;
+    /** The effect that's going on, and what happens when somebody wants to see one again. */
+    final Show show = new Show();
+    /** Whether it's only to show a message, without when it was. */
+    boolean bare;
     private final List<Piece> all = new ArrayList<>();
+    private final Canvas.Width width = new Canvas.Width();
     private float high;
     private int shown = SOME, version = -1, count;
     private long measured;
@@ -104,6 +124,10 @@ final class Bubbles {
     /** @return how much has been added at the end since the last time */
     float refresh() {
         long now = System.currentTimeMillis();
+        if (width.changed()) {
+            for (Chats.Line line : talk.lines) line.rows = null;
+            version = -1;
+        }
         // What it says about a message on its way changes with time, too.
         if (version == talk.version && count == talk.lines.size() && now - measured < 1000) return 0;
         Chats.Line before = newest;
@@ -125,11 +149,11 @@ final class Bubbles {
         measured = System.currentTimeMillis();
         newest = talk.lines.isEmpty() ? null : talk.lines.getLast();
         all.clear();
-        boolean many = talk.many();
+        boolean many = talk.group != null;
         LocalDate today = LocalDate.now();
         Chats.Line last = null, read = null;
         for (Chats.Line line : talk.lines.reversed()) {
-            if (!line.mine || line.note) continue;
+            if (!line.mine || line.note || line.on != null) continue;
             if (last == null) last = line;
             if (line.state == Far.State.READ) {
                 read = line;
@@ -139,22 +163,46 @@ final class Bubbles {
         float y = 1.5F;
         Chats.Line before = null;
         @Nullable Boolean green = null;
-        for (Chats.Line line : talk.lines.subList(Math.max(0, count - shown), count)) {
+        List<Chats.Line> lines = new ArrayList<>(talk.lines.subList(Math.max(0, count - shown), count));
+        java.util.Map<Chats.Line, Chats.Later> later = new java.util.IdentityHashMap<>();
+        for (Chats.Later one : talk.later) {
+            if (one.line == null) one.line = new Chats.Line(true, "", one.words(), one.due);
+            one.line.time = one.due;
+            lines.add(one.line);
+            later.put(one.line, one);
+        }
+        for (Chats.Line line : lines) {
+            // Only the newest turn of a game is there, and a sticker is on the message it was put on.
+            if (line.match != null && Chats.turn(talk, line.match.id) != line) continue;
+            if (line.shot != null && line.shot.sticker && line.on != null) {
+                Chats.Line below = Chats.find(talk, line.about);
+                Piece on = below == null ? null : all.stream().filter(one -> one.line == below).findFirst().orElse(null);
+                if (on != null) {
+                    if (on.stuck == null) on.stuck = new ArrayList<>();
+                    on.stuck.add(line);
+                    continue;
+                }
+            }
             Piece piece = new Piece(line);
-            boolean later = before == null || Math.abs(line.time - before.time) > PAUSE, other = !line.note && (green == null || green != green(line));
-            boolean group = before != null && !later && !other && !line.note && !before.note && before.mine == line.mine && before.from.equals(line.from);
+            piece.later = later.get(line);
+            boolean pause = before == null || piece.later != null || Math.abs(line.time - before.time) > PAUSE, other = piece.later == null && !line.note && (green == null || green != green(line));
+            boolean group = before != null && !pause && !other && !line.note && !before.note && before.mine == line.mine && before.from.equals(line.from);
             if (!group && !all.isEmpty()) all.getLast().tail = true;
-            if (later || other) {
+            if (pause || other) {
                 y += before == null ? 0 : 3.4F;
                 piece.headY = y;
                 if (other && !many && line.way != null) {
                     piece.way = Canvas.say(green(line) ? "text_message" : "phone_message");
                     y += 4;
                 }
+                if (piece.later != null) {
+                    piece.way = Canvas.say("send_later");
+                    y += 4;
+                }
                 when(piece, today);
                 y += 6;
             } else y += group ? 0.7F : 2.4F;
-            if (!line.note) green = green(line);
+            if (!line.note && piece.later == null) green = green(line);
             if (line.note) {
                 piece.rows = rows(line, 58 / 0.36F);
                 piece.y = y;
@@ -176,17 +224,41 @@ final class Bubbles {
                     y += 8.6F;
                 }
             }
+            if (line.before != null && line.past) {
+                piece.past = new ArrayList<>();
+                piece.pastY = y;
+                for (String was : line.before) {
+                    List<OrderedText> rows = Letters.REGULAR.wrap(was, (WIDEST - 6.6F) / SIZE);
+                    piece.past.add(rows);
+                    y += rows.size() * LINE + 4.8F;
+                }
+            }
             if (line.taps != null && !line.taps.isEmpty()) y += 3;
             float left = many ? Canvas.X + AVATAR + 4 : Canvas.X + SIDE;
-            if (line.shot != null) {
+            if (line.poll != null) {
+                poll(piece, line.poll);
+            } else if (line.match != null) {
+                piece.wide = MatchCard.WIDE;
+                piece.high = MatchCard.HIGH;
+            } else if (line.shot != null && line.shot.speech != null) {
+                String said = line.shot.said;
+                if (line.rows == null && said != null && !said.isEmpty()) line.rows = Letters.REGULAR.wrap(said, (VOICE_WIDE - 6.6F) / SAID);
+                if (line.rows != null) piece.rows = line.rows.subList(0, Math.min(SAID_ROWS, line.rows.size()));
+                piece.wide = VOICE_WIDE;
+                piece.high = VOICE_HIGH + (piece.rows.isEmpty() ? 0 : piece.rows.size() * SAID_LINE + 1.6F);
+            } else if (line.shot != null) {
                 size(piece, line.shot);
+                if (line.shot.sticker) {
+                    piece.wide *= 0.62F;
+                    piece.high *= 0.62F;
+                }
             } else if ((piece.post = Feed.linked(line.text)) != null) {
                 piece.wide = 40;
                 piece.high = 40 * 1.2F + POST;
             } else if ((piece.pin = line.pin()) != null) {
                 piece.wide = Glimpse.WIDE;
                 piece.high = Glimpse.HIGH + PLACE + BUTTON;
-            } else if ((piece.faces = faces(line)) > 0) {
+            } else if (piece.later == null && (piece.faces = faces(line)) > 0) {
                 piece.rows = rows(line, 1000);
                 piece.wide = Letters.width(piece.rows.getFirst()) * piece.faces;
                 piece.high = 10.6F * piece.faces;
@@ -199,6 +271,9 @@ final class Bubbles {
             piece.x = line.mine ? Canvas.RIGHT - SIDE - piece.wide : left;
             piece.y = y;
             y += piece.high;
+            piece.edited = line.before != null && !line.before.isEmpty();
+            piece.replays = line.effect != null && line.effect != Effect.INK && piece.later == null;
+            if (piece.edited || piece.replays) y += 5;
             say(piece, line == last, line == read);
             if (piece.under != null) y += 5;
             // The exclamation mark next to it.
@@ -218,6 +293,35 @@ final class Bubbles {
             case 3 -> SIZE * 2.2F;
             default -> 0;
         };
+    }
+
+    private static final float POLL = 54, TICK = 3.1F;
+
+    /** As wide as it gets, with its question above what there is to choose from. */
+    private void poll(Piece piece, Poll poll) {
+        piece.wide = POLL;
+        piece.picks = new ArrayList<>();
+        if (piece.line.rows == null) piece.line.rows = Letters.BOLD.wrap(poll.words(), (POLL - 8) / 0.44F);
+        piece.rows = piece.line.rows;
+        float y = 3.4F + piece.rows.size() * 4.9F + 1.4F;
+        for (Poll.Choice one : poll.choices) {
+            List<OrderedText> rows = Letters.REGULAR.wrap(one.text, (POLL - 27) / 0.4F);
+            float high = Math.max(9.4F, rows.size() * 4.2F + 4.6F);
+            piece.picks.add(new Pick(one, rows, y, high));
+            y += high + 1.2F;
+        }
+        piece.high = y + 7.8F;
+    }
+
+    /** What of a poll is there, or null next to all of them. */
+    Poll.@Nullable Choice pick(Piece piece, float x, float y) {
+        if (piece.picks != null && x >= piece.x && x < piece.x + piece.wide) for (Pick one : piece.picks) if (y >= piece.y + one.y && y < piece.y + one.y + one.high) return one.choice;
+        return null;
+    }
+
+    /** Whether that's where one more can be added to it. */
+    boolean adds(Piece piece, float x, float y) {
+        return piece.picks != null && piece.line.poll.choices.size() < Poll.MOST && phone.chats.votes(talk, piece.line) && y >= piece.y + piece.high - 8 && x < piece.x + 32;
     }
 
     private static List<OrderedText> rows(Chats.Line line, float room) {
@@ -242,22 +346,18 @@ final class Bubbles {
     /** What's below it: whether it has gone wrong, or how far the last one has come. */
     private void say(Piece piece, boolean last, boolean read) {
         Chats.Line line = piece.line;
-        if (!line.mine) return;
+        if (!line.mine || piece.later != null) return;
         if (line.failed()) {
             piece.bad = true;
             piece.under = Canvas.say("not_delivered");
             return;
         }
         if (!last && !read) return;
-        if (talk.everyone()) {
-            if (line.left == 0) piece.under = Canvas.say("delivered");
-            return;
-        }
         if (line.state == null) return;
         long since = System.currentTimeMillis() - line.time;
         piece.under = switch (line.state) {
             // A photo shows itself how far it is.
-            case SENDING -> since < SOON || line.shot != null ? null : Canvas.say("sending");
+            case SENDING -> since < SOON || line.shot != null && line.shot.speech == null ? null : Canvas.say("sending");
             case WAITING -> since < SOON ? null : Canvas.say("sent_later");
             case SENT -> Canvas.say("sent");
             case ARRIVED -> Canvas.say("delivered");
@@ -298,14 +398,34 @@ final class Bubbles {
                 for (int i = 0; i < piece.rows.size(); i++) c.centered(piece.rows.get(i), Canvas.MIDDLE, y + i * 4, 0.36F, Canvas.SOFT);
                 continue;
             }
+            Chats.Line slams = show.line();
+            if (slams != null && piece.line != slams) {
+                Piece down = piece(slams);
+                if (down != null) y += show.shakes(piece.line, piece.y - down.y);
+            }
             float by = (piece.line.mine ? -aside : 0) + (piece.line == pushed ? push : 0);
             if (aside > 0) {
                 c.right(Canvas.HOUR.format(LocalDateTime.ofInstant(Instant.ofEpochMilli(piece.line.time), ZoneId.systemDefault())), Canvas.RIGHT + 14.5F - aside, y + piece.high / 2 - 1.2F, SMALL, Canvas.SOFT);
             }
             if (piece.sender != null) c.text(piece.sender, piece.x + 3, y - 4.3F - (piece.about == null ? 0 : 8.6F), SMALL, Canvas.SOFT);
-            if (talk.many() && !piece.line.mine && piece.tail) ContactsLink.face(c, piece.line.from, Canvas.X + 2.4F, y + piece.high - AVATAR, AVATAR);
+            if (talk.group != null && !piece.line.mine && piece.tail) ContactsLink.face(c, piece.line.from, Canvas.X + 2.4F, y + piece.high - AVATAR, AVATAR);
             if (piece.about != null) quote(c, piece, top + piece.quoteY, by);
-            if (piece.line != lifted) one(c, piece, by, y);
+            if (piece.past != null) {
+                float at = top + piece.pastY;
+                for (List<OrderedText> rows : piece.past) {
+                    float wide = 0;
+                    for (OrderedText row : rows) wide = Math.max(wide, Letters.width(row) * SIZE);
+                    float high = rows.size() * LINE + 4, x = piece.line.mine ? Canvas.RIGHT - SIDE - wide - 6.6F + by : piece.x;
+                    c.box(x, at, wide + 6.6F, high, ROUND, Canvas.mix(theirs(), Canvas.BACK, 0.35F));
+                    for (int i = 0; i < rows.size(); i++) c.text(rows.get(i), x + 3.3F, at + 2.75F + i * LINE, SIZE, Canvas.SOFT);
+                    at += high + 0.8F;
+                }
+            }
+            // It comes down on the others, so it's drawn after them.
+            if (piece.line == slams) above = () -> one(c, piece, by, top + piece.y);
+            else if (piece.line != lifted) one(c, piece, by, y);
+            if (piece.edited || piece.replays) below(c, piece, by, y + piece.high);
+            if (piece.edited || piece.replays) y += 5;
             if (piece.under != null) {
                 int color = piece.bad ? Canvas.RED : Canvas.SOFT;
                 c.boldRight(piece.under, Canvas.RIGHT - SIDE - 0.6F + by, y + piece.high + 1.5F, SMALL, color);
@@ -316,11 +436,42 @@ final class Bubbles {
                 c.boldCentered("!", x, middle - 2, 0.55F, Canvas.WHITE);
             }
         }
+        if (above != null && show.line() != null) above.run();
+        above = null;
         pushed = null;
     }
 
+    /** What's drawn on top of the others. */
+    private @Nullable Runnable above;
+
+    /** The one for a message, if it's among the ones that are there. */
+    @Nullable Piece piece(Chats.Line line) {
+        for (Piece piece : all) if (piece.line == line) return piece;
+        return null;
+    }
+
+    /** What can be seen again about it. */
+    private void below(Canvas c, Piece piece, float by, float y) {
+        Chats.Line line = piece.line;
+        String edited = !piece.edited ? "" : Canvas.say(line.past ? "hide_edits" : "edited"), replay = piece.replays ? Canvas.say("replay") : "";
+        float one = c.boldWidth(edited) * SMALL, other = piece.replays ? c.boldWidth(replay) * SMALL + 3.4F : 0, between = one > 0 && other > 0 ? 3 : 0;
+        float x = line.mine ? Canvas.RIGHT - SIDE - 0.6F + by - one - other - between : piece.x + 1;
+        if (one > 0) {
+            boolean lit = c.lit(c.spot(x - 1, y + 0.4F, one + 2, 5, () -> {
+                line.past = !line.past;
+                version = -1;
+            }));
+            c.bold(edited, x, y + 1.5F, SMALL, lit ? Canvas.INK : Canvas.BLUE);
+        }
+        if (other <= 0) return;
+        x += one + between;
+        boolean lit = c.lit(c.spot(x - 1, y + 0.4F, other + 2, 5, () -> show.start(line, line.effect)));
+        c.mark(Canvas.Mark.RELOAD, x, y + 1.3F, 2.8F, lit ? Canvas.INK : Canvas.BLUE);
+        c.bold(replay, x + 3.4F, y + 1.5F, SMALL, lit ? Canvas.INK : Canvas.BLUE);
+    }
+
     private void head(Canvas c, Piece piece, float y) {
-        if (piece.time == null) return;
+        if (piece.time == null || bare) return;
         if (piece.way != null) {
             c.boldCentered(piece.way, Canvas.MIDDLE, y + 0.6F, SMALL, Canvas.SOFT);
             y += 4;
@@ -334,7 +485,55 @@ final class Bubbles {
     void one(Canvas c, Piece piece, float by, float y) {
         Chats.Line line = piece.line;
         float x = piece.x + by;
-        if (line.shot != null) picture(c, piece, line.shot, x, y);
+        Paint.Shift was = c.paint.shift(), moves = show.bubble(line, was, x, y, piece.wide, piece.high);
+        if (moves != null) {
+            show.dust(c, line, x, y, piece.wide, piece.high);
+            c.paint.shift(moves);
+            Show.inside(c, moves, was);
+        }
+        bubble(c, piece, x, y);
+        if (piece.stuck != null) for (Chats.Line one : piece.stuck) sticker(c, piece, one, x, y);
+        taps(c, piece, x, y);
+        if (moves == null) return;
+        c.paint.shift(was);
+        Show.inside(c, was, was);
+    }
+
+    /** Where somebody has put it. */
+    private void sticker(Canvas c, Piece piece, Chats.Line sticker, float x, float y) {
+        Photos.Shown seen = phone.chats.media.shown(sticker.shot, false);
+        if (seen == null || sticker.shot.hidden) return;
+        Extra.Spot on = sticker.on;
+        // A bubble can be another size over here, but it's never next to it.
+        float middleX = x + piece.wide / 2 + Within.of(on.x(), -piece.wide / 2 - 2, piece.wide / 2 + 2), middleY = y + piece.high / 2 + Within.of(on.y(), -piece.high / 2 - 2, piece.high / 2 + 2);
+        stick(c, seen, middleX, middleY, on.size(), on.turn());
+    }
+
+    static void stick(Canvas c, Photos.Shown sticker, float middleX, float middleY, float size, float turn) {
+        float most = Math.max(sticker.width(), sticker.height()), wide = size * sticker.width() / most, high = size * sticker.height() / most;
+        Paint.Shift was = c.paint.shift();
+        double angle = Math.toRadians(turn);
+        if (turn != 0) c.paint.shift(new Paint.Shift(was.x(), was.y(), was.size(), middleX, middleY, (float) Math.cos(angle), (float) Math.sin(angle)));
+        PhotosPage.picture(c, sticker, middleX - wide / 2, middleY - high / 2, wide, high, 0);
+        c.paint.shift(was);
+    }
+
+    private void bubble(Canvas c, Piece piece, float x, float y) {
+        Chats.Line line = piece.line;
+        boolean ink = line.effect == Effect.INK && piece.later == null;
+        float covered = ink ? Show.covered(line.clear) : 0;
+        if (piece.later != null) waits(c, piece, x, y);
+        else if (line.poll != null) poll(c, piece, x, y);
+        else if (line.match != null) MatchCard.draw(c, phone, talk, line, x, y);
+        else if (line.shot != null && line.shot.speech != null) voice(c, piece, line.shot, x, y);
+        else if (line.shot != null && line.shot.sticker && !line.shot.hidden && phone.chats.media.shown(line.shot, false) != null) PhotosPage.picture(c, phone.chats.media.shown(line.shot, false), x, y, piece.wide, piece.high, 0);
+        else if (line.shot != null) {
+            picture(c, piece, line.shot, x, y);
+            if (covered > 0) {
+                c.box(x, y, piece.wide, piece.high, 4.6F, Math.round(255 * covered) << 24 | (Canvas.isDark() ? 0x1E1E22 : 0xD8D8DE));
+                Show.ink(c, x + 1, y + 1, piece.wide - 2, piece.high - 2, covered, Canvas.isDark() ? 0xFFE8E8EE : 0xFF5A5A62);
+            }
+        }
         else if (piece.pin != null) place(c, piece, piece.pin, x, y);
         else if (piece.post != null) post(c, piece, piece.post, x, y);
         else if (piece.faces > 0) c.text(piece.rows.getFirst(), x, y + 1.7F * piece.faces, piece.faces, Canvas.WHITE);
@@ -344,13 +543,105 @@ final class Bubbles {
             if (line.mine) c.fade(x, y, piece.wide, piece.high, ROUND, upper, lower);
             else c.box(x, y, piece.wide, piece.high, ROUND, upper);
             if (piece.tail) tail(c, line.mine ? x + piece.wide : x, y + piece.high, line.mine, lower);
-            for (int i = 0; i < piece.rows.size(); i++) c.text(piece.rows.get(i), x + 3.3F, y + 2.75F + i * LINE, SIZE, line.mine ? Canvas.WHITE : Canvas.INK);
+            int color = line.mine ? Canvas.WHITE : Canvas.INK;
+            float words = show.words(line), left = x + piece.wide / 2 - (piece.wide / 2 - 3.3F) * words, above = y + piece.high / 2 - (piece.high / 2 - 2.75F) * words;
+            if (covered < 1) for (int i = 0; i < piece.rows.size(); i++) c.text(piece.rows.get(i), left, above + i * LINE * words, SIZE * words, covered == 0 ? color : Math.round(255 * (1 - covered)) << 24 | color & 0xFFFFFF);
+            if (covered > 0) Show.ink(c, x + 2.6F, y + 2, piece.wide - 5.2F, piece.high - 4, covered, color);
         }
+    }
+
+    private static void taps(Canvas c, Piece piece, float x, float y) {
+        Chats.Line line = piece.line;
         if (line.taps == null || line.taps.isEmpty()) return;
         float badge = line.mine ? x + 0.4F : x + piece.wide - 0.4F, side = line.mine ? 1 : -1;
         // The newest is on top, and the ones before peek out from behind it.
         int at = line.taps.size();
         for (Map.Entry<String, Chats.Tap> tap : line.taps.entrySet()) Taps.badge(c, tap.getValue(), badge + side * --at * 4.2F, y - 1.3F, tap.getKey().isEmpty(), line.mine);
+    }
+
+    /** Only its outline is there until it's sent. */
+    private void waits(Canvas c, Piece piece, float x, float y) {
+        float wide = piece.wide, high = piece.high, r = ROUND;
+        boolean green = phone.chats.green(talk);
+        int color = green ? Canvas.GREEN : Canvas.BLUE;
+        // Short lines all the way around, which are bent at the corners.
+        float straightX = wide - 2 * r, straightY = high - 2 * r, arc = (float) Math.PI * r / 2, all = 2 * (straightX + straightY) + 4 * arc;
+        int dashes = Math.max(8, Math.round(all / 2.6F));
+        for (int i = 0; i < dashes; i++) {
+            float[] at = new float[6];
+            for (int k = 0; k < 3; k++) edge(at, 2 * k, all * (i + k * 0.29F) / dashes, x, y, wide, high, r, arc);
+            c.path(at, 0.42F, false, color);
+        }
+        for (int i = 0; i < piece.rows.size(); i++) c.text(piece.rows.get(i), x + 3.3F, y + 2.75F + i * LINE, SIZE, color);
+    }
+
+    /** A place on the edge of a round box, this far from where its upper side starts. */
+    private static void edge(float[] to, int at, float far, float x, float y, float wide, float high, float r, float arc) {
+        float[] sides = {wide - 2 * r, high - 2 * r, wide - 2 * r, high - 2 * r};
+        float cornerX = x + wide - r, cornerY = y + r;
+        for (int side = 0; side < 4; side++) {
+            double turn = Math.PI / 2 * side;
+            float cos = (float) Math.cos(turn), sin = (float) Math.sin(turn);
+            cornerX = side == 0 || side == 1 ? x + wide - r : x + r;
+            cornerY = side == 0 || side == 3 ? y + r : y + high - r;
+            if (far <= sides[side]) {
+                float back = sides[side] - far;
+                to[at] = cornerX - cos * back + sin * r;
+                to[at + 1] = cornerY - sin * back - cos * r;
+                return;
+            }
+            far -= sides[side];
+            if (far <= arc) {
+                double angle = turn - Math.PI / 2 + far / r;
+                to[at] = cornerX + (float) Math.cos(angle) * r;
+                to[at + 1] = cornerY + (float) Math.sin(angle) * r;
+                return;
+            }
+            far -= arc;
+        }
+        to[at] = x + r;
+        to[at + 1] = y;
+    }
+
+    private static String me() {
+        var session = MinecraftClient.getInstance().getSession();
+        return session == null ? "" : session.getUsername();
+    }
+
+    /** What everybody has chosen so far, with the ones who did. */
+    private void poll(Canvas c, Piece piece, float x, float y) {
+        Chats.Line line = piece.line;
+        Poll poll = line.poll;
+        float wide = piece.wide, high = piece.high;
+        boolean can = phone.chats.votes(talk, line);
+        c.box(x, y, wide, high, 4.6F, theirs());
+        for (int i = 0; i < piece.rows.size(); i++) c.text(piece.rows.get(i), x + 4, y + 3.4F + i * 4.9F, 0.44F, Canvas.INK);
+        int voters = poll.voters();
+        for (Pick pick : piece.picks) {
+            List<String> who = poll.who(pick.choice);
+            boolean mine = poll.mine(pick.choice), lit = can && piece.line != lifted && c.mouse != null && c.mouse.x >= x && c.mouse.x < x + wide && c.mouse.y >= y + pick.y && c.mouse.y < y + pick.y + pick.high;
+            float left = x + 2.4F, top = y + pick.y, room = wide - 4.8F, part = voters == 0 ? 0 : (float) who.size() / voters;
+            c.box(left, top, room, pick.high, 3.4F, lit ? Canvas.GRAY : Canvas.FILL);
+            if (part > 0) c.part(left, top, room, pick.high, 3.4F, left, top, left + room * part, top + pick.high, mine ? 0x590A84FF : Canvas.isDark() ? 0x26FFFFFF : 0x1F000000);
+            float middle = top + pick.high / 2;
+            if (mine) {
+                c.disc(left + 5, middle, TICK - 0.3F, Canvas.BLUE);
+                c.mark(Canvas.Mark.CHECK, left + 5 - 1.7F, middle - 1.7F, 3.4F, Canvas.WHITE);
+            } else c.ring(left + 5, middle, TICK - 0.5F, 0.4F, 1, Canvas.SOFT);
+            for (int i = 0; i < pick.rows.size(); i++) c.text(pick.rows.get(i), left + 10, middle - pick.rows.size() * 2.1F + 0.7F + i * 4.2F, 0.4F, Canvas.INK);
+            if (who.isEmpty()) continue;
+            String count = String.valueOf(who.size());
+            float right = left + room - 2.4F - c.boldWidth(count) * 0.38F;
+            c.bold(count, right, middle - 1.35F, 0.38F, Canvas.INK);
+            int faces = Math.min(2, who.size());
+            for (int i = 0; i < faces; i++) ContactsLink.face(c, who.get(i).isEmpty() ? me() : who.get(i), right - 5.4F - (faces - 1 - i) * 3.1F, middle - 2.2F, 4.4F);
+        }
+        float last = y + high - 5.4F;
+        if (can && poll.choices.size() < Poll.MOST) {
+            c.mark(Canvas.Mark.PLUS, x + 4, last - 0.3F, 3, Canvas.BLUE);
+            c.text(Canvas.say("add_choice"), x + 8, last, 0.38F, Canvas.BLUE);
+        }
+        c.right(voters == 1 ? Canvas.say("one_vote") : Canvas.say("votes", voters), x + wide - 4, last, 0.36F, Canvas.SOFT);
     }
 
     /** Where the curves of a tail go, from its corner, for the one on the right. They have dents, so it's drawn in slices that overlap. */
@@ -491,6 +782,47 @@ final class Bubbles {
         String length = shot.seconds / 60 + ":" + (shot.seconds % 60 < 10 ? "0" : "") + shot.seconds % 60;
         c.text(length, x + 3.2F, y + high - 5.2F, 0.38F, 0x80000000);
         c.text(length, x + 3, y + high - 5.4F, 0.38F, Canvas.WHITE);
+    }
+
+    /** How large a voice message is, and the words below it. */
+    private static final float VOICE_WIDE = 47, VOICE_HIGH = 11.4F, WAVE = 11.4F, SAID = 0.4F, SAID_LINE = 4.2F;
+    private static final int SAID_ROWS = 12;
+
+    /** Which part of the wave of a voice message is there, or -1 next to it. */
+    float along(Piece piece, float x) {
+        float part = (x - piece.x - WAVE) / (piece.wide - WAVE - 12.4F);
+        return part < 0 || part > 1 ? -1 : part;
+    }
+
+    /** Something to listen to, with a blue dot until somebody has. */
+    private void voice(Canvas c, Piece piece, Media.Shot shot, float x, float y) {
+        Chats.Line line = piece.line;
+        float wide = piece.wide, high = piece.high, middle = y + VOICE_HIGH / 2, button = x + 6.2F;
+        boolean green = green(line), mine = line.mine;
+        int upper = mine ? color(green, y) : theirs(), lower = mine ? color(green, y + high) : theirs(), ink = mine ? Canvas.WHITE : Canvas.INK;
+        if (mine) c.fade(x, y, wide, high, ROUND, upper, lower);
+        else c.box(x, y, wide, high, ROUND, upper);
+        if (piece.tail) tail(c, mine ? x + wide : x, y + high, mine, lower);
+        phone.chats.understand(talk, line);
+        java.nio.file.Path file = shot.file == null ? null : phone.chats.media.file(shot.file);
+        boolean loaded = phone.voices.has(file), plays = phone.voices.plays(file);
+        float part = mine ? -1 : phone.chats.part(line);
+        int disc = mine ? Canvas.WHITE : Canvas.BLUE, glyph = mine ? color(green, middle) : Canvas.WHITE;
+        c.disc(button, middle, 3.7F, disc);
+        if (part >= 0) c.ring(button, middle, 2.2F, 0.7F, part, glyph);
+        else if (shot.hidden || shot.gone) c.mark(shot.gone && shot.letter == null ? Canvas.Mark.CROSS : shot.gone ? Canvas.Mark.RELOAD : Canvas.Mark.DOWNLOAD, button - 2.1F, middle - 2.1F, 4.2F, glyph);
+        else if (file == null) for (int i = 0; i < 3; i++) c.disc(button + (i - 1) * 1.8F, middle, 0.55F, dot(i, glyph));
+        else c.mark(plays ? Canvas.Mark.PAUSE : Canvas.Mark.PLAY, button - (plays ? 2.3F : 2.1F), middle - 2.3F, 4.6F, glyph);
+        double length = Math.max(1, shot.seconds), at = loaded ? phone.voices.at(file) : 0;
+        byte[] waves = shot.look();
+        // Before it's played all of it has its color, and then only what was heard.
+        int soft = ink & 0xFFFFFF | 0x73000000;
+        MemoWave.whole(c, second -> Packed.wave(waves, second / length), length, plays || at > 0 ? Math.min(length, at) : length, x + WAVE, middle - 3.1F, wide - WAVE - 12.4F, 6.2F, ink, soft);
+        c.right(CallsPage.length((int) Math.round(loaded && at > 0 ? at : length)), x + wide - 2.8F, middle - 1.3F, 0.37F, mine ? 0xE6FFFFFF : Canvas.SOFT);
+        for (int i = 0; i < piece.rows.size(); i++) c.text(piece.rows.get(i), x + 3.3F, y + VOICE_HIGH - 0.6F + i * SAID_LINE, SAID, mine ? 0xE6FFFFFF : Canvas.INK);
+        float beside = mine ? x - 7 : x + wide + 7;
+        if (loaded && (plays || at > 0) && line != lifted) VoiceBar.speed(c, phone.voices.player, beside, middle, Canvas.FILL, Canvas.INK);
+        else if (!mine && !shot.heard && !shot.hidden) c.disc(x + wide + 2.6F, middle, 1.15F, Canvas.BLUE);
     }
 
     private static int dot(int at, int color) {

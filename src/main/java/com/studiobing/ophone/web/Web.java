@@ -27,9 +27,13 @@ public final class Web {
     static final Logger LOG = LoggerFactory.getLogger("oPhone");
     private static final String SYSTEM = System.getProperty("os.name").toLowerCase(Locale.ROOT);
     static final boolean MAC = SYSTEM.contains("mac"), WINDOWS = SYSTEM.contains("win");
-    public static final int WIDTH = Tab.WIDTH, HEIGHT = Tab.HEIGHT, LONG = Tab.LONG;
-    /** How much of that the address bar of the browser takes. */
-    public static final int BAR = 69;
+    /**
+     * How large a site is in its own measure, where text is made for a phone this wide, and how large something that fills the whole phone is.
+     * How much of the first the address bar of the browser takes comes last. Another iPhone has other ones: {@link #measure}.
+     */
+    public static volatile int WIDTH = Tab.WIDTH, HEIGHT = Tab.HEIGHT, LONG = Tab.LONG, TALL = Tab.WIDTH, BAR = 69;
+    /** How many pixels of a picture there are for each one of a site. */
+    static volatile float sharpness = Chrome.SHARPNESS;
 
     public enum State {
         /** Nothing has gone wrong. */
@@ -159,6 +163,11 @@ public final class Web {
         this.more = more;
     }
 
+    /** Where whatever all the games on this computer share is. */
+    public Path folder() {
+        return folder;
+    }
+
     /** Outside of the game's own folder, so every game on this computer shares the sign-ins. */
     public static Path defaultFolder() {
         Path folder = place("oPhone", "ophone"), before = place("Doomphone", "doomphone");
@@ -260,6 +269,33 @@ public final class Web {
     public boolean feed() {
         Tab tab = open;
         return tab != null && tab.feed;
+    }
+
+    /**
+     * For another iPhone, or another part of its glass. Everything's in the phone's own pixels.
+     *
+     * @param wide  how much of the glass a site has from side to side, high: from the clock to the line at the bottom, bar: the address bar's part of that
+     * @param long_ something that fills the phone, by its longer side if the phone is turned for it
+     * @param per   how many of a site's there are for each of the phone's
+     * @param sharp how many of a picture's there are for each of the phone's
+     */
+    public void measure(float wide, float high, float bar, float long_, float tall, float per, float sharp) {
+        int width = Math.round(wide * per), height = Math.round(high * per), across = Math.round(long_ * per), down = Math.round(tall * per);
+        float dense = wide * sharp / width;
+        if (width == WIDTH && height == HEIGHT && across == LONG && down == TALL && dense == sharpness) return;
+        WIDTH = width;
+        HEIGHT = height;
+        LONG = across;
+        TALL = down;
+        BAR = Math.round(bar * per);
+        sharpness = dense;
+        if (!tabs.isEmpty()) run(() -> tabs.values().forEach(Tab::fit));
+    }
+
+    /** Whether a picture of that size is of something that fills the phone, and not of a page. */
+    public static boolean fills(int width, int height) {
+        float is = (float) width / height;
+        return Math.abs(is - (float) LONG / TALL) < Math.abs(is - (float) WIDTH / HEIGHT);
     }
 
     /** Whether the site is something to play right now, so all keys are for it. */
@@ -930,6 +966,14 @@ public final class Web {
                 }
             });
         });
+    }
+
+    /** The name of the microphone that's used in here from now on, or nothing for the one that's chosen in the computer's own settings. */
+    public static volatile String microphone = "";
+
+    /** The same for a script. */
+    static String which() {
+        return new com.google.gson.JsonPrimitive(microphone).toString();
     }
 
     /** Something to call with, which has nothing to do with the websites and stays until it's closed. */

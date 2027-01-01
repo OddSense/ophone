@@ -143,7 +143,7 @@ final class TalkList extends MessagesPage.View {
         down = false;
         if (across) {
             // All the way is the same as pressing it.
-            if (slid < -Canvas.WIDTH * 0.6F && !swiped.everyone()) ask(swiped, at.y);
+            if (slid < -Canvas.WIDTH * 0.6F) ask(swiped, at.y);
             else if (Math.abs(slid) < REVEAL * 0.4F) swiped = null;
             else slid = slid < 0 ? -REVEAL : REVEAL;
             return;
@@ -364,7 +364,7 @@ final class TalkList extends MessagesPage.View {
             end -= 4.6F;
         }
         c.bold(c.boldFit(MessagesPage.title(talk.name), name, end - left - 1), left, y + 2.9F, name, Canvas.INK);
-        String text = shown == null ? Canvas.say("no_messages") : talk.many() && !shown.mine && !shown.note ? ContactsLink.title(shown.from) + ": " + Chats.words(shown) : Chats.words(shown);
+        String text = shown == null ? Canvas.say("no_messages") : talk.group != null && !shown.mine && !shown.note ? ContactsLink.title(shown.from) + ": " + Chats.words(shown) : Chats.words(shown);
         List<OrderedText> rows = c.wrap(text.length() > 160 ? text.substring(0, 160) : text, small, wide - 2);
         if (!rows.isEmpty()) c.text(rows.getFirst(), left, y + 8.5F, small, Canvas.SOFT);
         if (rows.size() == 2) c.text(rows.get(1), left, y + 12.6F, small, Canvas.SOFT);

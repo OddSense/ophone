@@ -55,7 +55,7 @@ public final class Telephone {
         NO_BROWSER
     }
 
-    private static final String PLACE = "https://calls.invalid/", PAGE = "<!doctype html><meta charset=\"utf-8\"><script>" + Tab.read("call.js") + "</script>";
+    private static final String PLACE = "https://calls.invalid/", PAGE = "<!doctype html><meta charset=\"utf-8\"><script>" + Tab.hearing("call.js") + "</script>";
     /** They tell a phone what its address looks like from outside, and nothing else goes over them. */
     static final List<String> SERVERS = List.of("stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478");
 
@@ -292,9 +292,9 @@ public final class Telephone {
         run(() -> host.ask("call.accept(" + number + "," + quoted(theirs) + ")", 20));
     }
 
-    /** Opens the microphone, for everybody in the call. Never before the player has said yes to it. */
+    /** Opens the microphone, for everybody in the call, or changes to another one. Never before the player has said yes to it. */
     public void listen() {
-        say("call.listen()");
+        say("call.listen(" + Web.which() + ")");
     }
 
     /** For everybody in the call. */

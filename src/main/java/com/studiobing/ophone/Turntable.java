@@ -16,14 +16,16 @@ import net.minecraft.client.render.RawProjectionMatrix;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.fog.FogRenderer;
 import net.minecraft.client.util.BufferAllocator;
+import net.minecraft.util.math.MathHelper;
 import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 
 /** The phone's model by itself, in a picture of its own, to look at it from every side. */
 final class Turntable {
-    private static final float NEAR = 0.05F, FAR = 20, AWAY = 10;
-    private final RawProjectionMatrix lens = new RawProjectionMatrix("oPhone model");
+    private static final float NEAR = 0.05F, AWAY = 10;
+    /** Only once something is drawn: a phone is made before the game has any graphics, and this one wants them right away. */
+    private @Nullable RawProjectionMatrix lens;
     private final BufferAllocator memory = new BufferAllocator(256 * 1024);
     private @Nullable GpuBuffer fog;
     private @Nullable GpuTexture color, depth;
@@ -38,15 +40,35 @@ final class Turntable {
         return color;
     }
 
+    /** How far its edge gets from its middle. A lid that's half open sticks out the farthest. */
+    private static float reach(Model model, float open) {
+        float wide = model.wide(open) / 2;
+        return model.openWide > model.wide ? Math.max(wide, model.wide * MathHelper.sin(open * MathHelper.PI)) : wide;
+    }
+
+    /** How far away it's looked at from. A wide one's edge would come too close from as near as the others. */
+    private static float away(float reach) {
+        return Math.max(AWAY, 6 * reach);
+    }
+
+    /** How much of the picture's height a phone can have without its edge leaving the picture while it's turning. */
+    static float fits(Model model, float open, float tilt) {
+        float x = reach(model, open), away = away(x), y = model.high / 2, cos = MathHelper.cos(tilt * MathHelper.RADIANS_PER_DEGREE), sin = MathHelper.sin(tilt * MathHelper.RADIANS_PER_DEGREE);
+        // It's the highest when it's seen from its side, where one edge is as near as it gets.
+        float below = (y * cos + x * sin) / (away + y * sin - x * cos), above = (y * cos - x * sin) / (away - y * sin - x * cos);
+        return 0.95F * y / away / Math.max(below, above);
+    }
+
     /**
      * @param turn how far it's turned to the right, and tilt how far toward the front, in degrees
      * @param size how much of the picture's height the phone has
      */
-    void draw(int width, int height, float turn, float tilt, float roll, float size, int metal, boolean lit, @Nullable Mirror mirror) {
+    void draw(int width, int height, float turn, float tilt, float roll, float size, Wear wear, float open, boolean lit, @Nullable Mirror mirror) {
         prepare(width, height);
         MinecraftClient client = MinecraftClient.getInstance();
-        float tall = (float) (2 * Math.atan(Model.HIGH / 2 / size / AWAY));
-        Matrix4f place = new Matrix4f().translation(0, 0, -AWAY).rotateX((float) Math.toRadians(tilt)).rotateY((float) Math.toRadians(turn)).rotateZ((float) Math.toRadians(roll));
+        Model model = Model.of(wear.what());
+        float away = away(reach(model, open)), tall = (float) (2 * Math.atan(model.high / 2 / size / away));
+        Matrix4f place = new Matrix4f().translation(0, 0, -away).rotateX((float) Math.toRadians(tilt)).rotateY((float) Math.toRadians(turn)).rotateZ((float) Math.toRadians(roll));
         var stack = RenderSystem.getModelViewStack();
         GpuBufferSlice fogBefore = RenderSystem.getShaderFog(), lightsBefore = RenderSystem.getShaderLights();
         GpuTextureView colorBefore = RenderSystem.outputColorTextureOverride, depthBefore = RenderSystem.outputDepthTextureOverride;
@@ -54,15 +76,16 @@ final class Turntable {
         stack.pushMatrix();
         try {
             RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(color, 0, depth, 1);
-            RenderSystem.setProjectionMatrix(lens.set(new Matrix4f().setPerspective(tall, (float) width / height, NEAR, FAR)), ProjectionType.PERSPECTIVE);
+            if (lens == null) lens = new RawProjectionMatrix("oPhone model");
+            RenderSystem.setProjectionMatrix(lens.set(new Matrix4f().setPerspective(tall, (float) width / height, NEAR, 2 * away)), ProjectionType.PERSPECTIVE);
             stack.identity();
             RenderSystem.outputColorTextureOverride = colorView;
             RenderSystem.outputDepthTextureOverride = depthView;
             RenderSystem.setShaderFog(clear().slice());
             client.gameRenderer.getDiffuseLighting().setShaderLights(DiffuseLighting.Type.LEVEL);
             RenderLayer live = mirror == null ? null : mirror.layer(0);
-            part(HeldPhone.large(), place, metal, lit, live == null, true);
-            if (live != null) part(live, place, metal, lit, true, false);
+            part(HeldPhone.large(), place, wear, open, lit, live == null, true);
+            if (live != null) part(live, place, wear, open, lit, true, false);
         } finally {
             RenderSystem.outputColorTextureOverride = colorBefore;
             RenderSystem.outputDepthTextureOverride = depthBefore;
@@ -73,9 +96,9 @@ final class Turntable {
         }
     }
 
-    private void part(RenderLayer layer, Matrix4f place, int metal, boolean lit, boolean screen, boolean rest) {
+    private void part(RenderLayer layer, Matrix4f place, Wear wear, float open, boolean lit, boolean screen, boolean rest) {
         BufferBuilder corners = new BufferBuilder(memory, layer.getDrawMode(), layer.getVertexFormat());
-        HeldPhone.draw(place, corners, LightmapTextureManager.MAX_LIGHT_COORDINATE, metal, lit, true, screen, rest);
+        HeldPhone.draw(place, corners, LightmapTextureManager.MAX_LIGHT_COORDINATE, wear, open, lit, true, screen, rest);
         layer.draw(corners.end());
     }
 

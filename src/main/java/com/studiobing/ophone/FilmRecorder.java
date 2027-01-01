@@ -20,22 +20,35 @@ import java.util.function.Consumer;
 
 /**
  * Turns what's on an easel into a video, picture by picture. The graphics chip hands them over when it's ready, and two threads pack them. When those can't
- * keep up, a picture is left out and the one before stays longer, so the game never waits.
+ * keep up, a picture is left out and the one before stays longer, so the game never waits. For slow motion there are many more pictures, so there's more of
+ * everything.
  */
 final class FilmRecorder {
     /** How many bytes a second of video may take, so a minute stays below 100 MB. */
     private static final int BUDGET = 1_550_000;
     private static final int LEAST = 42, BEST = 86;
     /** How many can be on their way from the graphics chip, and how many can wait to be packed. */
-    private static final int BUFFERS = 3, WAITING = 4;
+    private static final int BUFFERS = 3, WAITING = 4, FAST_BUFFERS = 12, FAST_WAITING = 28;
+    /** More pictures a second than any screen needs. */
+    private static final int USUAL = 30;
     private static final AtomicInteger NAMES = new AtomicInteger();
     /** For all videos, as there's hardly ever more than one at once. */
-    private static final ExecutorService WORK = Executors.newFixedThreadPool(2, task -> {
-        Thread thread = new Thread(task, "oPhone film " + NAMES.incrementAndGet());
-        thread.setDaemon(true);
-        thread.setPriority(Thread.MIN_PRIORITY + 1);
-        return thread;
-    });
+    private static final ExecutorService WORK = pool(2);
+
+    /** Only there once somebody films in slow motion. */
+    private static final class Fast {
+        static final ExecutorService WORK = pool(4);
+    }
+
+    private static ExecutorService pool(int threads) {
+        return Executors.newFixedThreadPool(threads, task -> {
+            Thread thread = new Thread(task, "oPhone film " + NAMES.incrementAndGet());
+            thread.setDaemon(true);
+            thread.setPriority(Thread.MIN_PRIORITY + 1);
+            return thread;
+        });
+    }
+
     private static final ThreadLocal<Jpeg.Press> PRESS = ThreadLocal.withInitial(Jpeg.Press::new);
 
     /** What it sounded like, which is made at the end. */
@@ -52,7 +65,10 @@ final class FilmRecorder {
     private final Deque<ByteBuffer> memory = new ArrayDeque<>();
     private int made, room;
     private volatile int quality = 68;
-    private final double pace;
+    private double pace;
+    private final boolean fast;
+    /** How large one picture should be. */
+    private final double budget;
     /** One after the other, whichever is packed first. */
     private CompletableFuture<Void> last = CompletableFuture.completedFuture(null);
     private volatile boolean broken;
@@ -66,11 +82,14 @@ final class FilmRecorder {
         easel = new Easel(width, height);
         writer = new Reel.Writer(file, width, height);
         pace = 1000 / rate;
+        fast = rate > USUAL;
+        // However often there's one, about as many of them play in a second.
+        budget = (double) BUDGET / USUAL * (rate < USUAL ? 2 : 1);
     }
 
     /** Whether it's time for the next picture. A little early is better than one frame of the game too late. */
     boolean due(long time) {
-        if (over || time < next - 5) return false;
+        if (over || time < next - Math.min(5, pace / 4)) return false;
         next = Math.max(next + Math.round(pace), time + Math.round(pace) / 2);
         return true;
     }
@@ -84,10 +103,21 @@ final class FilmRecorder {
         return missed;
     }
 
+    /** How many there are, once it's finished. */
+    int frames() {
+        return writer.frames();
+    }
+
+    /** There are so many that every second one is enough from now on, and of those that are there already. */
+    void thin() {
+        pace *= 2;
+        last = last.thenRun(writer::thin);
+    }
+
     /** Whether there's a place for another one right now. For a video that's made and not filmed, nothing may be left out. */
     boolean ready() {
         synchronized (memory) {
-            return (!buffers.isEmpty() || made < BUFFERS) && (!memory.isEmpty() || room < WAITING);
+            return (!buffers.isEmpty() || made < (fast ? FAST_BUFFERS : BUFFERS)) && (!memory.isEmpty() || room < (fast ? FAST_WAITING : WAITING));
         }
     }
 
@@ -151,12 +181,11 @@ final class FilmRecorder {
             packed.complete(null);
             return;
         }
-        WORK.execute(() -> {
+        (fast ? Fast.WORK : WORK).execute(() -> {
             byte[] data = null;
             try {
                 data = PRESS.get().pack(to, easel.width, easel.height, quality);
-                double wanted = BUDGET * pace / 1000;
-                quality = Within.of(quality + (data.length > wanted * 1.12 ? -2 : data.length < wanted * 0.9 ? 1 : 0), LEAST, BEST);
+                quality = Within.of(quality + (data.length > budget * 1.12 ? -2 : data.length < budget * 0.9 ? 1 : 0), LEAST, BEST);
             } catch (RuntimeException e) {
                 OPhone.LOG.warn("oPhone couldn't pack a picture of a video", e);
             } finally {

@@ -36,11 +36,34 @@ abstract class Page {
     void opened() {
     }
 
+    /** The glass is wider or narrower than before, so whatever has been worked out for it is wrong now. */
+    void fitted() {
+    }
+
+    /** Before every picture of the phone. @param pane what it has of the glass */
+    void before(Pane pane) {
+    }
+
     void closed() {
     }
 
     /** Right after it was opened by a button somewhere else that wants something from it, like a new timer. */
     void start(String how) {
+    }
+
+    /** Whether it stays as narrow as on a phone, in the middle of a screen that's as wide as two of them. */
+    boolean narrow() {
+        return false;
+    }
+
+    /** Whether what's behind all of it is there already. */
+    boolean backed;
+    /** How wide its part of the glass was the last time. */
+    int had;
+
+    /** What's behind all of it, on glass with a strip for the clock next to the page. @return whether there's more to see than one color that goes on there */
+    boolean back(Canvas c) {
+        return false;
     }
 
     /** Whether it's always dark, like the camera, whatever the phone's look is. */
@@ -179,6 +202,57 @@ abstract class Page {
 
     /** Whether every key is for the page, also the ones for walking, because it's something to play. */
     boolean plays() {
+        return false;
+    }
+
+    // ---------------------------------------------------------------- something that fills the whole phone
+
+    /** Whether it has all of the glass. */
+    boolean full() {
+        return false;
+    }
+
+    /** Whether the phone is turned for that. One that's open is wide enough already. */
+    boolean sideways() {
+        return false;
+    }
+
+    /** Whether that needs all of the glass, also what's kept free for the camera otherwise. */
+    boolean whole() {
+        return false;
+    }
+
+    /** Whether it moves all the time, so the game behind the phone can take it slow. */
+    boolean film() {
+        return false;
+    }
+
+    /** Whether a touch right at its bottom, where the line to go home is, is for the page. Moving up from there never is. */
+    boolean below() {
+        return false;
+    }
+
+    /** @return whether Escape does something in what's played, instead of putting the phone away */
+    boolean escape() {
+        return false;
+    }
+
+    /** Whether the mouse belongs to what's played, so nobody sees it. */
+    boolean catches() {
+        return false;
+    }
+
+    /** How far the mouse has moved then, in the measure of the window. */
+    void moved(double right, double down) {
+    }
+
+    /**
+     * A mouse button that isn't a finger, or any of them once the mouse belongs to the page.
+     *
+     * @param on where, or null once it does
+     * @return whether it's for the page
+     */
+    boolean button(int button, boolean down, @Nullable Vector2f on, int with) {
         return false;
     }
 

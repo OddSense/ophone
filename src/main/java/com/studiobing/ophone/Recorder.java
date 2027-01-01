@@ -12,9 +12,19 @@ import java.nio.file.Path;
  */
 final class Recorder {
     static final int RATE = 44_100;
+    /** How many samples a second there are in what it writes. */
+    private final int rate;
     private static final long UNSEEN = 1_000_000_000L, HIDDEN = 250_000_000L;
     /** Tests bring their own. */
     Microphone microphone = new ComputerMicrophone();
+
+    Recorder() {
+        this(RATE);
+    }
+
+    Recorder(int rate) {
+        this.rate = rate;
+    }
 
     /** One recording. The microphone writes it on a thread of its own, and the file is closed on the one for files. */
     static final class Take implements Microphone.Ear {
@@ -22,7 +32,7 @@ final class Recorder {
         private final Path folder;
         /** It only gets one with the first sound. */
         private volatile @Nullable Path file;
-        final Levels levels = new Levels(RATE);
+        final Levels levels;
         private final Recorder recorder;
         private @Nullable Wav out;
         private volatile Microphone.@Nullable Open open;
@@ -34,6 +44,7 @@ final class Recorder {
 
         private Take(Recorder recorder, Path folder, String title) {
             this.recorder = recorder;
+            levels = new Levels(recorder.rate);
             this.folder = folder;
             this.title = title;
         }
@@ -43,11 +54,11 @@ final class Recorder {
         }
 
         double seconds() {
-            return (double) count / RATE;
+            return (double) count / recorder.rate;
         }
 
         boolean silent() {
-            return nothing >= RATE;
+            return nothing >= recorder.rate;
         }
 
         @Override
@@ -57,7 +68,7 @@ final class Recorder {
                 if (out == null) {
                     Files.createDirectories(folder);
                     Path free = free(folder, title);
-                    out = new Wav(free, RATE);
+                    out = new Wav(free, recorder.rate);
                     file = free;
                 }
                 out.write(sound, length);
@@ -80,7 +91,7 @@ final class Recorder {
 
         private void listen() {
             close();
-            open = recorder.microphone.listen(RATE, this);
+            open = recorder.microphone.listen(recorder.rate, this);
         }
 
         private void close() {
@@ -141,6 +152,11 @@ final class Recorder {
     /** Whether nothing on the phone says so right now, so something else has to. */
     boolean hidden() {
         return records() && System.nanoTime() - shown > HIDDEN;
+    }
+
+    /** Whether nothing red has been drawn for so long that nothing of it is kept anymore. */
+    boolean unseen() {
+        return records() && System.nanoTime() - seen > UNSEEN;
     }
 
     void start(Path folder, String title) {

@@ -15,7 +15,7 @@ final class Consent {
     /** Whether the call is with somebody who isn't a contact. */
     private boolean strange;
 
-    private enum Kind { ANYWHERE, LIST, CALLS, UNKNOWN }
+    private enum Kind { ANYWHERE, LIST, CALLS, UNKNOWN, PHOTO }
 
     private @Nullable Runnable then;
 
@@ -39,6 +39,11 @@ final class Consent {
         ask(Kind.LIST, null);
     }
 
+    /** For whoever has chosen a picture of themselves before others could see it. */
+    void photo() {
+        ask(Kind.PHOTO, null);
+    }
+
     /**
      * @param first   whether it's the first call of all
      * @param strange whether it's with somebody who isn't a contact
@@ -52,10 +57,10 @@ final class Consent {
         return open;
     }
 
-    /** Going away without an answer is no. Only the list asks again another time. */
+    /** Going away without an answer is no. Only the list and the picture ask again another time. */
     boolean close() {
         if (!open) return false;
-        if (kind == Kind.LIST) open = false;
+        if (kind == Kind.LIST || kind == Kind.PHOTO) open = false;
         else answer(false);
         return true;
     }
@@ -78,6 +83,11 @@ final class Consent {
                 look.callsUnknown |= on && strange;
             }
             case UNKNOWN -> look.callsUnknown = on;
+            case PHOTO -> {
+                // There's no picture that others don't see, so without that it goes.
+                if (!on) phone.contacts.photo(phone.contacts.me(), null);
+                phone.profiles.show();
+            }
         }
         phone.settings.changed();
         phone.chats.meet();
@@ -102,12 +112,14 @@ final class Consent {
             c.box(Canvas.X, top, Canvas.WIDTH, HIGH + 12, 8.5F, Canvas.isDark() ? 0xFF1C1C1E : Canvas.WHITE);
             c.box(Canvas.MIDDLE - 5, top + 1.8F, 10, 1, 0.5F, Canvas.FAINT);
             boolean calls = kind == Kind.CALLS || kind == Kind.UNKNOWN;
-            c.icon(calls ? App.CALLS : App.MESSAGES, Canvas.MIDDLE - 7, top + 7, 14);
+            if (kind == Kind.PHOTO) phone.contacts.faces.portrait(c, phone.contacts.me(), Canvas.MIDDLE - 8, top + 6, 16);
+            else c.icon(calls ? App.CALLS : App.MESSAGES, Canvas.MIDDLE - 7, top + 7, 14);
             float y = c.lines(Canvas.say(switch (kind) {
                 case ANYWHERE -> "message_anywhere";
                 case LIST -> "player_list";
                 case CALLS -> "calls_first";
                 case UNKNOWN -> "not_contact";
+                case PHOTO -> "share_photo_ask";
             }), top + 25, 0.58F, Canvas.INK) + 5;
             switch (kind) {
                 case ANYWHERE -> {
@@ -120,14 +132,15 @@ final class Consent {
                     y = row(c, Canvas.Mark.CHAT, "list_open", "list_open_info", y);
                     row(c, Canvas.Mark.BELL, "app.settings", "list_settings_info", y);
                 }
+                case PHOTO -> row(c, Canvas.Mark.PEOPLE, "list_everyone", "share_photo_info", y);
                 default -> {
                     y = row(c, Canvas.Mark.LINK, "calls_direct", "calls_direct_info", y);
                     y = row(c, Canvas.Mark.LOCK, "anywhere_private", "calls_private_info", y);
                     if (kind == Kind.CALLS) row(c, Canvas.Mark.MIC, "microphone", "calls_microphone_info", y);
                 }
             }
-            c.button(Canvas.say(kind == Kind.ANYWHERE ? "turn_on" : "continue"), Canvas.X + 6, Canvas.BOTTOM - 29, Canvas.WIDTH - 12, 12.5F, Canvas.BLUE, () -> answer(true));
-            c.link(Canvas.say(kind == Kind.LIST ? "stay_hidden" : "not_now"), Canvas.BOTTOM - 12.5F, () -> answer(false));
+            c.button(Canvas.say(kind == Kind.ANYWHERE ? "turn_on" : kind == Kind.PHOTO ? "share" : "continue"), Canvas.X + 6, Canvas.BOTTOM - 29, Canvas.WIDTH - 12, 12.5F, Canvas.BLUE, () -> answer(true));
+            c.link(Canvas.say(kind == Kind.LIST ? "stay_hidden" : kind == Kind.PHOTO ? "remove_photo" : "not_now"), Canvas.BOTTOM - 12.5F, () -> answer(false));
         });
     }
 

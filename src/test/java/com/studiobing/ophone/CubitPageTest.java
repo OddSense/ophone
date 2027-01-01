@@ -326,6 +326,8 @@ class CubitPageTest {
             shots.take("a banner");
             shots.large("banner");
             assertEquals(3, scene.phone.unread(App.CUBIT));
+            // It's right on top of the icon.
+            scene.until("the banner goes", () -> scene.phone.notices.banner() == null);
             finger.icon(App.CUBIT);
             scene.wait(500);
             finger.click(Canvas.RIGHT - 8, Canvas.TOP + 5.6);

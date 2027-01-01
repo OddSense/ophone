@@ -19,7 +19,7 @@ final class Stills {
     static final int MOST = 16;
 
     static final class Still {
-        private final int sharp;
+        private final int sharp, width = Canvas.WIDTH;
         private final GpuTexture texture;
         final GpuTextureView view;
 
@@ -37,10 +37,25 @@ final class Stills {
 
     void take(App app, Consumer<Canvas> drawing) {
         Still still = all.remove(app);
+        if (still != null && still.width != Canvas.WIDTH) {
+            drop(still);
+            still = null;
+        }
         if (still == null) still = new Still(SHARP);
         all.put(app, still);
         Frost.still(still.view, SHARP, drawing);
         if (all.size() > MOST) drop(all.remove(all.keySet().iterator().next()));
+    }
+
+    /** One that's as sharp as the window, for whoever asks, who has to drop it. */
+    static Still of(Consumer<Canvas> drawing, float scale) {
+        Still still = new Still(sharp(scale));
+        Frost.still(still.view, still.sharp, drawing);
+        return still;
+    }
+
+    private static int sharp(float scale) {
+        return Within.of((int) Math.ceil(scale), SHARP, 2 * SHARP);
     }
 
     /**
@@ -48,18 +63,20 @@ final class Stills {
      *
      * @param scale how many pixels one of the phone's has on the way to its full size
      */
-    GpuTextureView live(Page page, float scale) {
-        int sharp = Within.of((int) Math.ceil(scale), SHARP, 2 * SHARP);
-        if (live == null || live.sharp != sharp) {
+    GpuTextureView live(Consumer<Canvas> drawing, float scale) {
+        int sharp = sharp(scale);
+        if (live == null || live.sharp != sharp || live.width != Canvas.WIDTH) {
             drop(live);
             live = new Still(sharp);
         }
-        Frost.still(live.view, sharp, page::show);
+        Frost.still(live.view, sharp, drawing);
         return live.view;
     }
 
+    /** Not one from when the glass was wider or narrower. */
     @Nullable Still of(App app) {
-        return all.get(app);
+        Still still = all.get(app);
+        return still == null || still.width != Canvas.WIDTH ? null : still;
     }
 
     /** It's somebody else's from here on, who has to drop it. */
@@ -69,6 +86,12 @@ final class Stills {
 
     void drop(@Nullable Still still) {
         if (still != null) old.add(still);
+    }
+
+    /** Nobody needs what's shown right now anymore. */
+    void forget() {
+        drop(live);
+        live = null;
     }
 
     /** Between two pictures of the game. */

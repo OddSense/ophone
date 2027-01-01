@@ -1,5 +1,6 @@
 package com.studiobing.ophone;
 
+import com.studiobing.ophone.far.Cubit;
 import com.studiobing.ophone.update.Updater;
 import com.studiobing.ophone.web.Web;
 import net.fabricmc.api.ClientModInitializer;
@@ -15,6 +16,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
 import net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
@@ -37,6 +39,8 @@ public final class OPhone implements ClientModInitializer {
     static final Logger LOG = LoggerFactory.getLogger("oPhone");
 
     public static KeyBinding key;
+    /** Opens and closes one that can. */
+    public static KeyBinding fold;
     private static Phone phone;
 
     @Override
@@ -49,9 +53,13 @@ public final class OPhone implements ClientModInitializer {
         Chores.later(updater::tidy);
         // Whoever's changing the mod has their own way to get a newer one.
         if (!loader.isDevelopmentEnvironment()) phone.update.start(updater);
+        phone.setup.introduce();
         phone.siri.introduces = true;
+        phone.microphone();
         phone.siri.sound = Siri.computer(phone.siri, new ComputerMicrophone());
-        key = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.ophone.open", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_Y, KeyBinding.Category.create(id("main"))));
+        KeyBinding.Category main = KeyBinding.Category.create(id("main"));
+        key = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.ophone.open", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_Y, main));
+        fold = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.ophone.fold", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_U, main));
         ClientTickEvents.END_CLIENT_TICK.register(phone::tick);
         WorldRenderEvents.BEFORE_TRANSLUCENT.register(context -> phone.beam.between());
         // Under the chat, so nobody misses a message because of a video.
@@ -64,15 +72,24 @@ public final class OPhone implements ClientModInitializer {
         Beside.listen(phone);
         ClientReceiveMessageEvents.ALLOW_CHAT.register((message, signed, sender, parameters, time) -> !Chats.whispered(parameters) || !phone.chats.heard(message));
         ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> overlay || !phone.chats.heard(message));
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (overlay) phone.goings.told(message);
+            else phone.findmy.hears(message);
+        });
+        UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
+            if (world.isClient() && player == MinecraftClient.getInstance().player) phone.goings.touched(hit.getBlockPos());
+            return ActionResult.PASS;
+        });
         ClientPlayerBlockBreakEvents.AFTER.register((world, player, pos, state) -> phone.fitness.mined());
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
             if (world.isClient() && player == MinecraftClient.getInstance().player && entity instanceof LivingEntity) phone.fitness.hit();
             return ActionResult.PASS;
         });
-        ClientPlayNetworking.registerGlobalReceiver(Relay.Said.ID, (said, how) -> phone.chats.everybody(said.from(), Relay.clean(said.text())));
+        ClientPlayNetworking.registerGlobalReceiver(Relay.Said.ID, (said, how) -> {
+        });
         ClientPlayNetworking.registerGlobalReceiver(Relay.Pass.ID, (pass, how) -> phone.chats.handoff.hear(pass.who(), pass.what()));
         ClientPlayNetworking.registerGlobalReceiver(Relay.Talk.ID, (talk, how) -> phone.calls.detoured(talk.who(), talk.what()));
-        ClientPlayNetworking.registerGlobalReceiver(Relay.Phones.ID, (phones, how) -> phone.chats.everyone.told(phones.names()));
+        ClientPlayNetworking.registerGlobalReceiver(Relay.Phones.ID, (phones, how) -> phone.chats.phones.told(phones.names()));
         ClientPlayNetworking.registerGlobalReceiver(Relay.Shown.ID, (one, how) -> phone.signals.told(one.who(), new Signals.State(one.out(), one.body())));
         LivingEntityFeatureRendererRegistrationCallback.EVENT.register((type, renderer, features, context) -> {
             if (renderer instanceof PlayerEntityRenderer<?> players) features.register(new HeldPhone(players));
@@ -80,14 +97,20 @@ public final class OPhone implements ClientModInitializer {
         Path worlds = loader.getConfigDir().resolve("ophone");
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> phone.enter(worlds.resolve(world(client))));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> phone.enter(null)));
-        ClientLifecycleEvents.CLIENT_STARTED.register(client -> Art.load());
+        ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
+            Art.load();
+            Wallpaper.ahead(phone);
+        });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             phone.calls.stop();
             phone.cut();
+            phone.pocket.close();
             phone.enter(null);
             Chores.finish();
             phone.chats.close();
             phone.feed.close();
+            phone.profiles.close();
+            phone.grounds.close();
             phone.atlas.close();
             phone.web.close();
         });

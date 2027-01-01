@@ -56,7 +56,9 @@ final class Details {
         String lens = fact.screen || fact.imported || fact.width == 0 ? "" : (fact.zoom < 1 ? "." + Math.round(fact.zoom * 10) : String.format(Locale.ROOT, "%.1f", fact.zoom).replace(".0", "")) + "x";
         String measure = (fact.width > 0 ? fact.width + " x " + fact.height + "    " : "") + Viewer.megabytes(size) + (lens.isEmpty() ? "" : "    " + lens);
         c.text(c.fit(measure, 0.38F, wide - 7), x + 3.4F, y + 9.6F, 0.38F, Canvas.INK);
-        String more = fact.length > 0 ? Grid.time(fact.length / 1000.0, false) + "    30 FPS" : fact.edit != null ? Canvas.say("edited") : "";
+        String more = fact.length > 0 ? Grid.time(fact.length / 1000.0, false) + "    " + (fact.slow != null ? fact.slow.rate() : 30) + " FPS" : fact.edit != null ? Canvas.say("edited") : "";
+        if (fact.portrait != null) more = Portrait.label((fact.edit != null && fact.edit.portrait != null ? fact.edit.portrait : fact.portrait.style()).f()) + (more.isEmpty() ? "" : "    " + more);
+        if (fact.around > 0) more = Math.round(fact.around) + "°" + (more.isEmpty() ? "" : "    " + more);
         if (more.isEmpty() && !fact.with.isEmpty()) more = String.join(", ", fact.with);
         c.text(c.fit(more.isEmpty() ? Canvas.say("not_edited") : more, 0.38F, wide - 7), x + 3.4F, y + 14.8F, 0.38F, Canvas.SOFT);
 

@@ -212,7 +212,7 @@ public record Bit(Kind kind, String id, String about, UUID player, String key, l
             String id = own ? id(kind, event.from(), nonce) : "";
             if (!place(kind, id, about).equals(event.tag("d")) || isId(about) && !about.equals(event.tag("e")) || whose && !address(by).equals(event.tag("p"))) return null;
             Shot shot = kind != Kind.POST || !on ? null : new Shot(parcel(json.getAsJsonObject("small")), parcel(json.getAsJsonObject("large")), tags(json));
-            if (shot != null && (shot.small.sort() != Letter.Parcel.Sort.PHOTO || shot.small.size() > SMALL)) return null;
+            if (shot != null && (shot.small.sort() != Letter.Parcel.Sort.PHOTO || shot.large.sort().ordinal() > Letter.Parcel.Sort.VIDEO.ordinal() || shot.small.size() > SMALL)) return null;
             if (kind == Kind.COMMENT && on && text.isEmpty()) return null;
             // Nobody can be the newest by saying it's tomorrow.
             long time = Math.min(json.get("time").getAsLong(), event.time() * 1000 + 999);

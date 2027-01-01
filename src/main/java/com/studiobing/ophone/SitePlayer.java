@@ -44,7 +44,7 @@ final class SitePlayer implements Player {
     @Override
     public App app() {
         Web.Song song = web.song();
-        return song == null ? App.MUSIC : App.of(song.site());
+        return song == null ? App.JUKEBOX : App.of(song.site());
     }
 
     @Override

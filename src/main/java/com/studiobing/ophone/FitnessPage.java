@@ -21,7 +21,17 @@ final class FitnessPage extends Page {
     static final String AWARD = "award:";
     static final int STEPS = 0xFFA78BFA, DISTANCE = 0xFF64D2FF;
     private static final int CARD = 0xFF1C1C1E, GRID = 0xFF3A3A3D;
-    private static final float LEFT = Rows.LEFT, WIDE = Rows.WIDE, RIGHT = Rows.RIGHT, GAP = 3, HALF = (WIDE - GAP) / 2, IN = 3.6F, WEEK = 26, WEEK_HIGH = 15, GOALS = 62;
+    private static final float LEFT = Rows.LEFT, GAP = 3, IN = 3.6F, WEEK = 26, WEEK_HIGH = 15, GOALS = 62;
+    private static float WIDE, RIGHT, HALF;
+
+    static {
+        Canvas.fit(() -> {
+            WIDE = Rows.WIDE;
+            RIGHT = Rows.RIGHT;
+            HALF = (WIDE - GAP) / 2;
+        });
+    }
+
     private static final DateTimeFormatter SHORT = DateTimeFormatter.ofPattern("EEEE, MMM d"), DAY = DateTimeFormatter.ofPattern("EEE, MMM d"), LONG = DateTimeFormatter.ofPattern("MMMM d, yyyy");
     private static final int GROW = 1300, PARTY = 4200;
 
