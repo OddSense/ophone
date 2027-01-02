@@ -204,7 +204,7 @@ final class Shade {
         bars(c, x, y, on, Canvas.WHITE);
     }
 
-    private static void bars(Canvas c, float x, float y, int on, int color) {
+    static void bars(Canvas c, float x, float y, int on, int color) {
         for (int i = 0; i < 4; i++) c.box(x + i * 1.08F, y + 2F - i * 0.62F, 0.76F, 0.9F + i * 0.62F, 0.25F, i < on ? color : color & 0xFFFFFF | 0x59000000);
     }
 

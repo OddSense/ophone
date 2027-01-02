@@ -4,6 +4,7 @@ import com.mojang.blaze3d.textures.GpuTextureView;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.util.Util;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -48,6 +49,13 @@ final class Walls {
 
     private static GpuTextureView upload(String file) {
         return Art.upload("wallpaper " + file, read.remove(file).join());
+    }
+
+    /** The small one, or null while it's still being read, so nothing ever waits for it. */
+    static @Nullable GpuTextureView small(String own) {
+        GpuTextureView view = small.get(own);
+        if (view == null && read("small/" + own).isDone()) small.put(own, view = upload("small/" + own));
+        return view;
     }
 
     /** @param whole whether it's large. Until that one is read, the small one is there, if it's been seen before. */

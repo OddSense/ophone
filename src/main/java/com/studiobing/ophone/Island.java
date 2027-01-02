@@ -413,7 +413,7 @@ final class Island {
     }
 
     /** The camera's glass: a dark ring, a lens that's deep blue and violet inside, and the light that's caught on it. It's a real thing, so it never moves. */
-    private static void lens(Canvas c, float middleY, float strong) {
+    static void lens(Canvas c, float middleY, float strong) {
         float x = Canvas.MIDDLE + LENS;
         int seen = Math.round(255 * strong) << 24;
         c.disc(x, middleY, 1.95F, seen | 0x0B0B0E);

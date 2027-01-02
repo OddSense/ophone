@@ -31,7 +31,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 /**
- * Brings the pictures that other players have chosen for themselves, and shows them the one of this player, see {@link Likeness}. Messages and Cubit both
+ * Brings the pictures that other players have chosen, for themselves or for their phone, and shows them the one of this player, see {@link Likeness}. Messages and Cubit both
  * need them and can be used without each other, so this has a connection of its own to the same relays. It's only there while somebody looks at players.
  */
 public final class Gallery {
@@ -77,6 +77,7 @@ public final class Gallery {
     private static final int BATCH = 50;
     private static final String ME = "me", WHO = "who";
 
+    private final String use;
     private final Account account;
     private final Far.Shelf shelf, ways;
     private final Path folder;
@@ -113,6 +114,16 @@ public final class Gallery {
      * @param folder for the pictures of others
      */
     public Gallery(Account account, Far.Shelf shelf, Far.Shelf ways, Path folder, Ear ear, Executor game) {
+        this(Likeness.PROFILE, account, shelf, ways, folder, ear, game);
+    }
+
+    /** What's on the phones in the hands of others, which goes the same way. */
+    public static Gallery backdrops(Account account, Far.Shelf shelf, Far.Shelf ways, Path folder, Ear ear, Executor game) {
+        return new Gallery(Likeness.BACKDROP, account, shelf, ways, folder, ear, game);
+    }
+
+    private Gallery(String use, Account account, Far.Shelf shelf, Far.Shelf ways, Path folder, Ear ear, Executor game) {
+        this.use = use;
         this.account = account;
         this.shelf = shelf;
         this.ways = ways;
@@ -322,7 +333,7 @@ public final class Gallery {
             Known there = people.get(one);
             if ((there != null) != known || question.players.size() >= BATCH) continue;
             waiting.remove(one);
-            question.players.put(Likeness.address(one), one);
+            question.players.put(Likeness.address(use, one), one);
             if (there != null) since = Math.min(since, there.asked);
         }
         JsonObject filter = filter(question.players.keySet());
@@ -350,7 +361,7 @@ public final class Gallery {
     private final class Hears implements Link.Ear {
         @Override
         public void up(Link link) {
-            if (mine.read != null && !told.contains(link.address)) link.ask(ME, filter(List.of(Likeness.address(account.id()))));
+            if (mine.read != null && !told.contains(link.address)) link.ask(ME, filter(List.of(Likeness.address(use, account.id()))));
         }
 
         @Override
@@ -366,7 +377,7 @@ public final class Gallery {
             if (seen.size() > 20_000) seen.clear();
             // The same one from another relay.
             if (!seen.add(event.id())) return;
-            Likeness one = Likeness.open(event, player, account, System.currentTimeMillis());
+            Likeness one = Likeness.open(use, event, player, account, System.currentTimeMillis());
             if (one != null) found(one);
         }
 
@@ -436,7 +447,7 @@ public final class Gallery {
         if (made.length > Likeness.MOST) return;
         long now = Math.max(System.currentTimeMillis(), mine.time + 1000);
         try {
-            Likeness one = Likeness.make(account.id(), account.name(), made, now, proof);
+            Likeness one = Likeness.make(use, account.id(), account.name(), made, now, proof);
             if (!one.real(account, now)) return;
             Mine next = new Mine();
             next.player = account.id();

@@ -20,8 +20,9 @@ import net.minecraft.util.math.MathHelper;
  * @param mine  whether it's this player's own, so everybody can see what's on it
  * @param turn  1 for something wide
  * @param lit   whether its flashlight is on
+ * @param who   whose it is
  */
-public record Held(Arm arm, Wear wear, float open, boolean close, boolean mine, float turn, boolean lit) {
+public record Held(Arm arm, Wear wear, float open, boolean close, boolean mine, float turn, boolean lit, java.util.UUID who) {
     public static final RenderStateDataKey<Held> KEY = RenderStateDataKey.create(() -> "oPhone in the hand");
 
     /** Right after the game has looked at how a player is. */

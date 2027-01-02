@@ -1013,6 +1013,35 @@ final class Home {
         }
     }
 
+    /**
+     * The first page as it is on a new phone, on whatever glass there is right now. That's what the phones of others show, so nothing on it depends on how
+     * this player's own looks.
+     */
+    static void fresh(Canvas c, Phone phone, boolean light) {
+        measure(false);
+        Layout layout = Layout.fresh(List.of());
+        int ink = light ? 0xFF1C1C1E : Canvas.WHITE;
+        float size = LABEL * BIG;
+        for (int i = 0; i < Math.min(SHOWN, layout.pages.size()); i++) for (Layout.Item item : layout.pages.get(i)) {
+            Place at = place(item, cellX(item.x, i), cellY(item.y), ICON);
+            if (item.widget != null) widget(c, phone, item.widget, item.size(), at.x, at.y, at.wide, at.high);
+            else c.dressed(item.app, Look.Icons.DEFAULT, 0, at.x, at.y, at.wide);
+            String name = title(item);
+            float room = at.wide + (item.small() ? STEP - 11.5F * BIG : 2), fits = Within.of(room * 0.99F / Math.max(1, c.width(name)), size * 0.82F, size);
+            c.firmCentered(Letters.REGULAR.of(c.fit(name, fits, room)), at.x + at.wide / 2, at.y + at.high + (item.small() ? 1.35F : 2.05F) * BIG + (size - fits) * 4, fits, ink);
+        }
+        // Real glass would show what's behind everything on this player's own phone.
+        int count = layout.dock.size(), color = 0x59FFFFFF;
+        if (SIDE) c.box(DOCK_X - 7.6F, DOCK_Y - count * DOCK_STEP / 2 - 0.45F, 15.2F, count * DOCK_STEP + 0.9F, 4.8F, color);
+        else c.box(Canvas.X + BAR, DOCK_TOP, Canvas.WIDTH - 2 * BAR, Canvas.BOTTOM - BAR - DOCK_TOP, Math.max(2, Canvas.ROUND - BAR), color);
+        for (int i = 0; i < count; i++) {
+            Place at = docked(i, count);
+            c.dressed(layout.dock.get(i).app, Look.Icons.DEFAULT, 0, at.x, at.y, at.wide);
+        }
+        int dots = (layout.pages.size() + SHOWN - 1) / SHOWN + 1;
+        for (int i = 0; i < dots; i++) c.disc(DOTS_X + (i - (dots - 1) / 2F) * 3 * BIG, DOTS_Y, 0.75F * BIG, (i == 0 ? 0xFF000000 : 0x73000000) | ink & 0xFFFFFF);
+    }
+
     /** The same picture as on a narrow phone, only larger. */
     static void widget(Canvas c, Phone phone, Layout.Widget which, Layout.Size size, float x, float y, float wide, float high) {
         c.larger(x, y, BIG, () -> Widgets.draw(c, phone, which, size, x, y, wide / BIG, high / BIG));

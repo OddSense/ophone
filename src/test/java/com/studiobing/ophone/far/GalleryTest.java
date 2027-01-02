@@ -95,7 +95,7 @@ public class GalleryTest {
     }
 
     private static long kept(TestRelay relay, UUID player) {
-        return relay.events.stream().map(Event::read).filter(event -> Likeness.address(player).equals(event.tag("d"))).count();
+        return relay.events.stream().map(Event::read).filter(event -> Likeness.address(Likeness.PROFILE, player).equals(event.tag("d"))).count();
     }
 
     @Test
@@ -137,23 +137,23 @@ public class GalleryTest {
         TestAccount noor = new TestAccount("Noor"), mallory = new TestAccount("Mallory");
         long now = System.currentTimeMillis();
         byte[] picture = noise(500, 3), key = Curve.secret();
-        Likeness real = Likeness.make(noor.id(), "Noor", picture, now, noor.proof());
-        assertArrayEquals(picture, Likeness.open(real.event(key, now), noor.id(), noor, now).picture());
+        Likeness real = Likeness.make(Likeness.PROFILE, noor.id(), "Noor", picture, now, noor.proof());
+        assertArrayEquals(picture, Likeness.open(Likeness.PROFILE, real.event(key, now), noor.id(), noor, now).picture());
         // With somebody else's account, with another picture, another time, or for another player.
-        assertNull(Likeness.open(Likeness.make(noor.id(), "Noor", picture, now, mallory.proof()).event(key, now), noor.id(), noor, now));
-        for (Likeness wrong : List.of(new Likeness(noor.id(), "Noor", now, noise(500, 4), real.until(), real.open(), real.proof(), real.signature()),
-            new Likeness(noor.id(), "Noor", now + 5000, picture, real.until(), real.open(), real.proof(), real.signature()),
-            new Likeness(mallory.id(), "Mallory", now, picture, real.until(), real.open(), real.proof(), real.signature())))
-            assertNull(Likeness.open(wrong.event(key, now), wrong.player(), noor, now));
+        assertNull(Likeness.open(Likeness.PROFILE, Likeness.make(Likeness.PROFILE, noor.id(), "Noor", picture, now, mallory.proof()).event(key, now), noor.id(), noor, now));
+        for (Likeness wrong : List.of(new Likeness(Likeness.PROFILE, noor.id(), "Noor", now, noise(500, 4), real.until(), real.open(), real.proof(), real.signature()),
+            new Likeness(Likeness.PROFILE, noor.id(), "Noor", now + 5000, picture, real.until(), real.open(), real.proof(), real.signature()),
+            new Likeness(Likeness.PROFILE, mallory.id(), "Mallory", now, picture, real.until(), real.open(), real.proof(), real.signature())))
+            assertNull(Likeness.open(Likeness.PROFILE, wrong.event(key, now), wrong.player(), noor, now));
         // Too large, too old, and not even one.
-        assertNull(Likeness.open(Likeness.make(noor.id(), "Noor", noise(Likeness.MOST + 1, 5), now, noor.proof()).event(key, now), noor.id(), noor, now));
-        assertNull(Likeness.open(real.event(key, now), noor.id(), noor, now + Likeness.LASTS + 1));
-        assertNull(Likeness.open(Event.of(key, now / 1000, Claim.KIND, List.of(List.of("d", Likeness.address(noor.id()))), "bm90IG9uZSwgYnV0IGxvbmcgZW5vdWdoIHRvIGxvb2sgbGlrZSBvbmU="), noor.id(), noor, now));
+        assertNull(Likeness.open(Likeness.PROFILE, Likeness.make(Likeness.PROFILE, noor.id(), "Noor", noise(Likeness.MOST + 1, 5), now, noor.proof()).event(key, now), noor.id(), noor, now));
+        assertNull(Likeness.open(Likeness.PROFILE, real.event(key, now), noor.id(), noor, now + Likeness.LASTS + 1));
+        assertNull(Likeness.open(Likeness.PROFILE, Event.of(key, now / 1000, Claim.KIND, List.of(List.of("d", Likeness.address(Likeness.PROFILE, noor.id()))), "bm90IG9uZSwgYnV0IGxvbmcgZW5vdWdoIHRvIGxvb2sgbGlrZSBvbmU="), noor.id(), noor, now));
 
         try (TestRelay relay = new TestRelay(); Someone efe = new Someone("Efe", relay)) {
             // An old one that somebody has kept, with another key, next to the newest.
             byte[] old = noise(400, 6);
-            Likeness before = Likeness.make(noor.id(), "Noor", old, now - 60_000, noor.proof());
+            Likeness before = Likeness.make(Likeness.PROFILE, noor.id(), "Noor", old, now - 60_000, noor.proof());
             relay.bring(real.event(key, now).json());
             relay.bring(before.event(Curve.secret(), now + 1000).json());
             efe.gallery.want(noor.id());

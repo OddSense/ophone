@@ -63,7 +63,7 @@ final class Turntable {
      * @param turn how far it's turned to the right, and tilt how far toward the front, in degrees
      * @param size how much of the picture's height the phone has
      */
-    void draw(int width, int height, float turn, float tilt, float roll, float size, Wear wear, float open, boolean lit, @Nullable Mirror mirror) {
+    void draw(int width, int height, float turn, float tilt, float roll, float size, Wear wear, float open, boolean lit, @Nullable Lit on) {
         prepare(width, height);
         MinecraftClient client = MinecraftClient.getInstance();
         Model model = Model.of(wear.what());
@@ -83,7 +83,7 @@ final class Turntable {
             RenderSystem.outputDepthTextureOverride = depthView;
             RenderSystem.setShaderFog(clear().slice());
             client.gameRenderer.getDiffuseLighting().setShaderLights(DiffuseLighting.Type.LEVEL);
-            RenderLayer live = mirror == null ? null : mirror.layer(0);
+            RenderLayer live = on == null ? null : on.layer(0);
             part(HeldPhone.large(), place, wear, open, lit, live == null, true);
             if (live != null) part(live, place, wear, open, lit, true, false);
         } finally {

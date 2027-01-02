@@ -82,6 +82,28 @@ public final class Relay implements ModInitializer {
         }
     }
 
+    /** What's behind everything on a phone, so others see the same on the one in somebody's hand. What's in there is up to {@link Backdrops}. */
+    record Back(byte[] what) implements CustomPayload {
+        static final int LARGEST = 16_000;
+        static final Id<Back> ID = new Id<>(Identifier.of("ophone", "back"));
+        static final PacketCodec<ByteBuf, Back> CODEC = PacketCodecs.byteArray(LARGEST).xmap(Back::new, Back::what);
+
+        @Override
+        public Id<Back> getId() {
+            return ID;
+        }
+    }
+
+    record Backed(UUID who, byte[] what) implements CustomPayload {
+        static final Id<Backed> ID = new Id<>(Identifier.of("ophone", "backed"));
+        static final PacketCodec<ByteBuf, Backed> CODEC = PacketCodec.tuple(Uuids.PACKET_CODEC, Backed::who, PacketCodecs.byteArray(Back.LARGEST), Backed::what, Backed::new);
+
+        @Override
+        public Id<Backed> getId() {
+            return ID;
+        }
+    }
+
     /**
      * A piece of a photo, or that somebody's typing, from one phone to another one. The server only passes it on and doesn't know what it is, see
      * {@link Handoff}.
@@ -165,6 +187,8 @@ public final class Relay implements ModInitializer {
     /** Whose phone is out, and whose has a color. */
     private final Map<ServerPlayNetworkHandler, Shown> shown = new WeakHashMap<>();
     private final Map<ServerPlayNetworkHandler, Limit> shows = new WeakHashMap<>();
+    private final Map<ServerPlayNetworkHandler, Backed> backs = new WeakHashMap<>();
+    private final Map<ServerPlayNetworkHandler, Limit> changes = new WeakHashMap<>();
 
     @Override
     public void onInitialize() {
@@ -178,6 +202,15 @@ public final class Relay implements ModInitializer {
             Shown now = new Shown(from.player().getUuid(), show.out(), show.body() & Wear.ALL);
             shown.put(from.player().networkHandler, now);
             for (ServerPlayerEntity to : phones(from.server())) if (to != from.player() && ServerPlayNetworking.canSend(to, Shown.ID)) ServerPlayNetworking.send(to, now);
+        });
+        PayloadTypeRegistry.playC2S().register(Back.ID, Back.CODEC);
+        PayloadTypeRegistry.playS2C().register(Backed.ID, Backed.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(Back.ID, (back, from) -> {
+            // Phones wait for three seconds after the last change, so nobody notices this one.
+            if (!changes.computeIfAbsent(from.player().networkHandler, one -> new Limit(4, 50)).allows(from.server().getTicks())) return;
+            Backed now = new Backed(from.player().getUuid(), back.what());
+            backs.put(from.player().networkHandler, now);
+            for (ServerPlayerEntity to : phones(from.server())) if (to != from.player() && ServerPlayNetworking.canSend(to, Backed.ID)) ServerPlayNetworking.send(to, now);
         });
         PayloadTypeRegistry.playC2S().register(Pass.ID, Pass.CODEC);
         PayloadTypeRegistry.playS2C().register(Pass.ID, Pass.CODEC);
@@ -214,11 +247,15 @@ public final class Relay implements ModInitializer {
         List<ServerPlayerEntity> phones = phones(server);
         List<ServerPlayNetworkHandler> now = phones.stream().map(player -> player.networkHandler).toList();
         if (now.equals(told)) return;
+        List<ServerPlayNetworkHandler> before = told;
         told = now;
         Phones names = new Phones(phones.stream().map(player -> player.getGameProfile().name()).toList());
         for (ServerPlayerEntity to : phones) {
             ServerPlayNetworking.send(to, names);
             if (ServerPlayNetworking.canSend(to, Shown.ID)) for (Shown one : List.copyOf(shown.values())) if (!one.who().equals(to.getUuid())) ServerPlayNetworking.send(to, one);
+            // Those can be photos, so only somebody new gets all of them.
+            if (before.contains(to.networkHandler) || !ServerPlayNetworking.canSend(to, Backed.ID)) continue;
+            for (Backed one : List.copyOf(backs.values())) if (!one.who().equals(to.getUuid())) ServerPlayNetworking.send(to, one);
         }
     }
 }

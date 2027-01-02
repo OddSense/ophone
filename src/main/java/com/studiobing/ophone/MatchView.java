@@ -304,7 +304,7 @@ final class MatchView extends MessagesPage.View {
         boolean own = player == me, turn = !over() && (board.replays() ? last.player() == player : (game != last) == own && (sent == 0 || !own) || sent != 0 && !own);
         c.glass(x, y, wide, ROW, ROW / 2, Canvas.bar(false));
         if (turn) c.band(x, y, wide, ROW, ROW / 2, 0.6F, Canvas.BLUE);
-        ContactsLink.face(c, own ? phone.calls.name() : talk.player(), x + 1.7F, y + 1.7F, ROW - 3.4F);
+        ContactsLink.face(c, own ? Chats.me() : talk.player(), x + 1.7F, y + 1.7F, ROW - 3.4F);
         float badge = board.badge(c, player, x + wide - 2.8F, y + ROW / 2), size = 0.42F;
         c.bold(c.boldFit(own ? Canvas.say("me") : other(), size, wide - ROW - 3 - badge), x + ROW, y + ROW / 2 - 3.5F * size, size, Canvas.INK);
     }

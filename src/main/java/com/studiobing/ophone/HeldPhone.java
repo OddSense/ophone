@@ -68,19 +68,19 @@ final class HeldPhone extends FeatureRenderer<PlayerEntityRenderState, PlayerEnt
         base.fma(MathHelper.lerp(held.turn(), model.high, model.wide(held.open())) / 2, up).fma(model.deep / 2, out).div(16);
         // Turned for something wide, it's on its left side.
         matrices.multiplyPositionMatrix(new Matrix4f(right.x, right.y, right.z, 0, up.x, up.y, up.z, 0, out.x, out.y, out.z, 0, base.x, base.y, base.z, 1).rotateZ(held.turn() * MathHelper.HALF_PI).scale(1 / 16F));
-        submit(matrices, queue, light, held.wear(), held.open(), held.lit(), held.mine() && OPhone.phone() != null ? OPhone.phone().mirror : null);
+        submit(matrices, queue, light, held.wear(), held.open(), held.lit(), OPhone.phone() == null ? null : held.mine() ? OPhone.phone().mirror : OPhone.phone().facades.of(held.who(), held.wear(), held.open()));
         matrices.pop();
     }
 
-    /** @param mirror for the phone whose screen can be seen, or null for the picture that all others have */
-    static void submit(MatrixStack matrices, OrderedRenderCommandQueue queue, int light, Wear wear, float open, boolean lit, @Nullable Mirror mirror) {
+    /** @param on what's on its screen, or null for the usual home screen, which is also there until the other one is ready */
+    static void submit(MatrixStack matrices, OrderedRenderCommandQueue queue, int light, Wear wear, float open, boolean lit, @Nullable Lit on) {
         Vector3f at = matrices.peek().getPositionMatrix().getTranslation(new Vector3f());
         float far = at.length(), size = matrices.peek().getPositionMatrix().getScale(at).y * Model.of(wear.what()).high;
         // About how many pixels high it is on the screen.
         float pixels = MinecraftClient.getInstance().getWindow().getFramebufferHeight() * 0.72F * size / Math.max(far, 0.2F);
         int step = pixels > 330 ? 0 : pixels > 130 ? 1 : 2;
         boolean small = far < SMALL;
-        RenderLayer live = mirror == null ? null : mirror.layer(step);
+        RenderLayer live = on == null ? null : on.layer(step);
         queue.submitCustom(matrices, LAYERS[step], (entry, to) -> draw(entry.getPositionMatrix(), to, light, wear, open, lit, small, live == null, true));
         if (live != null) queue.submitCustom(matrices, live, (entry, to) -> draw(entry.getPositionMatrix(), to, light, wear, open, lit, small, true, false));
     }

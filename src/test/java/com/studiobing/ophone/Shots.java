@@ -22,7 +22,7 @@ import java.util.List;
  * Somebody's phone after a while of playing, with a finger to use it, and a sheet of pictures of it next to each other to look at.
  * Only saves them when the test runs with -Ppictures=(folder).
  */
-final class Shots {
+final class Shots implements AutoCloseable {
     /** How wide one is on the sheet, and how many are next to each other there. */
     int wide = 400, across = 4;
     final Phone phone;
@@ -149,7 +149,8 @@ final class Shots {
     }
 
     /** Everything's put away again for the next test. */
-    void close() throws Exception {
+    @Override
+    public void close() throws Exception {
         save();
         phone.web.close();
         Stage.leave();

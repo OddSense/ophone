@@ -36,7 +36,7 @@ public class CubitTest {
         final ExecutorService game = Executors.newSingleThreadExecutor();
 
         /** Files as they're on a disk. */
-        static Far.Shelf shelf(Path folder) {
+        public static Far.Shelf shelf(Path folder) {
             Gson gson = new Gson();
             return new Far.Shelf() {
                 @Override

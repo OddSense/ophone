@@ -50,7 +50,7 @@ enum Handset {
     }
 
     final String title;
-    /** Those on its sides, in the phone's own pixels. */
+    /** Those on its sides, in the phone's own pixels. None of them goes on into a round corner, where it would hang off the phone. */
     final Key[] keys;
     /** In millimeters. One that opens is measured closed. */
     final float wide, high, deep;
@@ -96,10 +96,10 @@ enum Handset {
 
     private Key[] keys() {
         return switch (this) {
-            case ORIGINAL -> new Key[]{new Key(Press.MUTE, Edge.LEFT, -7, 7), new Key(Press.UP, Edge.LEFT, 10, 12.5F), new Key(Press.DOWN, Edge.LEFT, 23, 12.5F), new Key(Press.LOCK, Edge.TOP, 85, 21)};
-            case FOUR -> new Key[]{new Key(Press.MUTE, Edge.LEFT, -10, 7), new Key(Press.UP, Edge.LEFT, 9, 9), new Key(Press.DOWN, Edge.LEFT, 29, 9), new Key(Press.LOCK, Edge.TOP, 82, 20)};
-            case FIVE_S -> new Key[]{new Key(Press.MUTE, Edge.LEFT, 0, 7), new Key(Press.UP, Edge.LEFT, 17, 8.5F), new Key(Press.DOWN, Edge.LEFT, 34, 8.5F), new Key(Press.LOCK, Edge.TOP, 68, 17)};
-            case FIVE_C -> new Key[]{new Key(Press.MUTE, Edge.LEFT, 0, 6), new Key(Press.UP, Edge.LEFT, 16, 11), new Key(Press.DOWN, Edge.LEFT, 32, 11), new Key(Press.LOCK, Edge.TOP, 68, 17)};
+            case ORIGINAL -> new Key[]{new Key(Press.MUTE, Edge.LEFT, -7, 7), new Key(Press.UP, Edge.LEFT, 10, 12.5F), new Key(Press.DOWN, Edge.LEFT, 23, 12.5F), new Key(Press.LOCK, Edge.TOP, 79, 21)};
+            case FOUR -> new Key[]{new Key(Press.MUTE, Edge.LEFT, -10, 7), new Key(Press.UP, Edge.LEFT, 9, 9), new Key(Press.DOWN, Edge.LEFT, 29, 9), new Key(Press.LOCK, Edge.TOP, 78, 20)};
+            case FIVE_S -> new Key[]{new Key(Press.MUTE, Edge.LEFT, 0, 7), new Key(Press.UP, Edge.LEFT, 17, 8.5F), new Key(Press.DOWN, Edge.LEFT, 34, 8.5F), new Key(Press.LOCK, Edge.TOP, 65, 17)};
+            case FIVE_C -> new Key[]{new Key(Press.MUTE, Edge.LEFT, 0, 6), new Key(Press.UP, Edge.LEFT, 16, 11), new Key(Press.DOWN, Edge.LEFT, 32, 11), new Key(Press.LOCK, Edge.TOP, 63, 17)};
             case SIX_S -> new Key[]{new Key(Press.MUTE, Edge.LEFT, 9, 8), new Key(Press.UP, Edge.LEFT, 29, 15), new Key(Press.DOWN, Edge.LEFT, 49, 15), new Key(Press.LOCK, Edge.RIGHT, 29, 15)};
             case TEN -> new Key[]{new Key(Press.MUTE, Edge.LEFT, 28, 7), new Key(Press.UP, Edge.LEFT, 43, 12), new Key(Press.DOWN, Edge.LEFT, 59, 12), new Key(Press.LOCK, Edge.RIGHT, 46, 20)};
             case THIRTEEN -> new Key[]{new Key(Press.MUTE, Edge.LEFT, 32, 6), new Key(Press.UP, Edge.LEFT, 47, 13), new Key(Press.DOWN, Edge.LEFT, 64, 13), new Key(Press.LOCK, Edge.RIGHT, 53, 20)};

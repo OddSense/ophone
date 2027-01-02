@@ -137,6 +137,7 @@ final class Feed implements Cubit.Ear {
         Path messages = phone.settings.folder().resolve("messages");
         cubit = new Cubit(account, new Chats.Shelf(folder), new Chats.Shelf(messages), folder.resolve("mine"), this, MinecraftClient.getInstance()::execute, boss);
         if (phone.profiles != null) phone.profiles.connect(account);
+        if (phone.backdrops != null) phone.backdrops.connect(account);
     }
 
     private void keep() {

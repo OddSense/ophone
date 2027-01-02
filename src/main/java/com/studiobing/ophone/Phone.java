@@ -58,6 +58,8 @@ public final class Phone {
     final Roster roster = new Roster(this);
     final Feed feed;
     final Profiles profiles;
+    final Backdrops backdrops;
+    final Facades facades = new Facades(this);
     final Reports reports;
     final Calls calls;
     /** This player's own live, and the one of somebody else that's being watched. */
@@ -191,6 +193,7 @@ public final class Phone {
         chats = new Chats(this);
         feed = new Feed(this);
         profiles = new Profiles(this);
+        backdrops = new Backdrops(this);
         reports = new Reports(this, settings.folder().resolve("reports.json"));
         calls = new Calls(voice, new Ringer());
         places = new Places(this);
@@ -605,11 +608,11 @@ public final class Phone {
     /** What others see in that player's hand, and the player themself from behind. */
     @Nullable Held held(AbstractClientPlayerEntity player) {
         Arm arm = player.getMainArm().getOpposite();
-        if (player == MinecraftClient.getInstance().player) return where == Where.AWAY || selfie() ? null : new Held(arm, Wear.of(look()), open(), up(), true, turn, look().flashlight);
+        if (player == MinecraftClient.getInstance().player) return where == Where.AWAY || selfie() ? null : new Held(arm, Wear.of(look()), open(), up(), true, turn, look().flashlight, player.getUuid());
         Signals.State state = signals.of(player.getUuid());
         if (state == null || !state.out()) return null;
         Wear wear = Wear.of(state.body());
-        return new Held(arm, wear, signals.open(player.getUuid(), wear.open()), false, false, 0, false);
+        return new Held(arm, wear, signals.open(player.getUuid(), wear.open()), false, false, 0, false, player.getUuid());
     }
 
     /** Tells the others, in the way this server allows. */
@@ -707,6 +710,8 @@ public final class Phone {
         beam.leave();
         notices.clear();
         signals.clear();
+        Awake.clear();
+        backdrops.enter();
         shown = null;
     }
 
@@ -747,6 +752,7 @@ public final class Phone {
 
         beam.tick();
         mirror.tick();
+        facades.tick();
         spare.tick();
         pocket.tick();
         siri.tick();
@@ -763,6 +769,7 @@ public final class Phone {
         chats.tick(client);
         feed.tick();
         profiles.tick();
+        backdrops.tick(client);
         airdrop.tick();
         voicemail.tick(client);
         update.tick();
@@ -772,6 +779,7 @@ public final class Phone {
         grounds.tick(client);
         places.tick(client);
         cameras.tick();
+        Awake.tick();
         films.tick();
         reminders.tick(client);
         screen.tick(client);
@@ -1530,6 +1538,7 @@ public final class Phone {
         canvas.paint.finish();
         spots = canvas.spots;
         mirror.look();
+        facades.look();
         sign(context, client);
         films.drawn();
         snaps.drawn();

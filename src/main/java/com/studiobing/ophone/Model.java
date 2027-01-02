@@ -55,6 +55,8 @@ final class Model {
     final float hinge, back;
     final List<Side> sides = new ArrayList<>();
     private boolean moves;
+    /** How the frame bends from the back to the front, which is what the keys stand on. */
+    private float[][] bent = {};
 
     private static final Map<Handset, Model> ALL = new EnumMap<>(Handset.class);
 
@@ -256,6 +258,7 @@ final class Model {
             // It's so thin that it's round all the way.
             frame = new float[][]{at(EDGE, -half), at(0.04F, -half + 0.02F), at(0, -half * 0.35F), at(0, half * 0.35F), at(0.04F, half - 0.02F), at(EDGE - 0.02F, half)};
         }
+        bent = frame;
         wall(front, around, what == Handset.TEN || what == Handset.AIR ? Kind.CHROME : Kind.METAL, false, frame);
         // Black around the picture, and the picture.
         float in = frame[frame.length - 1][0], glass = (Pose.GLASS_X - what.size.left()) * dot;
@@ -352,6 +355,7 @@ final class Model {
             case FIVE_C -> new float[][]{at(0.17F, -half), at(0.08F, -half + 0.035F), at(0.025F, -half + 0.1F), at(0, -half + 0.2F), at(0, half - 0.03F), at(0.035F, half)};
             default -> new float[][]{at(0.16F, -half), at(0.075F, -half + 0.03F), at(0.02F, -half + 0.09F), at(0, 0), at(0.02F, half - 0.09F), at(0.06F, half - 0.035F), at(0.1F, half)};
         };
+        bent = frame;
         if (what == Handset.FOUR) {
             // The edges of the glass, which are black or white, and then the steel.
             wall(front, around, Kind.BACK, false, frame[0], frame[1]);
@@ -457,7 +461,8 @@ final class Model {
             Place front = new Place(three(middle, 0, 0), three(1, 0, 0), three(0, 1, 0), three(0, 0, 1)), back = new Place(three(middle, 0, 0), three(-1, 0, 0), three(0, 1, 0), three(0, 0, -1));
             float sharp = 0.02F;
             Line around = Line.round(w, high, left ? sharp : round, left ? round : sharp, 7, line, -line);
-            wall(front, around, Kind.METAL, false, at(0.05F, -half), at(0.015F, -half + 0.02F), at(0, -half + 0.05F), at(0, half - 0.05F), at(0.015F, half - 0.02F), at(0.05F, half));
+            bent = new float[][]{at(0.05F, -half), at(0.015F, -half + 0.02F), at(0, -half + 0.05F), at(0, half - 0.05F), at(0.015F, half - 0.02F), at(0.05F, half)};
+            wall(front, around, Kind.METAL, false, bent);
             // Half of the inner screen, which goes on over the hinge without a gap.
             float edge = 3.35F * MM, across = w - edge, tall = high - 2 * edge, r = 12.4F * MM;
             wall(front, around, Kind.BLACK, false, at(0.05F, half), at(0.09F, half + 0.002F));
@@ -628,18 +633,40 @@ final class Model {
     private void keys(float wide, float high, float deep, Handset.Key[] keys, float middle) {
         Place left = new Place(three(middle - wide / 2, 0, 0), three(0, 0, 1), three(0, 1, 0), three(-1, 0, 0)), right = new Place(three(middle + wide / 2, 0, 0), three(0, 0, -1), three(0, 1, 0), three(1, 0, 0)),
             top = new Place(three(middle, high / 2, 0), three(0, 0, -1), three(1, 0, 0), three(0, 1, 0));
-        float dot = dot(), thick = Math.min(0.17F, deep * 0.42F);
+        float dot = dot(), thick = Math.min(0.17F, deep * 0.42F), z = flat(thick), sunk = Math.max(bent(z - thick / 2), bent(z + thick / 2)) + 0.02F;
         for (Handset.Key key : keys) {
             Place side = key.edge() == Handset.Edge.LEFT ? left : key.edge() == Handset.Edge.RIGHT ? right : top;
             float out = key.out() * 0.05F, in = Math.min(0.025F, out), at = key.from() + key.length() / 2;
             // From the top for those on the sides, and from the left for those on the top.
             float along = key.edge() == Handset.Edge.TOP ? -wide / 2 + (at - keysFrom()) * dot : high / 2 - (at - what.size.top()) * dot;
             Line line = Line.round(thick, key.length() * dot, thick * 0.47F, 3);
-            Place there = side.on(0, along, 0);
+            // The ways to the right are toward the back on the right side and on the top.
+            Place there = side.on(key.edge() == Handset.Edge.LEFT ? z : -z, along, 0);
             Kind kind = what == Handset.ORIGINAL || what == Handset.FOUR ? Kind.CHROME : Kind.METAL;
-            wall(there, line, kind, true, at(0, 0), at(0, out - in), at(in, out));
+            // It begins inside of the frame. On one that's round there, it would hang in the air otherwise.
+            wall(there, line, kind, true, at(0, -sunk), at(0, out - in), at(in, out));
             lid(there, line, in, out, kind, true);
         }
+    }
+
+    /** How far in the frame is at a depth. */
+    private float bent(float z) {
+        if (z <= bent[0][1]) return bent[0][0];
+        for (int i = 0; i + 1 < bent.length; i++) {
+            float from = bent[i][1], to = bent[i + 1][1];
+            if (z <= to && to > from) return bent[i][0] + (bent[i + 1][0] - bent[i][0]) * (z - from) / (to - from);
+        }
+        return bent[bent.length - 1][0];
+    }
+
+    /** The middle of a key, which is as near to the middle of the phone as it can be without leaving the part of the frame that's flat. */
+    private float flat(float thick) {
+        float from = Float.MAX_VALUE, to = -Float.MAX_VALUE;
+        for (float[] one : bent) if (one[0] == 0) {
+            from = Math.min(from, one[1]);
+            to = Math.max(to, one[1]);
+        }
+        return to - from <= thick ? (from + to) / 2 : Within.of(0, from + thick / 2, to - thick / 2);
     }
 
     /** Where the left side is that the keys on the top are measured from. */

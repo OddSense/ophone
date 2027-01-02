@@ -12,6 +12,7 @@
     "ClientWorldMixin",
     "KeyboardMixin",
     "LivingEntityAccessor",
+    "LivingEntityMixin",
     "EntityRendererMixin",
     "FishingBobberEntityAccessor",
     "GameOptionsMixin",

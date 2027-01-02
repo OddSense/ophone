@@ -91,6 +91,7 @@ public final class OPhone implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(Relay.Talk.ID, (talk, how) -> phone.calls.detoured(talk.who(), talk.what()));
         ClientPlayNetworking.registerGlobalReceiver(Relay.Phones.ID, (phones, how) -> phone.chats.phones.told(phones.names()));
         ClientPlayNetworking.registerGlobalReceiver(Relay.Shown.ID, (one, how) -> phone.signals.told(one.who(), new Signals.State(one.out(), one.body())));
+        ClientPlayNetworking.registerGlobalReceiver(Relay.Backed.ID, (one, how) -> phone.backdrops.told(one.who(), one.what()));
         LivingEntityFeatureRendererRegistrationCallback.EVENT.register((type, renderer, features, context) -> {
             if (renderer instanceof PlayerEntityRenderer<?> players) features.register(new HeldPhone(players));
         });
@@ -110,6 +111,7 @@ public final class OPhone implements ClientModInitializer {
             phone.chats.close();
             phone.feed.close();
             phone.profiles.close();
+            phone.backdrops.close();
             phone.grounds.close();
             phone.atlas.close();
             phone.web.close();

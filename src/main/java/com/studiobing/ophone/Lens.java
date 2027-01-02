@@ -79,6 +79,8 @@ final class Lens {
     private @Nullable Object seen;
     /** Where the camera is, which follows the player a little late like a real hand. */
     private float yaw, pitch;
+    /** How much of the arm's length there's room for, which is less in front of a wall. */
+    private float room = 1;
     /** How the last picture was made, for whatever comes on top of it. */
     Vec3d eye = Vec3d.ZERO;
     Matrix4f turned = new Matrix4f(), through = new Matrix4f();
@@ -116,8 +118,10 @@ final class Lens {
         MinecraftClient client = MinecraftClient.getInstance();
         ClientWorld world = client.world;
         if (world == null) return;
+        Awake.filmed(who);
         float part = client.getRenderTickCounter().getTickProgress(true);
         float headYaw = MathHelper.lerpAngleDegrees(part, who.lastHeadYaw, who.headYaw), headPitch = who.getLerpedPitch(part);
+        long since = lastTurn == 0 ? Integer.MAX_VALUE : now - lastTurn;
         follow(now, headYaw, front ? headPitch * 0.55F : headPitch);
         Vec3d feet = new Vec3d(MathHelper.lerp(part, who.lastRenderX, who.getX()), MathHelper.lerp(part, who.lastRenderY, who.getY()), MathHelper.lerp(part, who.lastRenderZ, who.getZ()));
         Vec3d eyes = feet.add(0, who.getStandingEyeHeight(), 0);
@@ -127,7 +131,10 @@ final class Lens {
         Vector3f off = new Vector3f(way).mul(far).add(0, front ? 0.06F : 0, 0);
         Vec3d at = eyes.add(off.x, off.y, off.z);
         HitResult wall = world.raycast(new RaycastContext(eyes, at, RaycastContext.ShapeType.VISUAL, RaycastContext.FluidHandling.NONE, who));
-        if (wall.getType() != HitResult.Type.MISS) at = eyes.lerp(wall.getPos(), 0.85);
+        float most = wall.getType() == HitResult.Type.MISS ? 1 : (float) Math.min(1, 0.85 * wall.getPos().distanceTo(eyes) / at.distanceTo(eyes));
+        // Never in the wall, but back from it slowly, or the picture would jump with every block that somebody walks past.
+        room = most < room ? most : room + (most - room) * (1 - (float) Math.exp(-since / 260F));
+        at = eyes.lerp(at, room);
         Vector3f aim = front ? new Vector3f((float) (eyes.x - at.x), (float) (eyes.y - 0.1 - at.y), (float) (eyes.z - at.z)).normalize() : look;
 
         List<EntityRenderState> all = new ArrayList<>();
@@ -136,6 +143,7 @@ final class Lens {
             if (one == who && !front || one.isInvisible() || one.squaredDistanceTo(at) > OTHERS * OTHERS || all.size() > MOST) continue;
             if (one != who && one instanceof LivingEntity == false && one.squaredDistanceTo(at) > OTHERS * OTHERS / 4) continue;
             if (one == who) continue;
+            if (one instanceof LivingEntity living) Awake.filmed(living);
             EntityRenderState state = state(client, one, part);
             all.add(state);
             this.who.put(one.getId(), state);

@@ -120,6 +120,74 @@ class GamesTest {
         return ((Number) value(of, name)).floatValue();
     }
 
+    // ---------------------------------------------------------------- how turns get there
+
+    /** With somebody on the same server, which doesn't have oPhone: everything is hidden from the chat, and nothing of it is ever an ordinary message. */
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named = "behind", matches = ".+")
+    void hidden() throws Exception {
+        try (MessagesTest.Scene scene = new MessagesTest.Scene("turns")) {
+            Chats chats = scene.chats;
+            Chats.Talk kai = chats.talk("Kai");
+            Match first = new Match(Match.Kind.FOUR, "e".repeat(32), 1, "3", 0), second = new Match(Match.Kind.FOUR, first.id, 2, "34", 0), third = new Match(Match.Kind.FOUR, first.id, 3, "343", 0);
+            assertTrue(MatchCard.fine(first) && MatchCard.fine(second) && MatchCard.fine(third));
+            // Somebody without a phone can't play, and the chat isn't the way out.
+            chats.play(kai, first);
+            assertTrue(kai.lines.getLast().failed(), "no phone, no game");
+            assertTrue(scene.server.whispers.isEmpty());
+
+            chats.phones.knows("Kai", true);
+            chats.again(kai, kai.lines.getLast());
+            Chats.Line mine = kai.lines.getLast();
+            assertEquals(1, kai.lines.size());
+            assertEquals(com.studiobing.ophone.far.Far.State.SENDING, mine.state);
+            scene.until("all of it is out", () -> !scene.server.whispers.isEmpty());
+            for (int i = 0; i < 200; i++) chats.phones.tick();
+            Slips read = new Slips("Group", 24);
+            byte[] all = null;
+            for (String one : scene.server.whispers) {
+                assertTrue(one.startsWith("Kai: [oPhone] "), one);
+                all = read.add("Test", one.substring(5));
+            }
+            assertNotNull(all, "the whole turn");
+            String id = mine.id;
+            scene.server.whispers.clear();
+
+            // The same turn comes in here as if it was from Kai. It's in the conversation once, and he's told that it's there.
+            chats.groups.hear("Kai", Groups.pack(new com.studiobing.ophone.far.Letter(com.studiobing.ophone.far.Letter.newId(), 0, new java.util.UUID(0, 0), new java.util.UUID(0, 0), com.studiobing.ophone.far.Letter.Kind.TEXT, "Connect 4: turn 2", null, null, java.util.List.of(), null, null,
+                "{\"match\":" + second.json() + "}")));
+            assertEquals(2, kai.lines.size());
+            Chats.Line theirs = kai.lines.getLast();
+            assertFalse(theirs.mine);
+            assertNotNull(theirs.match);
+            for (int i = 0; i < 200; i++) chats.phones.tick();
+            assertEquals(1, scene.server.whispers.size());
+            chats.groups.hear("Kai", Groups.pack(new com.studiobing.ophone.far.Letter(com.studiobing.ophone.far.Letter.newId(), 0, new java.util.UUID(0, 0), new java.util.UUID(0, 0), com.studiobing.ophone.far.Letter.Kind.TEXT, "hi", null, null, java.util.List.of(), null, null, null)));
+            assertEquals(2, kai.lines.size(), "words still only come as /msg");
+
+            // His phone says that the first one is there.
+            String said = scene.server.whispers.getLast().substring(5);
+            byte[] answer = new Slips("Group", 24).add("Test", said);
+            assertNotNull(answer);
+            chats.groups.hear("Kai", Groups.pack(new com.studiobing.ophone.far.Letter(id, 0, new java.util.UUID(0, 0), new java.util.UUID(0, 0), com.studiobing.ophone.far.Letter.Kind.MORE, "", null, id, java.util.List.of(), null, null, "{\"there\":1}")));
+            assertEquals(com.studiobing.ophone.far.Far.State.ARRIVED, mine.state);
+
+            // Older phones send it as a message with the rest beside it. That isn't for the chat either.
+            chats.expect("Kai", Chats.ref(new Chats.Line(false, "Kai", "Connect 4: turn 2", 0)), null, "{\"match\":" + second.json() + "}");
+            assertTrue(chats.heard(net.minecraft.text.Text.literal("Kai whispers to you: Connect 4: turn 2")), "kept out of the chat");
+            assertNotNull(kai.lines.getLast().match);
+            assertFalse(chats.heard(net.minecraft.text.Text.literal("Kai whispers to you: hello")), "everything else stays in it");
+
+            // Nobody answers.
+            chats.play(kai, third);
+            Chats.Line last = kai.lines.getLast();
+            assertEquals(com.studiobing.ophone.far.Far.State.SENDING, last.state);
+            last.time -= 60_000;
+            for (int i = 0; i < 25; i++) chats.tick(net.minecraft.client.MinecraftClient.getInstance());
+            assertTrue(last.failed(), "not delivered");
+        }
+    }
+
     // ---------------------------------------------------------------- chess
 
     private static Vector2f square(Player2 table, String name) throws Exception {

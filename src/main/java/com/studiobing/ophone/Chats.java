@@ -346,6 +346,7 @@ public final class Chats {
         // Whoever plays with two accounts has two phones, as far as others can tell.
         far = new Far(account, new Shelf(folder), new Away(), MinecraftClient.getInstance()::execute);
         if (phone.profiles != null) phone.profiles.connect(account);
+        if (phone.backdrops != null) phone.backdrops.connect(account);
     }
 
     /** Files that nobody else on the computer may read, one folder for each account. */
@@ -396,6 +397,7 @@ public final class Chats {
         for (Runnable one : late) one.run();
         late.clear();
         due();
+        unanswered();
         groups.photos.tick();
     }
 
@@ -599,20 +601,22 @@ public final class Chats {
             if (!said.mine) phones.knows(said.name, true);
             return true;
         }
-        said(said);
-        return false;
+        // Phones before 0.33.0 send the turns of their games as an ordinary message, and games are only for phones.
+        Line line = said(said);
+        return line != null && line.match != null;
     }
 
-    /** An ordinary private message, from or to somebody. */
-    void said(Said said) {
+    /** An ordinary private message, from or to somebody. @return what has come into the conversation, or null if it was there already */
+    @Nullable Line said(Said said) {
         Talk talk = talk(said.name);
-        if (said.mine && sure(talk, said.text)) return;
+        if (said.mine && sure(talk, said.text)) return null;
         Line line = new Line(said.mine, said.name, said.text, System.currentTimeMillis());
         line.way = plain(said.name);
         if (!said.mine) expected(line, ref(line));
         words(line, said.text);
         add(talk, line);
         if (!said.mine) news(talk, ContactsLink.title(said.name), words(line));
+        return line;
     }
 
     void news(Talk talk, String title, String text) {
@@ -1124,9 +1128,75 @@ public final class Chats {
         }
     }
 
-    /** Sends a turn of a game. */
+    /** How long the other phone has to say that a turn is there, in milliseconds. */
+    private static final int ANSWERS = 20_000;
+    /** What it says then, next to the number of that turn. Phones from before never do. */
+    private static final String THERE = "{\"there\":1}";
+
+    private record Turn(Talk talk, Line line) {
+    }
+
+    /** The ones that nobody has said anything about yet. */
+    private final List<Turn> turns = new ArrayList<>();
+
+    /**
+     * Sends a turn of a game. Those only go from phone to phone: on a server without oPhone an ordinary message would be in the chat of both players, and
+     * somebody without a phone couldn't do anything with it.
+     */
     void play(Talk to, Match match) {
-        send(to, Canvas.say("game.turn", match.kind.title(), match.turn), null, line -> line.match = match);
+        String text = Canvas.say("game.turn", match.kind.title(), match.turn);
+        Talk talk = answer(to);
+        Way way = way(talk);
+        if (talk.group != null || way == Way.FAR) {
+            send(talk, text, null, line -> line.match = match);
+            return;
+        }
+        phone.tones.sent();
+        Line line = line(way == Way.TEXT ? null : way, text);
+        line.id = Letter.newId();
+        line.match = match;
+        add(talk, line);
+        if (line.lost) return;
+        met(talk, way);
+        boolean goes = groups.aside(talk.player(), new Letter(line.id, line.time, NOBODY, NOBODY, Letter.Kind.TEXT, text, null, null, List.of(), null, null, Extra.text(line)));
+        line.state = goes ? Far.State.SENDING : Far.State.LOST;
+        if (goes) turns.add(new Turn(talk, line));
+    }
+
+    /** A turn from a phone on the same server. */
+    private void played(String from, Letter letter) {
+        Match match = Extra.read(letter.more()).match();
+        if (match == null) return;
+        groups.aside(from, new Letter(letter.id(), System.currentTimeMillis(), NOBODY, NOBODY, Letter.Kind.MORE, "", null, letter.id(), List.of(), null, null, THERE));
+        Talk talk = talk(from);
+        if (talk.line(letter.id()) != null) return;
+        Line line = new Line(false, from, letter.text(), System.currentTimeMillis());
+        line.way = Way.PHONE;
+        line.id = letter.id();
+        line.match = match;
+        add(talk, line);
+        news(talk, ContactsLink.title(from), words(line));
+    }
+
+    /** One of the player's turns has got there. */
+    private void there(String who, String id) {
+        Talk talk = talks.get(who);
+        Line line = talk == null ? null : talk.line(id);
+        if (line == null || !line.mine || line.match == null || line.way == Way.FAR) return;
+        line.state = Far.State.ARRIVED;
+        touch(talk);
+    }
+
+    /** Whoever has a phone that doesn't know this way, or none anymore, never says anything. */
+    private void unanswered() {
+        long now = System.currentTimeMillis();
+        turns.removeIf(turn -> {
+            if (turn.line.state != Far.State.SENDING) return true;
+            if (now - turn.line.time < ANSWERS) return false;
+            turn.line.state = Far.State.LOST;
+            touch(turn.talk);
+            return true;
+        });
     }
 
     void ask(Talk to, Poll poll) {
@@ -1152,7 +1222,8 @@ public final class Chats {
         return line;
     }
 
-    private static String me() {
+    /** The player's own name. */
+    static String me() {
         var player = MinecraftClient.getInstance().player;
         return player == null ? "" : player.getGameProfile().name();
     }
@@ -1344,13 +1415,15 @@ public final class Chats {
             line.state = null;
             add(talk, line);
             if (!line.lost) place(talk, line);
+        } else if (line.match != null) {
+            touch(talk);
+            play(talk, line.match);
         } else {
             touch(talk);
             Line about = talk.line(line.about);
             send(talk, line.text, about, again -> {
                 again.effect = line.effect;
                 again.poll = line.poll;
-                again.match = line.match;
             });
         }
     }
@@ -1447,7 +1520,9 @@ public final class Chats {
     /** From a phone on the same server, for the conversation with it. */
     void aside(String from, Letter letter) {
         if (contacts.blocks(from)) return;
-        if (letter.kind() == Letter.Kind.MORE) expect(from, letter.id(), letter.id().equals(letter.about()) ? null : letter.about(), letter.more());
+        if (letter.kind() == Letter.Kind.TEXT) played(from, letter);
+        else if (letter.kind() == Letter.Kind.MORE && THERE.equals(letter.more())) there(from, letter.id());
+        else if (letter.kind() == Letter.Kind.MORE) expect(from, letter.id(), letter.id().equals(letter.about()) ? null : letter.about(), letter.more());
         else if (letter.kind() == Letter.Kind.EDIT || letter.kind() == Letter.Kind.UNSENT || letter.kind() == Letter.Kind.VOTE) change(talk(from), letter, from);
     }
 
@@ -1912,7 +1987,7 @@ public final class Chats {
                 talk.lines.removeIf(line -> line == null || line.broken() || line.note && talk.group == null && !line.unsent);
                 talk.later = talk.later == null ? new ArrayList<>() : new ArrayList<>(talk.later.stream().filter(one -> one != null && one.text != null && one.photos != null && (!one.text.isBlank() || !one.photos.isEmpty())).toList());
                 // Whatever was on its way over a server, or wasn't even ready for that when the game was closed, never got there.
-                for (Line line : talk.lines) if (line.state == Far.State.SENDING && (line.way == Way.HERE || line.id == null)) line.state = Far.State.LOST;
+                for (Line line : talk.lines) if (line.state == Far.State.SENDING && (line.way != Way.FAR || line.id == null)) line.state = Far.State.LOST;
                 talks.put(talk.name, talk);
             }
         } catch (IOException e) {

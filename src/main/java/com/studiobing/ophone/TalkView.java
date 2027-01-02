@@ -499,7 +499,7 @@ final class TalkView extends MessagesPage.View {
     private void failed(Chats.Line line, Vector2f at) {
         List<Popup.Choice> all = new ArrayList<>();
         all.add(new Popup.Choice(Canvas.Mark.RELOAD, "try_again", () -> phone.chats.again(talk, line)));
-        if (line.shot == null && talk.group == null && Chats.player(talk.player()) != null) all.add(new Popup.Choice(Canvas.Mark.CHAT, "as_text", () -> phone.chats.plainly(talk, line)));
+        if (line.shot == null && line.match == null && talk.group == null && Chats.player(talk.player()) != null) all.add(new Popup.Choice(Canvas.Mark.CHAT, "as_text", () -> phone.chats.plainly(talk, line)));
         all.add(new Popup.Choice(Canvas.Mark.TRASH, "delete", true, () -> phone.chats.remove(talk, line)));
         boolean above = at.y > 100;
         popup.open(Canvas.RIGHT - Bubbles.SIDE, above ? at.y - 5 : at.y + 5, above, all);

@@ -83,8 +83,11 @@ final class Wallpaper {
 
     /** Whether the names of apps have to be black on it. */
     static boolean light(Phone phone) {
-        String now = now(phone);
-        return now.startsWith(ART) && LIGHT.contains(now.substring(ART.length()));
+        return light(now(phone));
+    }
+
+    static boolean light(String what) {
+        return what.startsWith(ART) && LIGHT.contains(what.substring(ART.length()));
     }
 
     /** One to choose, with a clock and the same shade behind that as on the lock screen. */
